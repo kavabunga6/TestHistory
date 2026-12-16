@@ -165,27 +165,23 @@
   font-weight: 600;
 }
 
-.case-editor__pair {
+.case-editor__identity {
   display: grid;
   gap: 16px;
 }
 
 @container (min-width: 33em) {
-  .case-editor__pair {
+  .case-editor__identity {
     grid-template-columns: minmax(0, 1fr) minmax(12em, 32%);
     row-gap: 6px;
   }
 
-  .case-editor__description {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .case-editor__pair label {
+  .case-editor__identity label {
     grid-row: span 2;
     grid-template-rows: subgrid;
   }
 
-  .case-editor__pair:has(small) label {
+  .case-editor__identity:has(small) label {
     grid-row: span 3;
   }
 }

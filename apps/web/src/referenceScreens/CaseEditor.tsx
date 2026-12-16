@@ -390,7 +390,7 @@ function EditorSession({
           </button>
         </header>
         <fieldset disabled={busy}>
-          <div className="case-editor__pair case-editor__identity">
+          <div className="case-editor__identity">
             <label>
               <span>
                 Название <span aria-hidden="true">*</span>
@@ -440,28 +440,26 @@ function EditorSession({
               onChange={() => setPropertyError(undefined)}
             />
             {scenario.prompt}
-            <div className="case-editor__pair case-editor__description">
-              <label>
-                Описание
-                <textarea
-                  name="description"
-                  rows={4}
-                  maxLength={50000}
-                  defaultValue={initial?.description}
-                  placeholder="Цель проверки"
-                />
-              </label>
-              <label>
-                Предусловия
-                <textarea
-                  name="precondition"
-                  rows={4}
-                  maxLength={50000}
-                  defaultValue={initial?.precondition}
-                  placeholder="Что подготовить до начала"
-                />
-              </label>
-            </div>
+            <label>
+              Описание
+              <textarea
+                name="description"
+                rows={4}
+                maxLength={50000}
+                defaultValue={initial?.description}
+                placeholder="Цель проверки"
+              />
+            </label>
+            <label>
+              Предусловия
+              <textarea
+                name="precondition"
+                rows={4}
+                maxLength={50000}
+                defaultValue={initial?.precondition}
+                placeholder="Что подготовить до начала"
+              />
+            </label>
             {scenario.template === "text" ? (
               <label className="case-text-scenario">
                 Текстовый сценарий

@@ -227,6 +227,24 @@ async function checkCaseEditor(page) {
       );
     });
     assert(propertiesFit, `Standard case fields should align with reference chips at ${width} px`);
+    const stacked = await form.locator(".case-editor__content").evaluate((content) => {
+      const style = getComputedStyle(content);
+      const origin = content.getBoundingClientRect().left + content.clientLeft;
+      const left = origin + parseFloat(style.paddingLeft);
+      const right = origin + content.clientWidth - parseFloat(style.paddingRight);
+      const rect = (name) =>
+        content.querySelector(`textarea[name="${name}"]`).getBoundingClientRect();
+      const description = rect("description");
+      const precondition = rect("precondition");
+      return (
+        precondition.top >= description.bottom - 1 &&
+        [description, precondition].every(
+          (box) =>
+            box.height > 0 && Math.abs(box.left - left) <= 1 && Math.abs(box.right - right) <= 1
+        )
+      );
+    });
+    assert(stacked, `Description and preconditions should each fill a separate row at ${width} px`);
     const aligned = await form.locator(".case-fields__row").evaluate((row) => {
       const rect = (tag) => row.querySelector(tag).getBoundingClientRect();
       const name = rect("input");
