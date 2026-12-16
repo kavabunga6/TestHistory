@@ -6,6 +6,84 @@ const read = (path, search = "") => createUiFixtureApiResponse(path, "GET", null
 const launchId = "L-1289";
 const resultsPath = `/api/v1/launches/${launchId}/results`;
 const automationBase = "/api/v1/projects/project-1";
+const tms = (screen, path, search = "") =>
+  createUiFixtureApiResponse(path, "GET", null, search, screen);
+
+test("manual case screenshots connect a paged catalog, revisions and real result evidence", () => {
+  const base = "/api/v1/test-cases";
+  const first = tms("test-cases", base, "?limit=25&includeFolders=true");
+  assert.equal(first.items.length, 25);
+  assert.equal(first.page.total, 27);
+  assert.equal(first.folders.find(({ path }) => path === "Оплата").count, 5);
+  assert.equal(
+    tms("test-cases", base, "?limit=25&cursor=" + first.page.nextCursor).items.length,
+    2
+  );
+  const item = tms("selected-test-case", base + "/TC-1042");
+  const target = tms("selected-test-case-history", base + "/" + item.testCase.automationId);
+  assert.equal(item.automations.length, 2);
+  assert.deepEqual(
+    item.automations.map((entry) => entry.id),
+    item.testCase.automationIds
+  );
+  for (const link of item.automations) {
+    const source = tms("selected-test-case-history", base + "/" + link.id);
+    assert.ok(source.linkedCases.some((entry) => entry.id === item.id));
+    assert.equal(link.totalResults, source.history.length);
+    assert.equal(link.lastStatus, source.history.at(-1).status);
+    assert.deepEqual(
+      item.history.filter((point) => point.testCaseId === link.id),
+      source.history
+    );
+  }
+  assert.equal(
+    item.automations.reduce((sum, link) => sum + link.totalResults, 0),
+    item.totalResults
+  );
+  assert.equal(item.history.length, item.totalResults);
+  assert.equal(new Set(item.history.map((point) => point.attemptKey)).size, item.totalResults);
+  const latest = item.history.at(-1);
+  const result = tms(
+    "selected-test-case",
+    "/api/v1/launches/" + latest.launchId + "/results/" + latest.resultUuid
+  );
+  assert.equal(result.testCaseId, target.id);
+  assert.equal(result.status, item.lastStatus);
+  const revisions = automationBase + "/test-cases/" + item.id + "/revisions";
+  const list = tms("selected-test-case-changes", revisions).items;
+  assert.equal(list.length, 3);
+  assert.ok(list.every((entry) => !("snapshot" in entry)));
+  const [current, previous] = list.map(
+    ({ id }) => tms("selected-test-case-changes", revisions + "/" + id).snapshot
+  );
+  assert.deepEqual(current.manualSteps, item.testCase.manualSteps);
+  assert.notDeepEqual(previous.manualSteps, current.manualSteps);
+  assert.equal(read(base).page.total, 100);
+});
+
+test("run screenshots use valid plan, milestone and case links, including a failure comment", () => {
+  const { items: plans } = tms("test-plans", automationBase + "/test-plans");
+  const { items: milestones } = tms("milestones", automationBase + "/milestones");
+  const { items: runs } = tms("test-runs", automationBase + "/test-runs");
+  assert.ok(plans.some(({ selector }) => selector.thql));
+  assert.ok(plans.some(({ selector }) => selector.tags));
+  assert.deepEqual(
+    runs[0].cases.map((item) => item.id),
+    plans[0].selector.testCaseIds
+  );
+  assert.equal(runs[0].cases[0].result, "failed");
+  assert.match(runs[0].cases[0].comment, /PAY-337/);
+  for (const run of runs) {
+    assert.ok(plans.some((plan) => plan.id === run.testPlanId));
+    assert.ok(milestones.some((item) => item.id === run.milestoneId));
+    for (const item of run.cases) {
+      const current = tms("test-run", "/api/v1/test-cases/" + item.id);
+      assert.equal(item.name, current.name);
+      assert.equal(item.automationId, current.testCase.automationId);
+      assert.deepEqual(item.automationIds, current.testCase.automationIds);
+    }
+  }
+});
 
 function maxStepDepth(steps, depth = 1) {
   return Math.max(

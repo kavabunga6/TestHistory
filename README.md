@@ -1,14 +1,17 @@
 # TestHistory
 
-Test intelligence platform compatible with the `allure-results` data format.
+Test management and execution history for teams using `allure-results`.
 
 > [!WARNING]
 > **Work in progress.** TestHistory is under active development and is not production-ready yet.
 > APIs, storage formats, deployment manifests, migrations, and user-facing behavior may change
 > without backward compatibility until the first stable release.
 
-TestHistory accepts existing `allure-results`, stores raw artifacts, normalizes test data, and
-builds a richer, more convenient test history than a static Allure report.
+TestHistory connects manual scenarios to automated test results. Open a case to review its
+steps alongside recent CI runs, follow a failure to the exact attempt and inspect its artifacts.
+Build a regression plan from the catalog, record manual verdicts and track a release by milestone.
+
+[Работа с кейсами](docs/tms-editor-feedback.md) · [Папки и массовые действия](docs/test-case-folders.md) · [Планы и прогоны](docs/test-runs.md) · [MCP](docs/tms-mcp.md)
 
 ## Screenshots
 
@@ -20,9 +23,17 @@ evidence set, including dialogs and settings screens, is documented in
 
 ![Launch results with filters, test details, execution steps, and metadata](docs/screenshots/final/launch-results.png)
 
-### Test case history
+### Manual case and automated history
 
-![Selected test case with execution history and linked metadata](docs/screenshots/final/selected-test-case.png)
+![Full-page case with steps and automated results](docs/screenshots/final/selected-test-case.png)
+
+### Full-screen case editor
+
+![Editing steps, expectations and case properties](docs/screenshots/final/test-case-editor.png)
+
+### Manual test run
+
+![Recording manual results for a regression run](docs/screenshots/final/test-run.png)
 
 ### Dashboard
 
@@ -31,16 +42,6 @@ evidence set, including dialogs and settings screens, is documented in
 ### Project integrations
 
 ![Project integration settings with link providers](docs/screenshots/final/settings-integrations.png)
-
-The product UI is intentionally focused on the core surfaces targeted for the first milestone:
-
-- active screens: Projects, Launches, Test cases, Defects, Dashboard, Analytics;
-- removed from the product navigation for now: shared steps, test plans, jobs, capabilities,
-  in-app API docs, UI reference, and health/status pages;
-- API documentation is served separately through Swagger/OpenAPI instead of as an in-app page;
-- Dashboard and Analytics use synthetic workspace metrics, default THQL widgets, saved dashboard
-  query contracts, trend summaries, risk signals, and empty/error states that are covered by local
-  UI tests and screenshot evidence.
 
 ## Community and Security
 
@@ -144,21 +145,22 @@ docs
 
 ## Current Product Surface
 
-- Launches: compact Russian list with search, tags, environment, job indicators, and status
-  distribution bars.
-- Test cases: split list/detail view aligned with the reference, with search-only case lookup,
-  selected-case overview, result history, attachments, quarantine, and defects tabs.
-- Defects: list/detail surface retained for defect linkage and muted failure work.
-- Projects: one test project is kept for web validation while project-management scope is still
-  being reduced.
-- Dashboard and Analytics: functional metric, trend, saved-query, and risk-signal surfaces backed
-  by synthetic workspace data and runtime API/query contracts. The default Dashboard evidence
-  includes pass-rate, status-distribution, and slow/risk table widgets.
-- MCP: kept as an agent-safe surface over supported API reads and schemas.
+- **Test cases** opens a searchable catalog with folders, bulk edits and an archive. Each case
+  has its own page, linked automation history, attachments and a comparison of saved revisions.
+  The editor supports browser drafts, reusable steps and templates, per-step files and keyboard controls.
+- **Test runs** groups manual runs, fixed and dynamic test plans, and release milestones.
+  A run keeps its original membership when the plan changes.
+- **Launches** shows imported results, retries, steps and artifacts. A case can link to several automated tests.
+- **Defects**, **Dashboard** and **Analytics** cover failure triage, THQL widgets, trends and risk signals.
+- **REST and MCP** expose project-scoped case, library, planning and execution operations.
+  See the [API guide](docs/api.md#manual-cases-and-automated-runs) and [MCP examples](docs/tms-mcp.md).
 
 ## Development Docs
 
-- [Local development](docs/local-development.md): setup, services, and common commands.
+- [Local development](docs/local-development.md) covers setup and a repeatable [case-to-run walkthrough](docs/local-development.md#try-test-management).
+- [Test management specification](docs/test-management.md) defines routes, data ownership, limits and acceptance criteria.
+- [THQL](docs/thql.md#test-case-fields) lists the fields supported by case search and dynamic plans.
+- [Case UI audit](docs/test-cases-ui-audit.md) records the design decisions and reference workflows.
 - [API documentation](docs/api.md): Swagger/OpenAPI entry points, auth, scopes, and route groups.
 - [Integration guide](docs/integrations.md): Jira/external links, issue creation, notifications, CI webhooks, OIDC, SCIM, and provider extension examples.
 - [Kubernetes deployment](docs/kubernetes-deployment.md): validate, deploy, status, migration, and undeploy commands.

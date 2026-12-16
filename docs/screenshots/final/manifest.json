@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-11T00:41:20.774Z",
+  "generatedAt": "2026-12-16T13:47:55.127Z",
   "viewport": {
     "width": 1440,
     "height": 1000
   },
-  "count": 42,
+  "count": 48,
   "files": [
     {
       "file": "auth-login.png",
@@ -50,8 +50,8 @@
     },
     {
       "file": "test-cases.png",
-      "hash": "#case?list=1",
-      "bytes": 266233,
+      "hash": "#case",
+      "bytes": 266818,
       "auth": true,
       "dialog": false
     },
@@ -127,29 +127,71 @@
     },
     {
       "file": "selected-test-case.png",
-      "hash": "#case/PAY-1042/overview",
-      "bytes": 260402,
+      "hash": "#case/TC-1042/overview",
+      "bytes": 222884,
       "auth": true,
       "dialog": false
     },
     {
+      "file": "test-case-editor.png",
+      "hash": "#case/TC-1042/overview",
+      "bytes": 157951,
+      "auth": true,
+      "dialog": true
+    },
+    {
       "file": "selected-test-case-scenario.png",
       "hash": "#case/PAY-1042/overview",
-      "bytes": 274264,
+      "bytes": 198599,
       "auth": true,
       "dialog": false
     },
     {
       "file": "selected-test-case-history.png",
       "hash": "#case/PAY-1042/history",
-      "bytes": 192901,
+      "bytes": 124129,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "selected-test-case-changes.png",
+      "hash": "#case/TC-1042/changelog",
+      "bytes": 128388,
       "auth": true,
       "dialog": false
     },
     {
       "file": "selected-test-case-defects.png",
       "hash": "#case/PAY-1042/defects",
-      "bytes": 185482,
+      "bytes": 69570,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "test-runs.png",
+      "hash": "#runs",
+      "bytes": 184587,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "test-run.png",
+      "hash": "#runs/run-48",
+      "bytes": 199787,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "test-plans.png",
+      "hash": "#runs/plans",
+      "bytes": 145819,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "milestones.png",
+      "hash": "#runs/milestones",
+      "bytes": 157030,
       "auth": true,
       "dialog": false
     },

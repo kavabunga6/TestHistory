@@ -8,10 +8,9 @@ import { storedScreenshotArtifactId, storedScreenshotImage } from "./ui-api-fixt
 import { screens } from "./ui-screenshot-screens.mjs";
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outputDir = path.resolve(
-  workspace,
-  process.env.WEB_SCREENSHOT_OUTPUT_DIR ?? "docs/screenshots/final"
-);
+const finalDir = path.join(workspace, "docs/screenshots/final");
+const outputDir = path.resolve(workspace, process.env.WEB_SCREENSHOT_OUTPUT_DIR ?? finalDir);
+const isFinal = path.relative(finalDir, outputDir) === "";
 const expectedManifestPath = path.join(workspace, "docs/screenshots/expected-manifest.json");
 const expectedManifest = JSON.parse(readFileSync(expectedManifestPath, "utf8"));
 const viewport = {
@@ -22,11 +21,11 @@ const requestedScreenNames = (process.env.WEB_SCREENSHOT_ONLY ?? "")
   .split(",")
   .map((name) => name.trim())
   .filter(Boolean);
-if (
-  (viewport.width !== 1440 || viewport.height !== 1000 || requestedScreenNames.length > 0) &&
-  process.env.WEB_SCREENSHOT_OUTPUT_DIR === undefined
-) {
-  throw new Error("Set WEB_SCREENSHOT_OUTPUT_DIR for a non-default viewport or screen subset");
+if (isFinal && (viewport.width !== 1440 || viewport.height !== 1000)) {
+  throw new Error("Use a separate WEB_SCREENSHOT_OUTPUT_DIR for non-default viewports");
+}
+if (requestedScreenNames.length && process.env.WEB_SCREENSHOT_OUTPUT_DIR === undefined) {
+  throw new Error("Set WEB_SCREENSHOT_OUTPUT_DIR explicitly for a screen subset");
 }
 const port = process.env.WEB_SCREENSHOT_PORT ?? "5174";
 const existingServerUrl = process.env.WEB_SCREENSHOT_BASE_URL;
@@ -44,6 +43,7 @@ const captureScreens =
     : screens;
 
 validateExpectedManifest();
+if (isFinal && captureScreens.length < screens.length) validateUnchangedScreens();
 
 mkdirSync(outputDir, { recursive: true });
 
@@ -64,6 +64,8 @@ try {
   browser = await launchScreenshotBrowser();
   const page = await browser.newPage({
     deviceScaleFactor: 1,
+    locale: "ru-RU",
+    timezoneId: "Europe/Moscow",
     viewport
   });
   page.setDefaultTimeout(5_000);
@@ -103,8 +105,12 @@ try {
     if (typeof screen.verify === "function") {
       await screen.verify(page);
     }
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => document.fonts.ready);
     const screenshotPath = path.join(outputDir, `${screen.name}.png`);
     await page.screenshot({
+      animations: "disabled",
+      caret: "hide",
       fullPage: true,
       path: screenshotPath
     });
@@ -124,8 +130,26 @@ try {
   if (server !== undefined) stopPreviewServer(server);
 }
 
+// A focused refresh of the committed set must not silently relabel stale files.
+function validateUnchangedScreens() {
+  const previous = JSON.parse(readFileSync(path.join(finalDir, "manifest.json"), "utf8"));
+  for (const screen of screens) {
+    if (captureScreens.includes(screen)) continue;
+    const file = `${screen.name}.png`;
+    const entry = previous.files.find((item) => item.file === file);
+    if (
+      entry?.hash !== screen.hash ||
+      entry.auth !== (screen.auth !== false) ||
+      entry.dialog !== (typeof screen.prepare === "function") ||
+      entry.bytes !== statSync(path.join(finalDir, file)).size
+    ) {
+      throw new Error(`Also capture ${screen.name} to update its screenshot evidence`);
+    }
+  }
+}
+
 function writeScreenshotManifest() {
-  const files = captureScreens.map((screen) => {
+  const files = (isFinal ? screens : captureScreens).map((screen) => {
     const file = `${screen.name}.png`;
     const fullPath = path.join(outputDir, file);
     const stats = statSync(fullPath);

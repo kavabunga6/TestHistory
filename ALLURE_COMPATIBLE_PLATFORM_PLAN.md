@@ -616,26 +616,13 @@ Side panel:
 
 ### 8.2 Test Case Details
 
-Состав:
+Рабочий сценарий и критерии приёмки описаны в [спецификации управления тестированием](docs/test-management.md).
 
-```text
-Header:
-- name
-- owner
-- workflow status
-- automation status
-- tags/severity/feature/story
-
-Tabs:
-- Overview
-- History
-- Results
-- Parameters
-- Defects
-- Attachments
-- Analytics
-- Raw Allure
-```
+- Каталог `#case` объединяет ручные и автоматизированные кейсы. Доступны поиск, THQL, папки, перенос, массовые правки, архив и восстановление.
+- Отдельная страница кейса показывает описание, предусловия, шаги с ожиданиями и последние результаты связанных АТ. Из истории можно открыть конкретную попытку. Журнал правок позволяет сравнивать версии.
+- Полноэкранный редактор поддерживает локальные черновики, перемещение шагов, вложения, общие шаги и шаблоны проекта.
+- В `#runs` доступны фиксированные и динамические планы, ручные прогоны и майлстоуны. Состав и связи с АТ фиксируются при создании прогона.
+- [REST и OpenAPI](docs/api.md#manual-cases-and-automated-runs) и [MCP](docs/tms-mcp.md) используют общую модель проекта.
 
 ### 8.3 History UI
 
@@ -1686,7 +1673,7 @@ Agent 8/9/10: Frontend:
 launch list statuses, metadata, defects, members, counters
 close/reopen actions
 sorting/filtering/display options
-test case list plus right detail panel with tabs
+test case catalog plus a full-page case view and full-screen editor
 run history: status, launch, duration, date, executor, parameters
 compare results and filters
 manual step statuses and attachments
@@ -1851,7 +1838,9 @@ Exit criteria:
 
 ```text
 manual test cases exist
-test plans exist
+manual cases link to multiple automated tests and show their execution history
+fixed and dynamic test plans resolve membership at run creation
+manual verdicts and milestone progress survive reloads
 OIDC ready
 deployment documented
 regression suite stable

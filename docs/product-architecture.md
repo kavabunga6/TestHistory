@@ -53,9 +53,22 @@ Worker queues:
 - `analytics.materialize`
 - `artifact.cleanup`
 
+## Case authoring and manual execution
+
+The [test management workspace](test-management.md) uses the same project and case identities
+as launch processing. A manual case keeps its own metadata and references ordered automation IDs.
+Case search and plan resolution share the project catalog and THQL evaluator. Starting a manual
+run snapshots the selected IDs, titles and automation links. Its verdicts are independent of
+CI results. The case page still opens the current scenario.
+
+The browser stores unfinished drafts locally. The API persists saved steps, file content,
+library entries, revision snapshots and manual runs. In PostgreSQL, authored files use
+`test_case_files` and participate in the case transaction. Revision snapshots keep file metadata.
+Include authored files in database backups. Launch retention applies to imported artifacts only.
+
 ## Artifact Plane
 
-Artifacts must not live on the same disk as the primary database. Production
+Imported launch artifacts must live on a separate disk from the primary database. Production
 deployments should use S3-compatible storage with SSD or frequent-access storage
 class. Kubernetes deployments should connect self-hosted artifact storage
 through CSI-backed volumes or use a managed S3-compatible service.

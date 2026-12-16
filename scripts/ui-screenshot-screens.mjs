@@ -78,9 +78,13 @@ export const screens = [
   },
   {
     name: "test-cases",
-    hash: "#case?list=1",
-    interact: async (page) => {
-      await page.getByRole("searchbox", { name: "THQL поиск тест-кейсов" }).fill("Оплата");
+    hash: "#case",
+    verify: async (page) => {
+      await page.locator('[data-case-id="TC-1042"]').waitFor();
+      await page.getByRole("navigation", { name: "Папки тест-кейсов" }).waitFor();
+      if ((await page.locator(".tc-detail-reference-row").count()) !== 25) {
+        throw new Error("Case catalog requires the first 25 records");
+      }
     }
   },
   { name: "launches", hash: "#launch" },
@@ -199,7 +203,38 @@ export const screens = [
     interact: showComparisonMatrix,
     verify: verifyComparisonMatrix
   },
-  { name: "selected-test-case", hash: "#case/PAY-1042/overview" },
+  {
+    name: "selected-test-case",
+    hash: "#case/TC-1042/overview",
+    verify: async (page) => {
+      await verifyVisibleCaseTab(page, "Обзор");
+      await page.locator(".case-specification li").first().waitFor();
+      const links = page.locator(".case-linked-automations button:enabled");
+      await links.filter({ hasText: "Результатов 12 · PAY-1042" }).waitFor();
+      await links.filter({ hasText: "Результатов 1 · MOB-0003" }).waitFor();
+      await page.getByText("Успешно 10 из 13", { exact: true }).waitFor({ state: "attached" });
+      await page
+        .getByText("Expected payment confirmation to be visible", { exact: true })
+        .first()
+        .waitFor();
+      const count = await page.locator(".tc-detail-reference-history-item:enabled").count();
+      if (count !== 7) throw new Error("Linked manual case requires seven navigable runs");
+    }
+  },
+  {
+    name: "test-case-editor",
+    hash: "#case/TC-1042/overview",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Изменить", exact: true }).first().click();
+      await page.locator('[name="stepAction"]').first().waitFor();
+      await page.evaluate(() => document.activeElement?.blur());
+    },
+    verify: async (page) => {
+      if ((await page.locator('[name="stepAction"]').count()) !== 4)
+        throw new Error("Case editor requires four steps");
+      await page.locator(".case-automation-list").waitFor();
+    }
+  },
   {
     name: "selected-test-case-scenario",
     hash: "#case/PAY-1042/overview",
@@ -226,12 +261,44 @@ export const screens = [
       }
     }
   },
-  { name: "selected-test-case-history", hash: "#case/PAY-1042/history" },
+  {
+    name: "selected-test-case-history",
+    hash: "#case/PAY-1042/history",
+    verify: async (page) => {
+      await verifyVisibleCaseTab(page, "История результатов");
+      await page.getByRole("heading", { name: "История результатов · 12" }).waitFor();
+    }
+  },
+  {
+    name: "selected-test-case-changes",
+    hash: "#case/TC-1042/changelog",
+    verify: async (page) => {
+      await verifyVisibleCaseTab(page, "Изменения");
+      await page.locator(".case-revisions__row mark", { hasText: "Товар доступен" }).waitFor();
+    }
+  },
   {
     name: "selected-test-case-defects",
     hash: "#case/PAY-1042/defects",
     verify: (page) => verifyVisibleCaseTab(page, "Дефекты")
   },
+  { name: "test-runs", hash: "#runs", verify: verifyRunList(7) },
+  {
+    name: "test-run",
+    hash: "#runs/run-48",
+    interact: async (page) => {
+      await page.getByRole("button", { name: "Комментарий", exact: true }).click();
+    },
+    verify: async (page) => {
+      await page.locator(".runs-case .runs-marks").first().waitFor();
+      const comment = await page.getByLabel("Комментарий к проверке").inputValue();
+      if (!comment.includes("PAY-337")) throw new Error("Missing failed case comment");
+      if ((await page.locator(".runs-case").count()) !== 9)
+        throw new Error("Run requires nine cases");
+    }
+  },
+  { name: "test-plans", hash: "#runs/plans", verify: verifyRunList(5) },
+  { name: "milestones", hash: "#runs/milestones", verify: verifyRunList(4) },
   { name: "defects-list", hash: "#defects" },
   { name: "defects", hash: "#defects/PAY-337" },
   { name: "automation", hash: "#automation" },
@@ -351,6 +418,15 @@ export const screens = [
     }
   }
 ];
+
+function verifyRunList(count) {
+  return async (page) => {
+    const items = page.locator(".runs-list > li");
+    await items.first().waitFor();
+    if ((await items.count()) !== count)
+      throw new Error("Expected " + count + " entries in " + page.url());
+  };
+}
 
 async function verifyVisibleCaseTab(page, label) {
   const tabs = page.getByRole("navigation", { name: "Вкладки тест-кейса" });

@@ -26,6 +26,8 @@ Expected final screen set:
 - Launch result tabs
 - Selected test case
 - Selected test case tabs
+- Test case editor and revision comparison
+- Test runs, execution, plans and milestones
 - Defect list and detail
 - Automation
 - Analytics
@@ -45,10 +47,38 @@ headless shell or a regular Chromium executable from the local cache. If local b
 blocked, use the CI `ui-screenshot-evidence` artifact.
 When a local dev server is already running, set `WEB_SCREENSHOT_BASE_URL=http://127.0.0.1:5173`
 to reuse it instead of starting a second preview server.
-For responsive review, set `WEB_SCREENSHOT_WIDTH`, `WEB_SCREENSHOT_HEIGHT`, and
-`WEB_SCREENSHOT_OUTPUT_DIR` to capture the same routes at another viewport without replacing the
-desktop evidence. `WEB_SCREENSHOT_ONLY` accepts comma-separated screen names for a focused check;
-it also requires a separate output directory.
+Set `WEB_SCREENSHOT_PORT` to a free port if the default preview port 5174 is unavailable.
+The browser uses Russian locale and Moscow time so the same fixture dates appear on each machine.
+
+### Test management screenshots
+
+The [catalog](final/test-cases.png) contains manual and imported cases, including unlinked
+cases and a second page. Open [TC-1042](final/selected-test-case.png) to see its four manual
+steps beside the latest runs of PAY-1042 and MOB-0003. The [editor](final/test-case-editor.png) shows
+both automation links and [revision comparison](final/selected-test-case-changes.png) highlights
+changes to expected results, prerequisites and properties.
+
+The [run list](final/test-runs.png) includes active and completed runs.
+The [execution view](final/test-run.png) shows an expanded comment on a failed case and links to
+automation history. [Test plans](final/test-plans.png) show fixed selections, tags and THQL.
+[Milestones](final/milestones.png) group results across runs.
+
+To reproduce these screens from the repository root in PowerShell, use the synthetic dataset in
+`scripts/ui-api-fixtures-tms.mjs` through the capture command. No API credentials are required.
+
+```powershell
+$env:WEB_SCREENSHOT_ONLY = 'test-cases,selected-test-case,test-case-editor,selected-test-case-scenario,selected-test-case-history,selected-test-case-changes,selected-test-case-defects,test-runs,test-run,test-plans,milestones'
+$env:WEB_SCREENSHOT_OUTPUT_DIR = '.tmp/tms-screens'
+npm.cmd run screenshots:capture
+```
+
+For responsive review, also set `WEB_SCREENSHOT_WIDTH` and `WEB_SCREENSHOT_HEIGHT`, for example
+390 and 844, and use a separate output directory. For a reviewed desktop refresh, set
+`WEB_SCREENSHOT_OUTPUT_DIR` explicitly to `docs/screenshots/final` and run the same command with the
+default viewport. The script checks unchanged files against the previous manifest and writes the
+full manifest while replacing only the selected PNGs. In a separate output directory the manifest
+contains only the requested screens. Clear the screenshot environment variables or open a fresh
+shell for the full capture.
 
 | File                                | Screen             | Evidence purpose                                                                                    |
 | ----------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------- |
@@ -56,10 +86,10 @@ it also requires a separate output directory.
 | `final/dashboard.png`               | Dashboard          | Launch health summary and default configurable THQL widgets.                                        |
 | `final/dashboard-trend.png`         | Dashboard          | Five launch trend points, long names, selected 100-result launch, and compact chart layout.         |
 | `final/dashboard-owner-groups.png`  | Dashboard          | Saved problem-owner grouping and active-result metric; mobile capture scrolls the widget into view. |
-| `final/test-cases.png`              | Test case list     | Search, selection, and list pagination.                                                             |
+| `final/test-cases.png`              | Test case list     | Folder counts, linked automation, filters, selection and pagination.                                |
 | `final/launches.png`                | Launch list        | Launch table, filters, counters, and lifecycle state.                                               |
 | `final/launch-detail.png`           | Launch detail      | A 100-result launch with status counters, artifacts, and close/upload context.                      |
-| `final/selected-test-case.png`      | Selected test case | History, retries/flaky state, metadata, and detail tabs.                                            |
+| `final/selected-test-case.png`      | Selected test case | Full-page manual case with linked automation, steps and recent results.                             |
 | `final/defects.png`                 | Defects            | Defect grouping, mute/readiness state, and operational actions.                                     |
 | `final/automation.png`              | Automation         | Empty test-plan state.                                                                              |
 | `final/automation-plans.png`        | Test plans         | Populated plans with selectors and lifecycle states.                                                |
@@ -79,9 +109,9 @@ The capture script also records deeper route and dialog states for design review
 - `final/launch-charts.png` shows duration distribution for the complete 100-result launch.
 - `final/launch-comparison.png` shows a populated comparison against a second synthetic launch.
 - `final/launch-comparison-matrix.png` shows test status history across three launches, including a test present only in the intermediate run.
-- `final/selected-test-case-history.png`
-- `final/selected-test-case-scenario.png` shows real nested steps and the exception inside the failed step.
-- `final/selected-test-case-defects.png`
+- [Automation history](final/selected-test-case-history.png) shows twelve results and browser variants.
+- [Automated scenario](final/selected-test-case-scenario.png) shows nested steps and the exception inside the failed step.
+- [Related defects](final/selected-test-case-defects.png) shows the issue linked to the failed payment.
 - `final/defects-list.png` from `#defects`
 - `final/defects.png` from `#defects/PAY-337`
 - `final/dialog-dashboard-widget-delete.png`
@@ -103,7 +133,7 @@ CI attempts to upload the same set as the one-day `ui-screenshot-evidence` artif
 
 The committed `expected-manifest.json` is the review contract for designers and CI:
 
-- every `name` must be represented in `scripts/capture-ui-screenshots.mjs`;
+- every `name` must be represented in `scripts/ui-screenshot-screens.mjs`;
 - every route/dialog must stay listed here for reviewer orientation;
 - the generated `final/manifest.json` must keep the same names, hashes, auth flags, dialog flags,
   and `1440x1000` viewport before evidence is accepted.

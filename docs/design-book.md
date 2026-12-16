@@ -371,9 +371,18 @@ TestHistory — плотный рабочий инструмент для QA, р
 
 ### Test cases
 
-- Search/filter list + selected case detail.
-- Overview, history, attachments, defects и поля имеют собственные routes/tabs.
-- История показывает launch, status, duration и дату без смешивания с runtime/jobs.
+- В `#case` каталог занимает всю рабочую область. Папки, поиск, фильтры, выбор страницы и массовые действия относятся к одной выдаче. На узком экране дерево сворачивается.
+- Карточка `#case/{id}/overview` открывается отдельной страницей. Описание и шаги видны рядом с запусками АТ, на узком экране блоки следуют друг за другом. У карточки есть явный возврат в каталог или исходный прогон.
+- Статус кейса, результат АТ и ручная оценка имеют отдельные подписи. «История результатов» показывает попытки АТ. «Изменения» сравнивает сохранённые версии.
+- Полноэкранный редактор сохраняет доступ к командам при длинном сценарии. Номер шага служит рукояткой для перетаскивания. С клавиатуры доступны перестановка, добавление и сохранение.
+
+### Test runs
+
+- `#runs`, `#runs/plans` и `#runs/milestones` открывают прогоны, планы и релизы. В прогоне показываем прогресс по ручным оценкам и ссылки на актуальный кейс и его АТ.
+- Конструктор даёт проверить выборку до записи. Для фиксированного плана показываем выбранные ID, для динамического — условия следующего отбора.
+- При поиске в библиотеке, выборе АТ и предпросмотре прогона сохраняем размеры диалога, положение поля поиска и кнопок. Прокручивается список результатов. Проверяем пустую выдачу, загрузку, ошибку и длинный список.
+
+[Спецификация и снимки экранов](test-management.md) содержат ожидаемые переходы и состояния.
 
 ### Defects
 
@@ -470,17 +479,18 @@ npm run screenshots:capture
 Единица параллельной работы — не отдельный screenshot, а **эксклюзивный набор файлов**. Два агента
 не должны одновременно изменять один CSS/TSX-файл.
 
-| Пакет        | Routes / evidence                          | Эксклюзивные файлы                                                         |
-| ------------ | ------------------------------------------ | -------------------------------------------------------------------------- |
-| Shell + Auth | `auth-login`, общая навигация              | `styles.css`, `AuthPanel.tsx`, shell-компоненты                            |
-| Projects     | `projects`                                 | `ProjectsReferenceScreen.tsx/.css`                                         |
-| Dashboard    | `dashboard`, widget dialog                 | `DashboardReference*`                                                      |
-| Launches     | launch list/detail/results/history/defects | `LaunchesReference*`, `LaunchesResultReport.tsx`, `LaunchesStatusIcon.tsx` |
-| Test cases   | selected case + history/defects            | `TestCaseListReferenceScreen*`, `TestCaseDetailReference*`                 |
-| Defects      | `defects`                                  | `DefectsReferenceScreen.tsx/.css`                                          |
-| Analytics    | `analytics`                                | `AnalyticsReferenceScreen.tsx/.css`                                        |
-| Settings     | все `settings-*` и settings dialogs        | `ProjectSettingsReference*`, settings tab files                            |
-| Shared THQL  | presets, menu, filter dialog               | `ThqlSearchPanel.tsx/.css`, saved-filter model/tests                       |
+| Пакет        | Routes / evidence                          | Эксклюзивные файлы                                                           |
+| ------------ | ------------------------------------------ | ---------------------------------------------------------------------------- |
+| Shell + Auth | `auth-login`, общая навигация              | `styles.css`, `AuthPanel.tsx`, shell-компоненты                              |
+| Projects     | `projects`                                 | `ProjectsReferenceScreen.tsx/.css`                                           |
+| Dashboard    | `dashboard`, widget dialog                 | `DashboardReference*`                                                        |
+| Launches     | launch list/detail/results/history/defects | `LaunchesReference*`, `LaunchesResultReport.tsx`, `LaunchesStatusIcon.tsx`   |
+| Test cases   | catalog, case, editor, revisions           | `CaseListPage*`, `CaseEditor*`, `CaseRevisions*`, `TestCaseDetailReference*` |
+| Test runs    | runs, plans, milestones                    | `runs/RunsScreen.tsx`, `runs/RunBuilder.tsx`, `runs/RunExecution.tsx`        |
+| Defects      | `defects`                                  | `DefectsReferenceScreen.tsx/.css`                                            |
+| Analytics    | `analytics`                                | `AnalyticsReferenceScreen.tsx/.css`                                          |
+| Settings     | все `settings-*` и settings dialogs        | `ProjectSettingsReference*`, settings tab files                              |
+| Shared THQL  | presets, menu, filter dialog               | `ThqlSearchPanel.tsx/.css`, saved-filter model/tests                         |
 
 ### Порядок запуска
 

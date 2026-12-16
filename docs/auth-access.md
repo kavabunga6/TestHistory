@@ -90,6 +90,17 @@ Current production scopes:
 - `quality-gates:evaluate`
 - `mcp:discover`
 
+## Test management permissions
+
+Case details, files, revisions, the project library, plans, preview, runs and milestones use
+`test-cases:read` for reads and `test-cases:write` for changes. Preview is a read even though it
+uses POST. For a browser session, project owners, maintainers and editors can make changes.
+Administrators have full access. A personal token for profile or token management grants no
+case access. Give a project API token the explicit scopes needed for the target project.
+
+Saved THQL filters use separate settings permissions. The [MCP guide](tms-mcp.md) lists the
+scopes for each workflow and explains when a tool needs confirmation.
+
 ## Visibility
 
 Project visibility has three modes: `private`, `internal`, and `public-demo`.

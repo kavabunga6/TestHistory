@@ -91,6 +91,32 @@ Windows PowerShell:
 docker compose --profile operations run --rm api-migrate
 ```
 
+## Test management upgrade
+
+Use a restored copy of the target database for the first run. Back up the database including
+authored case files. Keep the matching application build and a restorable backup together.
+Run the normal migration job before updating the API and worker.
+
+| Migration suffix on 20261216 | Data to verify after the job                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| 0001–0003                    | Manual steps, metadata overrides, case files and case properties                       |
+| 0004                         | Milestones, runs and ordered case snapshots                                            |
+| 0005–0006                    | Existing single links backfilled into ordered automation IDs, optional file step index |
+| 0007                         | Project library and case revision snapshots                                            |
+| 0008                         | Multiple automation targets in a run snapshot                                          |
+
+Check the migration ledger through `202612160008_test_run_automation_ids`. Rerun the job on
+the copy and verify that checksums match. Exercise the [case-to-run walkthrough](local-development.md#try-test-management).
+Restart the API and verify the file bytes, step order, revision comparison, both automation
+links, milestone date and grades for two different cases. Reimport a launch and check that
+manually edited fields survive. Repeat the check for an older case with one automation link.
+
+Browser drafts are local to the browser profile. They cannot be recovered from a server backup.
+For concurrent editing, test stale writes from two sessions on the target topology. In-process
+case serialization alone cannot protect edits routed to different API replicas. If validation
+fails, stop the rollout and restore the matching database and application build on the test copy
+before trying again. Never rewrite a migration already applied to a shared database.
+
 ## Enterprise Auth And Audit
 
 M5-C keeps enterprise authentication operationally visible without committing real identity-provider details. M5-F extends that envelope to the security audit stream, still with placeholders only. The base Kubernetes manifest defines:

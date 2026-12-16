@@ -105,6 +105,28 @@ cmd /c npm run local:check-ui
 
 This repository is a Node.js 24 / npm 11 workspace for the TestHistory API, worker, web app, MCP server, and shared packages.
 
+## Try test management
+
+Use a development project with permission to edit cases. Start `npm run local:dev` for a blank
+catalog or `npm run local:demo` for imported automation. The manual workflow works without CI data.
+
+1. Open **Тест-кейсы → Создать**. Enter a name, a section such as `Оплата / Карты` and the tag
+   `smoke`. Add two steps with expectations and paste a screenshot into one step.
+2. Drag the step by its number. Wait for **Черновик сохранён**, leave the draft and reopen the same
+   form. Restore it and check the file follows the step. If automation is available, link two tests.
+3. Save with Ctrl+S or ⌘+S. Open an automated result and go back. Edit one expectation, save again
+   and compare the two revisions in **Изменения**.
+4. Return to the catalog, open **Фильтр** and preview `caseType = "manual" and tag = "smoke"`.
+   Save this as a dynamic plan. In **Тест-раны → Майлстоуны**, create a milestone and start a run
+   from the plan. Mark a case as failed and save a comment.
+5. Add another matching case and start a second run. Only the new run should include the new ID.
+   Reopen the first run and verify the verdict and the link back from the case.
+
+For an automated UI check with synthetic data run `npm run guard:ui-interactions`. It includes
+search, empty and loading states in selection dialogs. Regenerate the [screenshots](screenshots/README.md)
+with `npm run screenshots:capture`. The [test management specification](test-management.md)
+links each flow to its expected behavior and API contracts.
+
 ## Prerequisites
 
 - Node.js 24+

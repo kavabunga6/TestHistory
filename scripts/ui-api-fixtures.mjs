@@ -21,6 +21,7 @@ import {
   createProjectLaunchTrend
 } from "./ui-api-fixture-analytics.mjs";
 import { createAutomationFixtureResponse } from "./ui-api-fixture-automation.mjs";
+import { createTmsFixtureResponse } from "./ui-api-fixtures-tms.mjs";
 import {
   baselineLaunch,
   earlierLaunch,
@@ -112,6 +113,8 @@ export function createUiFixtureApiResponse(
   if (method !== "GET") {
     return undefined;
   }
+  const management = createTmsFixtureResponse(pathname, search, screenName, paged);
+  if (management !== undefined) return management;
   const automation = createAutomationFixtureResponse(pathname, screenName);
   if (automation !== undefined) {
     return automation;

@@ -7,7 +7,7 @@
     { "name": "dashboard", "hash": "#dashboard", "auth": true, "dialog": false },
     { "name": "dashboard-trend", "hash": "#dashboard", "auth": true, "dialog": false },
     { "name": "dashboard-owner-groups", "hash": "#dashboard", "auth": true, "dialog": false },
-    { "name": "test-cases", "hash": "#case?list=1", "auth": true, "dialog": false },
+    { "name": "test-cases", "hash": "#case", "auth": true, "dialog": false },
     { "name": "launches", "hash": "#launch", "auth": true, "dialog": false },
     { "name": "launch-detail", "hash": "#launch/L-1289", "auth": true, "dialog": false },
     { "name": "launch-results", "hash": "#launch/L-1289/results", "auth": true, "dialog": false },
@@ -45,10 +45,11 @@
     },
     {
       "name": "selected-test-case",
-      "hash": "#case/PAY-1042/overview",
+      "hash": "#case/TC-1042/overview",
       "auth": true,
       "dialog": false
     },
+    { "name": "test-case-editor", "hash": "#case/TC-1042/overview", "auth": true, "dialog": true },
     {
       "name": "selected-test-case-scenario",
       "hash": "#case/PAY-1042/overview",
@@ -62,11 +63,21 @@
       "dialog": false
     },
     {
+      "name": "selected-test-case-changes",
+      "hash": "#case/TC-1042/changelog",
+      "auth": true,
+      "dialog": false
+    },
+    {
       "name": "selected-test-case-defects",
       "hash": "#case/PAY-1042/defects",
       "auth": true,
       "dialog": false
     },
+    { "name": "test-runs", "hash": "#runs", "auth": true, "dialog": false },
+    { "name": "test-run", "hash": "#runs/run-48", "auth": true, "dialog": false },
+    { "name": "test-plans", "hash": "#runs/plans", "auth": true, "dialog": false },
+    { "name": "milestones", "hash": "#runs/milestones", "auth": true, "dialog": false },
     { "name": "defects-list", "hash": "#defects", "auth": true, "dialog": false },
     { "name": "defects", "hash": "#defects/PAY-337", "auth": true, "dialog": false },
     { "name": "automation", "hash": "#automation", "auth": true, "dialog": false },
