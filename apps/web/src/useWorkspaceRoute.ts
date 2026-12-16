@@ -26,10 +26,11 @@ export function useWorkspaceRoute() {
     };
   }, []);
 
-  const setRoute = useCallback((nextRoute: WorkspaceRoute) => {
+  const setRoute = useCallback((nextRoute: WorkspaceRoute, replace = false) => {
     const nextHash = getHashFromRoute(nextRoute);
     if (globalThis.location.hash !== nextHash) {
-      globalThis.history.pushState(null, "", nextHash);
+      if (replace) globalThis.history.replaceState(null, "", nextHash);
+      else globalThis.history.pushState(null, "", nextHash);
     }
     setRouteState(nextRoute);
   }, []);

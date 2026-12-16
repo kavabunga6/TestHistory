@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock3, GitBranch, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -14,6 +14,7 @@ import { formatHistoryDate } from "./LaunchesReferenceFormatters.js";
 import {
   filterLaunchItems,
   filterResults,
+  findBranch,
   findLaunchIdForResult,
   findMostUsefulLaunchResult,
   getLaunchResults,
@@ -47,6 +48,9 @@ import "./LaunchesReferenceOverview.css";
 import "./LaunchesReferenceSummary.css";
 import "./LaunchesResultPagination.css";
 import "./LaunchesNavigation.css";
+import "./LaunchesResultHistory.css";
+import "./LaunchesWorkspace.css";
+import "./LaunchesReportLayout.css";
 
 type LaunchView = "list" | "detail";
 const rememberedResultListLimit = 32;
@@ -386,13 +390,15 @@ export function LaunchesReferenceScreen({
     }
   }, [onResultStatusFilterChange, resultStatusFilter, statusFilter]);
 
-  const openResultReport = (id: string, tab: LaunchTab = "results") => {
+  const openResultReport = (id: string, launchId?: string, tab: LaunchTab = "results") => {
     rememberCurrentResultListPosition();
-    rememberResultListValue(resultListSelectionsRef.current, resultListNavigationKey, id);
+    if (launchId === undefined || launchId === selectedLaunch?.id) {
+      rememberResultListValue(resultListSelectionsRef.current, resultListNavigationKey, id);
+    }
     setLocalSelectedResultId(id);
-    setActiveTab(tab);
+    setActiveTab(launchId === undefined ? tab : "results");
     onSelectResult?.(id);
-    onOpenResult?.(id, selectedLaunch?.id);
+    onOpenResult?.(id, launchId ?? selectedLaunch?.id);
   };
 
   const openResultsByStatus = (status: ResultStatus) => {
@@ -644,7 +650,7 @@ export function LaunchesReferenceScreen({
               </span>
             </div>
             <div className="launches-reference-heading-meta">
-              <ResultIdCopy label="ID" resultId={selectedLaunch.id} />
+              <ResultIdCopy compact label="ID" resultId={selectedLaunch.id} />
               {selectedLaunch.createdAt ? (
                 <>
                   <span className="launches-reference-heading-separator" aria-hidden="true">
@@ -764,7 +770,7 @@ export function LaunchesReferenceScreen({
               onResultPageSizeChange={changeResultPageSize}
               onCloseResult={() => onOpenTab?.("results")}
               onFilterByTag={openResultsByTag}
-              onSelectResult={(id) => openResultReport(id)}
+              onSelectResult={openResultReport}
               onStatusFilterChange={changeResultStatusFilter}
               query={query}
               resultPage={resultPage}
@@ -794,7 +800,7 @@ export function LaunchesReferenceScreen({
               onOpenResultTab={onOpenResultTab}
               onOpenTestCase={onOpenTestCase}
               onFilterByTag={openResultsByTag}
-              onSelectResult={(id) => openResultReport(id, "errors")}
+              onSelectResult={(id, launchId) => openResultReport(id, launchId, "errors")}
               onShowProblemResults={openAllProblemResults}
               onToggleMuteResult={onToggleMuteResult}
               onUnlinkResultDefect={onUnlinkResultDefect}
@@ -952,6 +958,7 @@ function LaunchListView({
 
           {visibleLaunchItems.map((launch) => {
             const metadata = parseLaunchMetadata(launch);
+            const branch = launch.branch ?? findBranch(launch.metadata);
             const metadataItems =
               launch.build || launch.createdAt
                 ? []
@@ -975,20 +982,29 @@ function LaunchListView({
                         {launchStateLabels[launch.state] ?? launch.state}
                       </em>
                     </strong>
-                    <small className="launches-reference-list-id">ID {launch.id}</small>
                   </span>
 
                   <span className="launches-reference-list-meta">
+                    {launch.createdAt ? (
+                      <span>
+                        <Clock3 size={14} aria-hidden="true" />
+                        <small>Создан</small>
+                        <time dateTime={launch.createdAt}>
+                          {formatHistoryDate(launch.createdAt)}
+                        </time>
+                      </span>
+                    ) : null}
+                    {branch ? (
+                      <span>
+                        <GitBranch size={14} aria-hidden="true" />
+                        <small>Ветка</small>
+                        <em>{branch}</em>
+                      </span>
+                    ) : null}
                     {launch.build ? (
                       <span>
                         <small>Сборка</small>
                         <em>{launch.build}</em>
-                      </span>
-                    ) : null}
-                    {launch.createdAt ? (
-                      <span>
-                        <small>Создан</small>
-                        <em>{formatHistoryDate(launch.createdAt)}</em>
                       </span>
                     ) : null}
                     {metadataItems.length > 0 ? (
@@ -1001,10 +1017,7 @@ function LaunchListView({
                         </span>
                       </span>
                     ) : null}
-                    <span>
-                      <small>Ветка</small>
-                      <em>{metadata.branch}</em>
-                    </span>
+                    <small className="launches-reference-list-id">ID {launch.id}</small>
                   </span>
                 </button>
 

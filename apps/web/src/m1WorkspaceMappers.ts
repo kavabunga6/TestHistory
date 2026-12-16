@@ -28,7 +28,10 @@ import type {
 } from "./m1WorkspaceApiTypes.js";
 import { mergeHistoryComparePermissionAuditRead } from "./m1WorkspacePermissionAudit.js";
 import { PREVIEW_MAX_BYTES } from "./m1WorkspaceMockPreview.js";
-import { mapCurrentLaunchAttempts } from "./resultHistory.js";
+import { collapseHistoryToFinalRunResults, mapCurrentLaunchAttempts } from "./resultHistory.js";
+import { selectLatestTestCaseResultPoint } from "./m1WorkspaceTestCaseEvidence.js";
+import { resultCaseId } from "./m1WorkspaceHistoryReads.js";
+import { sanitizeProjectionText } from "./workspaceSanitizers.js";
 
 export function mapApiLaunch(launch: ApiLaunchReadModel): Launch {
   return {
@@ -82,8 +85,7 @@ export function mapApiResult(
     permissionAuditInvariantRead
   );
   const historyPoints = mapHistoryPoints(result, historyRead, status, result.uuid);
-  // Match the case route identity used by buildTestCaseSummaries in the domain.
-  const testCaseId = result.testCaseId ?? result.fullName ?? result.historyId ?? result.name;
+  const testCaseId = resultCaseId(result);
 
   return {
     id: result.uuid,
@@ -123,7 +125,7 @@ export function mapApiResult(
     muted: quarantine?.status === "active",
     history: mapHistoryStatuses(result, historyRead, status),
     historyPoints,
-    retryAttempts: mapCurrentLaunchAttempts(historyPoints, result.uuid),
+    retryAttempts: mapCurrentLaunchAttempts(historyPoints, result.uuid, details?.launchId),
     ...(historyCompare !== undefined ? { historyCompare } : {}),
     steps: mapSteps(details?.steps),
     parameters: mapParameters(raw?.parameters),
@@ -151,26 +153,53 @@ export function mapApiResult(
 
 export function mapApiTestCaseSummary(
   summary: ApiTestCaseSummaryReadModel,
-  latestResult?: ApiResultDetailsReadModel
+  latestResult?: ApiResultDetailsReadModel,
+  latest = selectLatestTestCaseResultPoint(summary.history ?? [], summary.lastSeenAt)
 ): TestResult {
   const metadata = summary.testCase;
-  const status = mapResultStatus(summary.lastStatus);
-  const historyPoints = mapTestCaseSummaryHistoryPoints(summary, status).sort(
-    (left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt)
-  );
-  const history = historyPoints.length > 0 ? historyPoints.map((point) => point.status) : [status];
+  const manual = metadata?.manual === true;
+  const status = summary.totalResults === 0 ? "unknown" : (latest?.status ?? summary.lastStatus);
+  const latestKey = latest?.attemptKey ?? latest?.launchId;
+  const historyPoints = (summary.history ?? [])
+    .map((point) => mapHistoryPoint(point, metadata?.automationId))
+    .sort(
+      (left, right) =>
+        Date.parse(right.startedAt) - Date.parse(left.startedAt) ||
+        Number((right.attemptKey ?? right.launchId) === latestKey) -
+          Number((left.attemptKey ?? left.launchId) === latestKey)
+    );
   const trace = mapTrace(latestResult?.statusDetails ?? latestResult?.raw?.statusDetails);
 
   return {
     id: summary.id,
     testCaseId: summary.id,
+    totalResults: summary.totalResults,
+    ...(summary.caseFiles !== undefined ? { caseFiles: summary.caseFiles } : {}),
+    ...(summary.canEdit !== undefined ? { canEdit: summary.canEdit } : {}),
+    ...(summary.linkedCases !== undefined ? { linkedCases: summary.linkedCases } : {}),
+    ...(summary.automation !== undefined ? { automation: summary.automation } : {}),
+    ...(summary.automations !== undefined ? { automations: summary.automations } : {}),
+    ...(metadata?.automationId !== undefined ? { automationId: metadata.automationId } : {}),
+    ...(metadata?.automationIds !== undefined ? { automationIds: metadata.automationIds } : {}),
+    ...(metadata?.precondition !== undefined ? { precondition: metadata.precondition } : {}),
+    ...(metadata?.caseProperties !== undefined ? { caseProperties: metadata.caseProperties } : {}),
+    ...(metadata?.updatedAt ? { caseUpdatedAt: metadata.updatedAt } : {}),
+    ...(metadata?.manualSteps !== undefined ? { manualSteps: metadata.manualSteps } : {}),
+    ...(metadata?.previousWorkflowStatus !== undefined
+      ? { previousWorkflowStatus: metadata.previousWorkflowStatus }
+      : {}),
+    ...(metadata?.scenario !== undefined ? { scenario: metadata.scenario } : {}),
+    ...(metadata?.expectedResult !== undefined ? { expectedResult: metadata.expectedResult } : {}),
     allureId: metadata?.allureId ?? summary.id,
     name: metadata?.name ?? summary.name,
-    suite: metadata?.fullName ?? summary.fullName ?? summary.historyIds?.[0] ?? "Test case",
+    suite:
+      metadata?.fullName ?? (manual ? "" : (summary.fullName ?? summary.historyIds?.[0] ?? "")),
     status,
-    duration: formatDuration(summary.medianDurationMs),
-    owner: metadata?.members?.[0] ?? "Unassigned",
-    caseType: "automated",
+    duration: formatDuration(
+      summary.totalResults === 0 ? undefined : (latest?.durationMs ?? latestResult?.durationMs)
+    ),
+    owner: metadata?.members?.[0] ?? "",
+    caseType: manual ? "manual" : "automated",
     workflow: mapWorkflow(metadata?.workflowStatus),
     severity: "normal",
     layer: mapLayer(metadata?.layer),
@@ -189,18 +218,18 @@ export function mapApiTestCaseSummary(
       value
     })),
     muted: false,
-    history,
+    history: collapseHistoryToFinalRunResults(historyPoints).map((point) => point.status),
     historyPoints,
-    retryAttempts: mapCurrentLaunchAttempts(
-      historyPoints,
-      latestResult?.uuid ?? historyPoints[0]?.resultUuid ?? summary.id
-    ),
+    retryAttempts:
+      latest === undefined
+        ? []
+        : mapCurrentLaunchAttempts(historyPoints, latest.resultUuid, latest.launchId),
     steps: mapApiSteps(latestResult?.steps),
     parameters: mapParameters(latestResult?.raw?.parameters),
     attachments: mapAttachments(latestResult?.attachments ?? latestResult?.raw?.attachments),
     ...(metadata?.description !== undefined
       ? { description: metadata.description }
-      : latestResult?.raw?.description !== undefined
+      : !manual && latestResult?.raw?.description !== undefined
         ? { description: latestResult.raw.description }
         : {}),
     ...(trace !== undefined ? { trace } : {}),
@@ -302,18 +331,42 @@ export function mapHistoryPoints(
     ];
   }
 
-  return points.map((point, index) => ({
+  return points.map((point) => mapHistoryPoint(point));
+}
+
+function mapHistoryPoint(
+  point: ApiTestCaseHistoryPointReadModel,
+  automationId?: string
+): TestCaseHistoryPoint {
+  const testCaseId =
+    point.testCaseId ?? (automationId ? (point.identity?.value ?? automationId) : undefined);
+  const variant = describeHistoryVariant(point.parameters);
+  return {
     launchId: point.launchId,
     launchName: point.launchName,
     resultUuid: point.resultUuid,
-    ...(point.testCaseId !== undefined ? { testCaseId: point.testCaseId } : {}),
+    ...(testCaseId !== undefined ? { testCaseId } : {}),
+    ...(point.attemptKey !== undefined ? { attemptKey: point.attemptKey } : {}),
+    ...(variant ? { variant } : {}),
     startedAt: point.launchCreatedAt,
     status: mapResultStatus(point.status),
     duration: formatDuration(point.durationMs),
     retry: point.retry === true,
     flaky: point.flaky === true,
-    attempt: point.attemptNumber ?? index + 1
-  }));
+    attempt: point.attemptNumber ?? 1
+  };
+}
+
+function describeHistoryVariant(parameters: ApiParameterReadModel[] | undefined): string {
+  const visible = parameters?.filter((parameter) => !parameter.excluded);
+  const label = mapParameters(visible)
+    .map(({ name, value }) => {
+      const safeName = sanitizeProjectionText(name);
+      const safeValue = safeName !== name ? "[redacted]" : sanitizeProjectionText(value);
+      return `${safeName}=${safeValue}`.replace(/\s+/g, " ").trim();
+    })
+    .join(" · ");
+  return label.length > 80 ? `${label.slice(0, 79)}…` : label;
 }
 
 export function selectHistoryPoints(
@@ -401,41 +454,6 @@ function mapWorkflow(value: string | undefined): TestResult["workflow"] {
     return "Deprecated";
   }
   return "Ready";
-}
-
-function mapTestCaseSummaryHistoryPoints(
-  summary: ApiTestCaseSummaryReadModel,
-  fallbackStatus: ResultStatus
-): TestCaseHistoryPoint[] {
-  const points = summary.history ?? [];
-  if (points.length === 0) {
-    return [
-      {
-        launchId: "",
-        launchName: "Test case summary",
-        resultUuid: summary.id,
-        startedAt: summary.lastSeenAt ?? "",
-        status: fallbackStatus,
-        duration: formatDuration(summary.medianDurationMs),
-        retry: false,
-        flaky: (summary.flakyScore ?? 0) > 0,
-        attempt: 1
-      }
-    ];
-  }
-
-  return points.map((point, index) => ({
-    launchId: point.launchId,
-    launchName: point.launchName,
-    resultUuid: point.resultUuid,
-    ...(point.testCaseId !== undefined ? { testCaseId: point.testCaseId } : {}),
-    startedAt: point.launchCreatedAt,
-    status: mapResultStatus(point.status),
-    duration: formatDuration(point.durationMs),
-    retry: point.retry === true,
-    flaky: point.flaky === true,
-    attempt: point.attemptNumber ?? index + 1
-  }));
 }
 
 function mapDefectClusterHistoryPoints(
@@ -533,7 +551,7 @@ export function formatStepDuration(step: ApiResultStepReadModel): string {
 
 export function mapParameters(parameters: ApiParameterReadModel[] | undefined): ResultParameter[] {
   return (parameters ?? [])
-    .filter((parameter) => parameter.name !== undefined && parameter.name !== "")
+    .filter((parameter) => parameter.mode !== "hidden" && parameter.name?.trim())
     .map((parameter) => {
       const name = parameter.name!;
       const masked = parameter.masked === true || parameter.mode === "masked";

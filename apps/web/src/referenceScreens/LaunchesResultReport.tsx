@@ -23,7 +23,12 @@ import { ResultIdCopy } from "./ResultIdCopy.js";
 import { ResultAttachmentsTab } from "./LaunchesResultAttachments.js";
 import { ResultFieldsTab, ResultQuarantineTab } from "./LaunchesResultDetailsTabs.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
-import { HistoryRail, ResultHistoryTab, ResultRetriesTab } from "./LaunchesResultHistory.js";
+import {
+  HistoryRail,
+  ResultHistoryTab,
+  ResultRetriesTab,
+  type OpenHistoricalResult
+} from "./LaunchesResultHistory.js";
 import { ScenarioSection } from "./LaunchesResultScenario.js";
 import { ResultTabs } from "./LaunchesResultTabs.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
@@ -40,19 +45,17 @@ export function ResultReport({
   onToggleMuteResult,
   onUnlinkResultDefect,
   routeTab,
-  result,
-  results
+  result
 }: {
   integrationProviders?: IntegrationLinkProvider[] | undefined;
   onFilterByTag?: ((tag: string) => void) | undefined;
-  onSelectResult: ((id: string) => void) | undefined;
+  onSelectResult: OpenHistoricalResult | undefined;
   onOpenTab?: ((tab: string) => void) | undefined;
   onOpenTestCase?: ((testCaseId: string) => void) | undefined;
   onToggleMuteResult?: ((id: string) => void) | undefined;
   onUnlinkResultDefect?: ((resultId: string, defectId: string) => void) | undefined;
   routeTab?: string | undefined;
   result: TestResult;
-  results: TestResult[];
 }) {
   const [activeResultTab, setActiveResultTab] = useState<ResultReportTab>(
     parseResultReportTab(routeTab)
@@ -79,6 +82,15 @@ export function ResultReport({
       <div className="launches-reference-result-title">
         <div className="launches-reference-result-heading">
           <div className="launches-reference-result-identity-row">
+            <span
+              className={`launches-reference-result-status-pill typography-role-meta ${result.status}`}
+            >
+              <StatusIcon status={result.status} />
+              {formatStatus(result.status)}
+            </span>
+            <span className="launches-reference-result-duration">
+              {formatResultDuration(result.duration)}
+            </span>
             <small title={result.suite}>{result.suite}</small>
             {onToggleMuteResult !== undefined ? (
               <button
@@ -94,19 +106,10 @@ export function ResultReport({
             ) : null}
           </div>
           <div className="launches-reference-result-headline">
-            <span
-              className={`launches-reference-result-status-pill typography-role-meta ${result.status}`}
-            >
-              <StatusIcon status={result.status} />
-              {formatStatus(result.status)}
-            </span>
             <strong className="typography-role-title">{result.name}</strong>
-            <span className="launches-reference-result-duration">
-              {formatResultDuration(result.duration)}
-            </span>
           </div>
           <div className="launches-reference-result-identifiers">
-            <ResultIdCopy resultId={result.id} />
+            <ResultIdCopy compact resultId={result.id} />
             {testCaseId ? (
               onOpenTestCase !== undefined ? (
                 <button
@@ -174,13 +177,12 @@ export function ResultReport({
         <ResultOverviewTab
           integrationProviders={integrationProviders}
           result={result}
-          results={results}
           onFilterByTag={onFilterByTag}
           onSelectResult={onSelectResult}
         />
       ) : null}
       {activeResultTab === "history" ? (
-        <ResultHistoryTab result={result} results={results} onSelectResult={onSelectResult} />
+        <ResultHistoryTab result={result} onSelectResult={onSelectResult} />
       ) : null}
       {activeResultTab === "retries" ? <ResultRetriesTab result={result} /> : null}
       {activeResultTab === "attachments" ? <ResultAttachmentsTab result={result} /> : null}
@@ -203,14 +205,12 @@ function ResultOverviewTab({
   integrationProviders,
   onFilterByTag,
   onSelectResult,
-  result,
-  results
+  result
 }: {
   integrationProviders: IntegrationLinkProvider[];
   onFilterByTag?: ((tag: string) => void) | undefined;
-  onSelectResult: ((id: string) => void) | undefined;
+  onSelectResult: OpenHistoricalResult | undefined;
   result: TestResult;
-  results: TestResult[];
 }) {
   const quarantineSummary = getQuarantineSummary(result);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -248,8 +248,7 @@ function ResultOverviewTab({
           values={[`Слой: ${result.layer}`, `Серьезность: ${formatSeverity(result.severity)}`]}
         />
         <section>
-          <h4>История результатов</h4>
-          <HistoryRail result={result} results={results} onSelectResult={onSelectResult} />
+          <HistoryRail result={result} onSelectResult={onSelectResult} />
         </section>
         <RailSection title="Теги" values={result.tags} onSelectValue={onFilterByTag} />
         <RailSection

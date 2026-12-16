@@ -1,0 +1,182 @@
+.case-properties,
+.case-properties__automation {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: start;
+}
+
+.case-properties > :is(label, div),
+.case-properties__automation > label {
+  grid-row: span 2;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: subgrid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 8px;
+}
+
+.case-properties,
+.case-properties__automation {
+  margin-top: -8px;
+}
+
+.case-editor .case-properties label {
+  align-items: end;
+}
+
+.case-properties__select {
+  display: block;
+  position: relative;
+  min-width: 0;
+}
+
+.case-editor .case-properties__select select {
+  appearance: none;
+  padding-right: 32px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.case-properties__select > svg {
+  color: var(--secondary);
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.case-assignee > div {
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.case-editor .case-assignee button {
+  min-height: 0;
+  padding: 0 2px;
+  border: none;
+  color: var(--accent);
+  font-size: 0.9em;
+}
+
+.case-references__entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--control-height);
+  gap: 8px;
+}
+
+.case-editor .case-references__entry button {
+  padding: 0;
+  color: var(--accent);
+  background: #eaf0ff;
+}
+
+.case-references__items {
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.case-references__items > span {
+  display: inline-flex;
+  align-items: center;
+  background: #eef3fc;
+  color: #29509c;
+  border-radius: 9px;
+  min-width: 0;
+  max-width: 100%;
+  gap: 3px;
+  padding-left: 9px;
+}
+
+.case-references__items > span > span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.case-editor .case-references__items button {
+  min-height: 30px;
+  padding: 0;
+  flex: 0 0 30px;
+  color: #395d9a;
+}
+
+.case-properties > label:has(small),
+.case-properties > .case-references:has(small, .case-references__items) {
+  grid-row: span 3;
+}
+
+.case-properties > .case-references:has(small):has(.case-references__items) {
+  grid-row: span 4;
+}
+
+@container (min-width: 26em) {
+  .case-properties,
+  .case-properties__automation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .case-properties > .case-references {
+    grid-column: span 2;
+  }
+
+  .case-properties:has(#case-section-error) > label:nth-child(2) {
+    grid-row: span 3;
+  }
+}
+
+@container (min-width: 54em) {
+  .case-properties {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.95fr);
+  }
+
+  .case-properties:has(#case-section-error) > label:nth-child(-n + 4) {
+    grid-row: span 3;
+  }
+}
+
+.case-editor__properties .case-properties__automation {
+  row-gap: 6px;
+}
+
+.case-editor .case-editor__properties {
+  row-gap: 14px;
+}
+
+.case-editor .case-text-scenario textarea {
+  min-height: 12lh;
+  resize: vertical;
+}
+
+.case-editor [data-template="checklist"] .case-steps .case-editor__step textarea {
+  min-height: var(--control-height);
+  padding-block: 10px;
+  field-sizing: content;
+}
+
+.case-editor .case-template-dialog button:last-child {
+  background: var(--accent);
+}
+
+.case-editor .case-template-dialog button:last-child:enabled:hover {
+  background: #224ed2;
+}
+
+@media (forced-colors: active) {
+  .case-editor .case-properties__select select {
+    appearance: auto;
+    padding-right: 6px;
+  }
+  .case-properties__select > svg {
+    display: none;
+  }
+}

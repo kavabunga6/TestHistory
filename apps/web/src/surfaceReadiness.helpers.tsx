@@ -102,6 +102,7 @@ export const modeLabelsForTest: Record<(typeof readyWorkspaceModes)[number] | "j
   projects: "Проекты",
   dashboard: "Дашборды",
   case: "Тест-кейсы",
+  runs: "Тест-раны",
   launch: "Запуски",
   defects: "Дефекты",
   jobs: "Задачи",

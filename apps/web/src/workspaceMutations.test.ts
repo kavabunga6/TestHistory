@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { deprecateTestCaseFromApi } from "./workspaceMutations.js";
+import { writeCase } from "./workspaceMutations.js";
 
 const originalFetch = globalThis.fetch;
 const originalLocalStorage = globalThis.localStorage;
@@ -19,7 +19,25 @@ afterEach(() => {
 });
 
 describe("workspace mutations", () => {
-  it("persists test-case deprecation through the authenticated API", async () => {
+  it("creates a named draft in the active project", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "manual-1" }), {
+        status: 201,
+        headers: { "content-type": "application/json" }
+      })
+    );
+    globalThis.fetch = fetchMock;
+    const draft = { name: "Проверка", workflowStatus: "draft" };
+    await expect(writeCase("project", draft)).resolves.toEqual({ id: "manual-1" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/test-cases",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ ...draft, projectId: "project" })
+      })
+    );
+  });
+  it("archives a test case within a project through the authenticated API", async () => {
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
       value: {
@@ -31,19 +49,19 @@ describe("workspace mutations", () => {
         JSON.stringify({
           id: "case/one",
           updatedAt: "2026-08-08T10:00:00.000Z",
-          workflowStatus: "deprecated"
+          workflowStatus: "archived"
         }),
         { headers: { "content-type": "application/json" }, status: 200 }
       )
     );
     globalThis.fetch = fetchMock;
 
-    await deprecateTestCaseFromApi("case/one");
+    await writeCase("p & 1", { workflowStatus: "archived" }, "case/one");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/test-cases/case%2Fone",
+      "/api/v1/test-cases/case%2Fone?projectId=p%20%26%201",
       expect.objectContaining({
-        body: JSON.stringify({ workflowStatus: "deprecated" }),
+        body: JSON.stringify({ workflowStatus: "archived" }),
         method: "PATCH"
       })
     );

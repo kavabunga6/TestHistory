@@ -92,6 +92,40 @@ describe("workspace catalog pagination", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("loads folder facets and distinguishes an empty path from the whole catalog", async () => {
+    const folders = [
+      { path: "", count: 1 },
+      { path: "A", count: 12 }
+    ];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input) === launchesPath) return jsonResponse({ items: [launch] });
+      return jsonResponse({
+        kind: "test-case-list",
+        items: [],
+        folders,
+        page: page(25, 0, 0, 0)
+      });
+    });
+    const workspace = await fetchM1Workspace({
+      projectId,
+      routeScope: "test-case-list",
+      caseView: "current",
+      caseFolder: "",
+      includeFolders: true,
+      listPageSize: 25,
+      listQuery: 'tag = "mobile"'
+    });
+    const params = new URL(String(fetchMock.mock.lastCall?.[0]), "http://localhost").searchParams;
+    expect(Object.fromEntries(params)).toMatchObject({
+      projectId,
+      view: "current",
+      folder: "",
+      includeFolders: "true",
+      thql: 'tag = "mobile"'
+    });
+    expect(workspace.caseFolders).toEqual(folders);
+  });
+
   it("loads a later case page and keeps an off-page deep link out of its rows", async () => {
     const requested = `/api/v1/test-cases?projectId=${projectId}&limit=25&cursor=25&q=checkout`;
     const caseSummary = {
@@ -119,15 +153,41 @@ describe("workspace catalog pagination", () => {
     const workspace = await fetchM1Workspace({
       projectId,
       routeScope: "test-case-list",
+      preferredTestCaseId: "case-26",
       listPageSize: 25,
       listPageCursor: "25",
       listQuery: "checkout"
     });
 
     expect(workspace.results.map((item) => item.id)).toEqual(["case-26"]);
+    expect(workspace.selectedTestCaseDetail).toBeUndefined();
     expect(workspace.testCasePage?.total).toBe(68);
     expect(workspace.testCasePage?.offset).toBe(25);
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([launchesPath, requested]);
+  });
+
+  it("keeps a missing case link as a 404 without requesting the first row as a fallback", async () => {
+    const list = `/api/v1/test-cases?projectId=${projectId}&limit=25&view=current`;
+    const id = "Кейс / #2";
+    const detail = `/api/v1/test-cases/${encodeURIComponent(id)}?projectId=${projectId}`;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input) === launchesPath) return jsonResponse({ items: [] });
+      if (String(input) === list) {
+        return jsonResponse({
+          items: [{ id: "first", name: "First", totalResults: 0, lastStatus: "unknown" }]
+        });
+      }
+      return notFoundResponse();
+    });
+    await expect(
+      fetchM1Workspace({
+        projectId,
+        routeScope: "test-case-detail",
+        caseView: "current",
+        preferredTestCaseId: id
+      })
+    ).rejects.toMatchObject({ status: 404 });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([launchesPath, list, detail]);
   });
 
   it("keeps an off-page case detail separate from the counted list", async () => {

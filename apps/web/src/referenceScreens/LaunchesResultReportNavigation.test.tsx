@@ -29,7 +29,6 @@ describe("result report navigation", () => {
         root.render(
           <ResultReport
             result={result}
-            results={[result]}
             onSelectResult={undefined}
             onOpenTestCase={vi.fn()}
             onUnlinkResultDefect={() => undefined}
@@ -74,7 +73,6 @@ describe("result report navigation", () => {
         root.render(
           <ResultReport
             result={result}
-            results={[result]}
             onSelectResult={undefined}
             onOpenTestCase={onOpenTestCase}
           />
@@ -108,9 +106,7 @@ describe("result report navigation", () => {
     };
 
     try {
-      act(() =>
-        root.render(<ResultReport result={result} results={[result]} onSelectResult={undefined} />)
-      );
+      act(() => root.render(<ResultReport result={result} onSelectResult={undefined} />));
       expect(container.textContent).toContain("Тест-кейс: suite.checkout");
       expect(container.textContent).toContain("History ID: history-checkout-1");
       expect(container.textContent).not.toContain("Allure ID: history-checkout-1");
@@ -130,12 +126,7 @@ describe("result report navigation", () => {
     try {
       act(() =>
         root.render(
-          <ResultReport
-            result={result}
-            results={[result]}
-            onSelectResult={undefined}
-            onOpenTab={onOpenTab}
-          />
+          <ResultReport result={result} onSelectResult={undefined} onOpenTab={onOpenTab} />
         )
       );
       const picker = container.querySelector<HTMLDetailsElement>(
@@ -168,9 +159,7 @@ describe("result report navigation", () => {
     const result = demoM1Workspace.results[0]!;
 
     try {
-      act(() =>
-        root.render(<ResultReport result={result} results={[result]} onSelectResult={undefined} />)
-      );
+      act(() => root.render(<ResultReport result={result} onSelectResult={undefined} />));
       const picker = container.querySelector<HTMLDetailsElement>(
         ".launches-reference-result-tab-picker"
       )!;
@@ -224,7 +213,6 @@ describe("result report navigation", () => {
         root.render(
           <ResultReport
             result={result}
-            results={[result]}
             onSelectResult={undefined}
             onUnlinkResultDefect={onUnlinkResultDefect}
             routeTab="defects"
@@ -277,9 +265,7 @@ describe("result report navigation", () => {
     };
 
     try {
-      act(() =>
-        root.render(<ResultReport result={result} results={[result]} onSelectResult={undefined} />)
-      );
+      act(() => root.render(<ResultReport result={result} onSelectResult={undefined} />));
       const target = container.querySelector<HTMLElement>(".launches-reference-step-failure");
       const jump = Array.from(container.querySelectorAll("button")).find((button) =>
         button.textContent?.includes("К шагу с ошибкой")

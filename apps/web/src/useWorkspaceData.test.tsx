@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiState } from "./api.js";
 import type { M1Workspace } from "./m1WorkspaceTypes.js";
 import { useWorkspaceData } from "./useWorkspaceData.js";
+import { UserFacingRequestError } from "./userFacingErrors.js";
 import type { WorkspaceRoute } from "./workspaceRouting.js";
 
 const { loadM1WorkspaceMock, loadLaunchResultDetailMock } = vi.hoisted(() => ({
@@ -32,6 +33,7 @@ afterEach(async () => {
   root = undefined;
   loadM1WorkspaceMock.mockReset();
   loadLaunchResultDetailMock.mockReset();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -147,16 +149,38 @@ describe("useWorkspaceData", () => {
 
   it("keeps the current result page while hydrating a selected result on demand", async () => {
     const pageWorkspace = workspaceWithLaunchResult("result-26");
+    const point = {
+      launchId: "launch-1",
+      resultUuid: "result-26",
+      launchName: "Launch",
+      startedAt: "2026-01-02T10:00:00Z",
+      duration: "1s",
+      status: "passed",
+      retry: false,
+      flaky: false,
+      attempt: 2
+    };
     loadM1WorkspaceMock.mockResolvedValue(pageWorkspace);
     loadLaunchResultDetailMock
       .mockResolvedValueOnce({
         ...pageWorkspace.results[0],
+        history: ["failed", "passed"],
+        historyPoints: [{ ...point, resultUuid: "result-25", attempt: 1, status: "failed" }, point],
+        retryAttempts: [
+          { attempt: 1, final: false },
+          { attempt: 2, final: true }
+        ],
         steps: [{ name: "Deep selected step", status: "passed", duration: "12ms" }]
       })
       .mockResolvedValueOnce({
         ...pageWorkspace.results[0],
         id: "result-99",
         steps: [{ name: "Outside page step", status: "passed", duration: "8ms" }]
+      })
+      .mockResolvedValueOnce({
+        ...pageWorkspace.results[0],
+        historyPoints: [{ ...point, launchId: "" }],
+        retryAttempts: []
       });
     container = document.createElement("div");
     document.body.append(container);
@@ -184,10 +208,12 @@ describe("useWorkspaceData", () => {
         />
       );
     });
-    expect(loadLaunchResultDetailMock).toHaveBeenCalledWith("launch-1", "result-26");
+    expect(loadLaunchResultDetailMock).toHaveBeenCalledWith("launch-1", "result-26", "project-1");
     expect(loadM1WorkspaceMock).toHaveBeenCalledTimes(2);
     expect(container.querySelector("[data-field='page-index']")?.textContent).toBe("1");
     expect(container.querySelector("[data-field='step']")?.textContent).toBe("Deep selected step");
+    expect(container.querySelector("[data-field='attempts']")?.textContent).toBe("2");
+    expect(container.querySelector("[data-field='history']")?.textContent).toBe("failed,passed");
 
     await act(async () => {
       root?.render(
@@ -202,6 +228,21 @@ describe("useWorkspaceData", () => {
       "result-99"
     );
     expect(container.querySelector("[data-field='page-index']")?.textContent).toBe("1");
+    expect(loadLaunchResultDetailMock).toHaveBeenLastCalledWith(
+      "launch-1",
+      "result-99",
+      "project-1"
+    );
+    await act(async () => {
+      root?.render(
+        <PaginationHarness
+          route={{ mode: "launch", launchId: "launch-1", resultId: "result-26" }}
+        />
+      );
+    });
+    expect(loadLaunchResultDetailMock).toHaveBeenLastCalledWith("launch-1", "result-26", undefined);
+    expect(container.querySelector("[data-field='attempts']")?.textContent).toBe("2");
+    expect(container.querySelector("[data-field='history']")?.textContent).toBe("failed,passed");
   });
 
   it("keeps the page on repeated empty filters and resets it for a new status", async () => {
@@ -231,6 +272,99 @@ describe("useWorkspaceData", () => {
     expect(loadM1WorkspaceMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ resultPageSize: 25, resultStatusFilter: "failed" })
     );
+  });
+
+  it("preserves the filtered case page across detail, tab, refresh and back without auto-selecting a row", async () => {
+    vi.useFakeTimers();
+    const list = { mode: "case", caseView: "archived" } as const;
+    const detail = { ...list, testCaseId: "case-125", testCaseTab: "overview" };
+    const row = workspaceWithResult("case-101");
+    const selected = workspaceWithResult(detail.testCaseId).results[0]!;
+    loadM1WorkspaceMock.mockImplementation(async ({ preferredTestCaseId }) =>
+      preferredTestCaseId
+        ? {
+            ...row,
+            selectedTestCaseDetail: selected,
+            // A background catalog change must not re-page a full-screen detail.
+            testCasePage: { offset: 100, total: 99 }
+          }
+        : row
+    );
+    const { render, field, click } = catalogHarness();
+    await render(list);
+    expect(field("selection")).toBe("");
+    await click("size-100");
+    await click("search-list");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(220);
+    });
+    await click("next-list-page");
+    const filters = {
+      caseView: "archived",
+      listPageCursor: "100",
+      listPageSize: 100,
+      listQuery: "runtime"
+    };
+    await render(detail);
+    expect(loadM1WorkspaceMock.mock.lastCall?.[0]).toMatchObject({
+      ...filters,
+      routeScope: "test-case-detail",
+      preferredTestCaseId: detail.testCaseId
+    });
+    expect(field("selection")).toBe(detail.testCaseId);
+    expect(field("case-detail")).toBe(detail.testCaseId);
+    const count = loadM1WorkspaceMock.mock.calls.length;
+    await render({ ...detail, testCaseTab: "history" });
+    expect(loadM1WorkspaceMock).toHaveBeenCalledTimes(count);
+    await click("refresh");
+    expect(loadM1WorkspaceMock).toHaveBeenCalledTimes(count + 1);
+    expect(field("case-detail")).toBe(detail.testCaseId);
+    await render(list);
+    expect(loadM1WorkspaceMock.mock.lastCall?.[0]).toMatchObject({
+      ...filters,
+      routeScope: "test-case-list",
+      preferredTestCaseId: undefined
+    });
+    expect(field("selection")).toBe("");
+    expect(field("case-detail")).toBe("");
+    expect(field("list-index")).toBe("1");
+    expect(field("list-size")).toBe("100");
+  });
+
+  it("hides stale case details while navigating and settles a missing direct link before retry", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const detail = (id: string) => ({
+      ...workspaceWithResult("first"),
+      selectedTestCaseDetail: workspaceWithResult(id).results[0]!
+    });
+    const pending = deferred<M1Workspace>();
+    loadM1WorkspaceMock
+      .mockResolvedValueOnce(detail("old"))
+      .mockReturnValueOnce(pending.promise)
+      .mockRejectedValueOnce(new UserFacingRequestError("http", 404))
+      .mockResolvedValueOnce(detail("requested"));
+    const { render, field, click } = catalogHarness();
+    await render({ mode: "case", testCaseId: "old" });
+    expect(field("case-detail")).toBe("old");
+    await render({ mode: "case", testCaseId: "slow" });
+    expect(field("case-detail")).toBe("");
+    expect(field("selection")).toBe("slow");
+    expect(field("loading")).toBe("true");
+    await render({ mode: "case", testCaseId: "requested" });
+    expect(stableApiStateSetter).toHaveBeenLastCalledWith({
+      loading: false,
+      error: expect.stringContaining("не найдены")
+    });
+    await act(async () => {
+      pending.resolve(detail("slow"));
+      await pending.promise;
+    });
+    expect(field("selection")).toBe("requested");
+    expect(field("case-detail")).toBe("");
+    expect(field("loading")).toBe("false");
+    await click("refresh");
+    expect(field("case-detail")).toBe("requested");
+    expect(field("loading")).toBe("false");
   });
 
   it("does not carry case page size into defects navigation or search", async () => {
@@ -317,14 +451,42 @@ function PaginationHarness({ route }: { route: WorkspaceRoute }) {
       <output data-field="page-index">{resultPageIndex}</output>
       <output data-field="row-count">{workspace.results.length}</output>
       <output data-field="selected-detail">{workspace.selectedResultDetail?.id}</output>
+      <output data-field="attempts">{workspace.selectedResultDetail?.retryAttempts?.length}</output>
+      <output data-field="history">{workspace.selectedResultDetail?.history.join(",")}</output>
       <output data-field="step">{workspace.results[0]?.steps[0]?.name}</output>
     </div>
   );
 }
 
+function catalogHarness() {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  return {
+    render: (route: WorkspaceRoute) =>
+      act(async () => {
+        root?.render(<CatalogPaginationHarness route={route} />);
+      }),
+    field: (name: string) => container?.querySelector(`[data-field='${name}']`)?.textContent,
+    click: (action: string) =>
+      act(async () => {
+        container?.querySelector<HTMLButtonElement>(`[data-action='${action}']`)?.click();
+      })
+  };
+}
+
 function CatalogPaginationHarness({ route }: { route: WorkspaceRoute }) {
-  const { listPageIndex, listPageSize, setListPageIndex, setListPageSize, setListQuery } =
-    useWorkspaceData(route, stableApiStateSetter, undefined, "project-1");
+  const {
+    listPageIndex,
+    listPageSize,
+    setListPageIndex,
+    setListPageSize,
+    setListQuery,
+    refreshWorkspace,
+    selectedId,
+    workspace,
+    workspaceLoading
+  } = useWorkspaceData(route, stableApiStateSetter, undefined, "project-1");
   return (
     <div>
       <button data-action="size-100" onClick={() => setListPageSize(100)} type="button">
@@ -345,6 +507,12 @@ function CatalogPaginationHarness({ route }: { route: WorkspaceRoute }) {
       </button>
       <output data-field="list-size">{listPageSize}</output>
       <output data-field="list-index">{listPageIndex}</output>
+      <button data-action="refresh" type="button" onClick={() => void refreshWorkspace()}>
+        Refresh
+      </button>
+      <output data-field="selection">{selectedId}</output>
+      <output data-field="case-detail">{workspace.selectedTestCaseDetail?.id}</output>
+      <output data-field="loading">{String(workspaceLoading)}</output>
     </div>
   );
 }

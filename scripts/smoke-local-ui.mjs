@@ -68,26 +68,21 @@ try {
 
   await page.getByRole("button", { exact: true, name: "Тест-кейсы" }).click();
   await page.getByRole("heading", { name: /^Тест-кейсы/ }).waitFor();
-  const testCaseRows = page.locator(".tc-detail-reference-row, .test-case-list-reference-row");
+  const testCaseRows = page.locator(".case-list-page .tc-detail-reference-row-main");
+  const navigation = page.getByRole("navigation", { name: "Основная навигация" });
   await testCaseRows.first().waitFor();
-  await assertResizableColumnPersists(page, ".tc-detail-reference-splitter", async () => {
-    const testCaseUrl = page.url();
-    const navigation = page.getByRole("navigation", { name: "Основная навигация" });
-    await navigation.getByRole("button", { exact: true, name: "Запуски" }).click();
-    await page.goBack();
-    await page.waitForURL(testCaseUrl);
-    await page.getByRole("heading", { name: /^Тест-кейсы/ }).waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".tc-detail-reference-row").length > 1
-    );
-  });
-  await assertIndependentSplitScroll(page, {
-    detailSelector: ".tc-detail-reference-details",
-    listSelector: ".tc-detail-reference-list"
-  });
-  if ((await testCaseRows.count()) === 0) {
-    throw new Error("Launch-to-test-case navigation rendered an empty test-case list");
+  const catalogUrl = page.url();
+  if (
+    new URL(catalogUrl).hash !== "#case" ||
+    (await page.locator(".tc-detail-reference-details, .tc-detail-reference-splitter").count())
+  ) {
+    throw new Error("Opening the case catalog should not automatically select a case");
   }
+  await navigation.getByRole("button", { exact: true, name: "Запуски" }).click();
+  await page.waitForURL(/#launch(?:[/?]|$)/);
+  await page.goBack();
+  await page.waitForURL(catalogUrl);
+  await testCaseRows.nth(1).waitFor();
   const search = page.getByRole("searchbox", { name: "THQL поиск тест-кейсов" });
   await search.fill("checkout");
   if ((await search.inputValue()) !== "checkout") {
@@ -96,9 +91,46 @@ try {
   const linkedTestCaseName = "failed assertion is reported with visible screenshot";
   await search.fill(linkedTestCaseName);
   const linkedTestCase = testCaseRows.filter({ hasText: linkedTestCaseName });
-  await linkedTestCase.waitFor();
   await linkedTestCase.click();
-  await page.getByRole("heading", { exact: true, name: linkedTestCaseName }).waitFor();
+  await page.waitForURL(/#case\/[^/?#]+\/overview(?:\?|$)/);
+  const detailUrl = page.url();
+  const detail = page.locator(".app-shell--case-detail .case-detail-page");
+  const caseHeading = detail.getByRole("heading", { exact: true, name: linkedTestCaseName });
+  await caseHeading.waitFor();
+  if (
+    await page
+      .locator(
+        '.tc-detail-reference-list-panel, .tc-detail-reference-splitter, .mobile-shell-header, [aria-label="Основная навигация"]'
+      )
+      .count()
+  ) {
+    throw new Error("The full case page still renders the catalog or global navigation");
+  }
+  const fillsWidth = await detail.evaluate((screen) => {
+    const shell = screen.closest(".app-shell--case-detail");
+    const column = screen.parentElement;
+    const styles = getComputedStyle(column);
+    const available =
+      column.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+    return (
+      shell &&
+      Math.abs(shell.clientWidth - document.documentElement.clientWidth) <= 1 &&
+      getComputedStyle(shell).gridTemplateColumns.split(" ").length === 1 &&
+      Math.abs(screen.getBoundingClientRect().width - available) <= 1 &&
+      screen.scrollWidth <= screen.clientWidth + 1
+    );
+  });
+  if (!fillsWidth) throw new Error("The case page does not use the available viewport width");
+  await detail.getByRole("button", { name: "К списку тест-кейсов", exact: true }).click();
+  await page.waitForURL(catalogUrl);
+  await navigation.waitFor();
+  await linkedTestCase.waitFor();
+  if ((await search.inputValue()) !== linkedTestCaseName || (await detail.count()) !== 0) {
+    throw new Error("Returning from the case did not restore the filtered catalog");
+  }
+  await linkedTestCase.click();
+  await page.waitForURL(detailUrl);
+  await caseHeading.waitFor();
   const testCaseRail = page.locator(".tc-detail-reference-side-rail");
   const historyCell = testCaseRail.locator(".tc-detail-reference-history-item").first();
   await historyCell.waitFor();

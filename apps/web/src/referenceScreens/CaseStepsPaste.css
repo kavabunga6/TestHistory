@@ -1,0 +1,121 @@
+.case-editor .case-paste-button {
+  min-height: max(34px, 2.25em);
+  padding: 5px 12px;
+  color: #35589c;
+}
+
+@container (max-width: 44em) {
+  .case-editor .case-paste-button {
+    padding-inline: 8px;
+  }
+  .case-paste-button span {
+    display: none;
+  }
+}
+
+.case-editor .case-paste {
+  max-width: none;
+  width: min(610px, calc(100vw - 24px));
+  height: min(560px, calc(100dvh - 24px));
+  max-height: none;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 3vw, 26px);
+  border: none;
+  border-radius: 20px;
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 16px 70px rgb(24 36 65 / 20%);
+  text-align: left;
+}
+
+.case-paste::backdrop {
+  background: rgb(24 36 65 / 38%);
+}
+
+.case-editor .case-paste[open] {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(5em, 1fr) auto;
+}
+
+.case-paste h3,
+.case-paste p {
+  margin: 0;
+}
+
+.case-paste p,
+.case-paste li span {
+  color: var(--secondary);
+  font-weight: 400;
+}
+
+.case-editor .case-paste textarea {
+  height: 9em;
+  min-height: 6em;
+  field-sizing: fixed;
+}
+
+.case-paste__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.case-paste ol {
+  margin: 0;
+  scrollbar-gutter: stable;
+  overflow: auto;
+  padding: 10px 12px 10px 38px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+
+.case-paste li {
+  padding: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.case-paste li span {
+  display: block;
+}
+
+.case-paste__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.case-editor .case-paste button:last-child {
+  background: var(--accent);
+  color: #fff;
+}
+
+.case-editor .case-paste button:last-child:hover:enabled {
+  background: #224ed2;
+}
+
+@media (max-width: 480px) {
+  .case-editor .case-paste[open] {
+    gap: 10px;
+  }
+
+  .case-editor .case-paste textarea {
+    height: clamp(6em, 20dvh, 9em);
+  }
+
+  .case-paste__actions {
+    position: sticky;
+    bottom: 0;
+    background: white;
+  }
+
+  .case-editor .case-paste__actions button {
+    flex-grow: 1;
+    padding-inline: 8px;
+  }
+}

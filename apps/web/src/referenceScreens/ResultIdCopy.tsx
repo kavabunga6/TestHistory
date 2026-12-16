@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import "./ResultIdCopy.css";
 
 export function ResultIdCopy({
+  compact = false,
   label = "ID результата",
   resultId
 }: {
+  compact?: boolean;
   label?: string;
   resultId: string;
 }) {
@@ -35,7 +37,7 @@ export function ResultIdCopy({
         type="button"
       >
         <Copy aria-hidden="true" size={14} />
-        Копировать
+        {!compact && "Копировать"}
       </button>
       {copyState !== "idle" ? (
         <span aria-live="polite" role="status">

@@ -1,46 +1,28 @@
 ﻿import {
-  AlertCircle,
   ArrowLeft,
-  CheckCircle2,
+  ChevronLeft,
   ChevronDown,
   ChevronRight,
-  CircleHelp,
-  CircleDashed,
+  CircleAlert,
   FileText,
-  PauseCircle,
-  Paperclip,
-  Trash2,
-  XCircle
+  Paperclip
 } from "lucide-react";
+import { StatusIcon } from "./LaunchesStatusIcon.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 
 import {
   AttachmentDownloadButton,
   AttachmentPreview,
   AttachmentViewerButton
 } from "../AttachmentViewer.js";
-import type {
-  ResultAttachment,
-  ResultStatus,
-  ResultTrace,
-  ScenarioStep,
-  TestResult
-} from "../m1Workspace.js";
+import type { ResultAttachment, ResultTrace, ScenarioStep, TestResult } from "../m1Workspace.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
-import {
-  collapseHistoryToFinalRunResults,
-  getCurrentRunAttempts,
-  getCurrentRunRetryCount
-} from "../resultHistory.js";
+import { collapseHistoryToFinalRunResults, getCurrentRunRetryCount } from "../resultHistory.js";
 import { collectTerminalFailurePaths, shouldExpandScenarioStep } from "../scenarioStepTree.js";
-import { isLikelyThqlQuery } from "../thqlQueryDetection.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
 import {
   collectAttachments,
   filterResults,
-  findMostInformativeResult,
-  formatHistoryDate,
   formatHistoryRailLabel,
   formatStatus,
   getTestCaseState,
@@ -51,19 +33,38 @@ import { ResultIdCopy } from "./ResultIdCopy.js";
 import { TestCaseMetadataSections } from "./TestCaseMetadataSections.js";
 import { TestCaseDefectsTab, TestCaseQuarantineTab } from "./TestCaseDetailRelationsTabs.js";
 import {
-  ReferenceListPagination,
   referenceListPageSize,
   useReferenceListPagination,
   type ReferenceListPage
 } from "./ReferenceListPagination.js";
-import { ThqlSearchPanel } from "./ThqlSearchPanel.js";
-import { useResizableListWidth } from "./useResizableListWidth.js";
-import { useMobileDetailNavigation, useMobileWidth } from "./useMobileDetailNavigation.js";
+import { useMobileWidth } from "./useMobileDetailNavigation.js";
 
+import type { CaseView } from "../workspaceRouting.js";
+import { CaseActions, useCaseManagement, type OnCaseSaved } from "./CaseManagement.js";
+import {
+  HistoryTab,
+  RunSummary,
+  RetriesTab,
+  isHistoryPointNavigable,
+  openHistoryPoint,
+  type OpenTestResult
+} from "./CaseRunHistory.js";
+import { CaseFileList } from "./CaseFiles.js";
+import { CaseRevisions } from "./CaseRevisions.js";
+import {
+  CaseSpecification,
+  CaseLinks,
+  CaseFacts,
+  ParametersSection,
+  type OpenCase
+} from "./CaseSpecification.js";
 import "./TestCaseDetailReferenceScreen.css";
+import "./CaseCatalog.css";
+import { CaseListPage } from "./CaseListPage.js";
+import "./CasePage.css";
 
-type DetailTab = "overview" | "history" | "retries" | "attachments" | "quarantine" | "defects";
-type OpenTestResult = (resultId: string, launchId?: string, testCaseId?: string) => void;
+type DetailTab =
+  "overview" | "history" | "retries" | "attachments" | "quarantine" | "defects" | "changelog";
 
 const detailTabs: Array<{ key: DetailTab; label: string; count?: (result: TestResult) => number }> =
   [
@@ -75,7 +76,12 @@ const detailTabs: Array<{ key: DetailTab; label: string; count?: (result: TestRe
         collapseHistoryToFinalRunResults(result.historyPoints ?? []).length || result.history.length
     },
     { key: "retries", label: "Перезапуски", count: getCurrentRunRetryCount },
-    { key: "attachments", label: "Вложения", count: (result) => collectAttachments(result).length },
+    { key: "changelog", label: "Изменения" },
+    {
+      key: "attachments",
+      label: "Вложения",
+      count: (result) => collectAttachments(result).length + (result.caseFiles?.length ?? 0)
+    },
     {
       key: "defects",
       label: "Дефекты",
@@ -89,11 +95,6 @@ const detailTabs: Array<{ key: DetailTab; label: string; count?: (result: TestRe
       count: (result) => (isResultQuarantined(result) ? 1 : 0)
     }
   ];
-const TEST_CASE_LIST_WIDTH_KEY = "testhistory:test-case-list-width";
-const TEST_CASE_LIST_DEFAULT_WIDTH = 340;
-const TEST_CASE_LIST_MIN_WIDTH = 320;
-const TEST_CASE_LIST_MAX_WIDTH = 720;
-
 function parseDetailTab(value: string | undefined): DetailTab {
   return detailTabs.some((tab) => tab.key === value) ? (value as DetailTab) : "overview";
 }
@@ -102,17 +103,25 @@ export function TestCaseDetailReferenceScreen({
   integrationProviders = [],
   onPageIndexChange,
   onPageSizeChange,
-  onDeleteTestCase,
+  caseView = "current",
+  caseFolders,
+  onCaseViewChange,
+  onCaseSaved,
+  onOpenCase,
+  runId,
+  projectName,
+  onRetry,
+  loading = false,
   onOpenResult,
   onOpenList,
   onOpenLaunchResultsByTag,
   onOpenTab,
   onSelect,
-  onToggleMuteResult,
   page: serverPage,
   pageIndex: serverPageIndex,
   pageSize: serverPageSize,
   projectId = "ws",
+  currentUserName,
   query: controlledQuery,
   onQueryChange,
   results,
@@ -123,48 +132,57 @@ export function TestCaseDetailReferenceScreen({
   integrationProviders?: IntegrationLinkProvider[] | undefined;
   onPageIndexChange?: ((index: number) => void) | undefined;
   onPageSizeChange?: ((size: number) => void) | undefined;
-  onDeleteTestCase?: ((id: string) => void) | undefined;
+  caseView?: CaseView | undefined;
+  caseFolders?: import("./CaseFolders.js").CaseFolderControl | undefined;
+  onCaseViewChange?: ((view: CaseView) => void) | undefined;
+  onCaseSaved?: OnCaseSaved | undefined;
+  onOpenCase?: OpenCase | undefined;
+  runId?: string | undefined;
+  projectName?: string | undefined;
+  onRetry?: (() => void) | undefined;
+  loading?: boolean;
   onOpenResult?: OpenTestResult | undefined;
   onOpenList?: (() => void) | undefined;
   onOpenLaunchResultsByTag?: ((tag: string, resultId: string) => void) | undefined;
   onOpenTab?: ((tab: string) => void) | undefined;
   onSelect?: ((id: string) => void) | undefined;
-  onToggleMuteResult?: ((id: string) => void) | undefined;
   onUnlinkResultDefect?: ((resultId: string, defectId: string) => void) | undefined;
   page?: ReferenceListPage | undefined;
   pageIndex?: number | undefined;
   pageSize?: number | undefined;
   projectId?: string | undefined;
+  currentUserName?: string | undefined;
   query?: string | undefined;
   onQueryChange?: ((query: string) => void) | undefined;
   results: TestResult[];
   routeTab?: string | undefined;
   selectedDetail?: TestResult | undefined;
-  selectedId?: string;
+  selectedId?: string | undefined;
 }) {
+  const management = useCaseManagement(
+    projectId,
+    onCaseSaved,
+    currentUserName,
+    results,
+    caseFolders?.path
+  );
   const [localQuery, setLocalQuery] = useState("");
   const query = controlledQuery ?? localQuery;
   const setQuery = onQueryChange ?? setLocalQuery;
   const [activeFilterId, setActiveFilterId] = useState<string | undefined>();
-  const isMobile = useMobileWidth(860);
-  const { listWidth, onSeparatorKeyDown, onSeparatorPointerDown, resizing, screenRef } =
-    useResizableListWidth({
-      bodyClass: "tc-detail-reference-is-resizing",
-      defaultWidth: TEST_CASE_LIST_DEFAULT_WIDTH,
-      maxWidth: TEST_CASE_LIST_MAX_WIDTH,
-      minWidth: TEST_CASE_LIST_MIN_WIDTH,
-      storageKey: TEST_CASE_LIST_WIDTH_KEY
-    });
-
-  const searchOnCurrentPage =
-    serverPage !== undefined && (onQueryChange === undefined || isLikelyThqlQuery(query));
+  const screenRef = useRef<HTMLElement>(null);
+  const shortId = useMobileWidth(640);
+  const previousDetail = useRef(selectedId);
+  const [position, setPosition] = useState<{ context: string; top: number; id: string }>();
+  const context = JSON.stringify([projectId, caseView, caseFolders?.path, query]);
+  const searchOnCurrentPage = serverPage !== undefined && onQueryChange === undefined;
   const filteredResults = useMemo(
     () =>
       serverPage !== undefined && !searchOnCurrentPage ? results : filterResults(results, query),
     [query, results, searchOnCurrentPage, serverPage]
   );
   const localPagination = useReferenceListPagination({
-    context: JSON.stringify([selectedId, query, projectId]),
+    context,
     count: filteredResults.length,
     selectedIndex: filteredResults.findIndex((result) => result.id === selectedId)
   });
@@ -178,190 +196,190 @@ export function TestCaseDetailReferenceScreen({
     ? filteredResults
     : filteredResults.slice(page * pageSize, (page + 1) * pageSize);
   const total = serverPage?.total ?? filteredResults.length;
-  const hasRequestedResult = selectedId !== undefined && selectedId.trim().length > 0;
-  const selectedResult =
-    filteredResults.find((result) => result.id === selectedId) ??
-    (selectedDetail !== undefined && selectedDetail.id === selectedId
-      ? selectedDetail
-      : undefined) ??
-    results.find((result) => result.id === selectedId) ??
-    (hasRequestedResult
-      ? undefined
-      : (findMostInformativeResult(filteredResults) ?? findMostInformativeResult(results)));
-  const { showDetail, showList: onBackToList } = useMobileDetailNavigation(
-    screenRef,
-    hasRequestedResult ? selectedResult?.id : undefined,
-    860
-  );
-
-  useEffect(() => {
-    if (!hasRequestedResult && selectedResult !== undefined && !isMobile) {
-      onSelect?.(selectedResult.id);
-    }
-  }, [hasRequestedResult, isMobile, onSelect, selectedResult?.id]);
-  const screenStyle = {
-    "--tc-detail-reference-list-width": `${listWidth}px`
-  } as CSSProperties;
   const actorId =
     typeof window === "undefined"
       ? "admin"
       : (window.localStorage.getItem("testhistory.actorId") ?? "admin");
+  const listContext = JSON.stringify([context, page, pageSize]);
+  const returnId = position?.context === listContext ? position.id : undefined;
+  const openRow = (id: string) => {
+    const list = screenRef.current?.querySelector(".tc-detail-reference-list");
+    setPosition({ context: listContext, top: list?.scrollTop ?? position?.top ?? 0, id });
+    onSelect?.(id);
+  };
 
+  useLayoutEffect(() => {
+    if (selectedId) {
+      previousDetail.current = selectedId;
+      return;
+    }
+    const screen = screenRef.current;
+    if (!previousDetail.current || loading || !screen) return;
+    const targetId = returnId ?? previousDetail.current;
+    previousDetail.current = undefined;
+    const list = screen.querySelector<HTMLElement>(".tc-detail-reference-list");
+    const row = Array.from(list?.querySelectorAll<HTMLButtonElement>("[data-case-id]") ?? []).find(
+      (button) => button.dataset.caseId === targetId
+    );
+    if (list && returnId && position) list.scrollTop = position.top;
+    if (row) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView?.({ block: "nearest" });
+    } else {
+      const title = screen.querySelector("h1");
+      if (title) {
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+      }
+    }
+  }, [loading, selectedId, returnId, position]);
+
+  if (!selectedId) {
+    return (
+      <section
+        ref={screenRef}
+        className="tc-detail-reference-screen case-list-page"
+        aria-label="Тест-кейсы"
+      >
+        <CaseListPage
+          management={management}
+          serverPage={serverPage}
+          searchOnCurrentPage={searchOnCurrentPage}
+          total={total}
+          results={results}
+          caseView={caseView}
+          caseFolders={caseFolders}
+          onRefresh={onRetry}
+          onCaseViewChange={onCaseViewChange}
+          activeFilterId={activeFilterId}
+          setActiveFilterId={setActiveFilterId}
+          actorId={actorId}
+          currentUserName={currentUserName}
+          projectId={projectId}
+          query={query}
+          setQuery={setQuery}
+          filteredResults={filteredResults}
+          visibleResults={visibleResults}
+          page={page}
+          pageSize={pageSize}
+          loading={loading}
+          onCaseSaved={onCaseSaved}
+          onPageIndexChange={onPageIndexChange ?? localPagination.setPage}
+          onPageSizeChange={onPageSizeChange ?? localPagination.setPageSize}
+          onSelect={openRow}
+          returnId={returnId}
+        />
+        {management.dialog}
+      </section>
+    );
+  }
+  const result =
+    selectedDetail?.id === selectedId
+      ? selectedDetail
+      : serverPage
+        ? undefined
+        : results.find((row) => row.id === selectedId);
+  const index = visibleResults.findIndex((item) => item.id === selectedId);
+  const previous = visibleResults[index - 1],
+    next = index >= 0 ? visibleResults[index + 1] : undefined;
+  const backToList = onOpenList ?? (() => onSelect?.(""));
   return (
     <section
       ref={screenRef}
-      className={`tc-detail-reference-screen ${resizing ? "is-resizing" : ""} ${!hasRequestedResult ? "is-mobile-list-route" : selectedResult ? "is-mobile-detail-route" : ""}`}
-      style={screenStyle}
-      aria-label="Тест-кейсы"
+      className="tc-detail-reference-screen case-detail-page"
+      aria-label="Тест-кейс"
     >
-      <aside className="tc-detail-reference-list-panel" aria-label="Список тест-кейсов">
-        <header className="tc-detail-reference-list-header">
-          <h1>
-            <span>Тест-кейсы</span>
-            <span
-              className="tc-detail-reference-count-badge"
-              title={
-                serverPage
-                  ? `${searchOnCurrentPage ? "Всего" : "Найдено"} тест-кейсов в проекте: ${total.toLocaleString("ru-RU")}`
-                  : `Найдено ${total.toLocaleString("ru-RU")} из ${results.length.toLocaleString("ru-RU")}`
-              }
-              aria-hidden="true"
+      <header className="case-page-bar tc-detail-reference-title-row">
+        <div className="case-page-origin">
+          {runId ? (
+            <a className="case-page-back" href={"#runs/" + encodeURIComponent(runId)}>
+              <ArrowLeft size={17} aria-hidden="true" />К прогону
+            </a>
+          ) : (
+            <button
+              className="case-page-back"
+              type="button"
+              onClick={backToList}
+              aria-label="К списку тест-кейсов"
             >
-              {total.toLocaleString("ru-RU")}
-            </span>
-            <span className="tc-detail-reference-sr-only">
-              {serverPage
-                ? `${searchOnCurrentPage ? "Всего" : "Найдено"} ${total.toLocaleString("ru-RU")} тест-кейсов в проекте`
-                : `Найдено ${total.toLocaleString("ru-RU")} из ${results.length.toLocaleString("ru-RU")} тест-кейсов`}
-            </span>
-          </h1>
-        </header>
-
-        <div className="tc-detail-reference-filter-panel">
-          <ThqlSearchPanel
-            activeFilterId={activeFilterId}
-            actorId={actorId}
-            entity="testCases"
-            projectId={projectId}
-            query={query}
-            onActiveFilterChange={setActiveFilterId}
-            onQueryChange={setQuery}
-          />
-          {serverPage ? (
-            <p className="tc-detail-reference-page-search-note">
-              {searchOnCurrentPage ? "THQL-фильтр на текущей странице" : "Поиск по всему проекту"}
-              {searchOnCurrentPage && query.trim()
-                ? ` · найдено ${filteredResults.length} из ${results.length}`
-                : ""}
-            </p>
-          ) : null}
+              <ArrowLeft aria-hidden="true" size={17} />
+              Тест-кейсы
+            </button>
+          )}
+          {projectName && <span title={projectName}>{projectName}</span>}
         </div>
-
-        {selectedDetail !== undefined &&
-        selectedDetail.id === selectedId &&
-        !results.some((result) => result.id === selectedId) ? (
-          <div className="tc-detail-reference-pinned" role="status">
-            <small>Выбранный кейс вне текущей страницы</small>
-            <strong>{selectedDetail.name}</strong>
-          </div>
-        ) : null}
-
-        <div className="tc-detail-reference-list">
-          {visibleResults.map((result) => (
-            <article
-              className={`tc-detail-reference-row ${(hasRequestedResult || !isMobile) && selectedResult?.id === result.id ? "selected" : ""} ${
-                result.deletedAt !== undefined ? "deleted" : ""
-              }`}
-              key={result.id}
+        <div className="tc-detail-reference-identifiers">
+          {result?.allureId && result.allureId !== result.id ? (
+            <span className="tc-detail-reference-id" title={result.allureId}>
+              Allure ID: {result.allureId}
+            </span>
+          ) : null}
+          <ResultIdCopy compact label={shortId ? "ID" : "ID тест-кейса"} resultId={selectedId} />
+        </div>
+        {result && management.open && <CaseActions result={result} open={management.open} />}
+        {result && !runId && onSelect && (previous || next) && (
+          <nav className="case-pager" aria-label="Кейсы на текущей странице">
+            <button
+              type="button"
+              aria-label="Предыдущий тест-кейс"
+              title={previous?.name ?? "Начало страницы"}
+              disabled={!previous}
+              onClick={() => previous && openRow(previous.id)}
             >
-              <button
-                className="tc-detail-reference-row-main"
-                type="button"
-                aria-pressed={(hasRequestedResult || !isMobile) && selectedResult?.id === result.id}
-                aria-label={`${result.name}, последний результат: ${formatStatus(result.status)}, владелец: ${result.owner || "не назначен"}`}
-                onClick={() => {
-                  onSelect?.(result.id);
-                  if (selectedResult?.id === result.id) showDetail();
-                }}
-              >
-                <span
-                  className={`tc-detail-reference-status-mark ${result.status}`}
-                  title={`Последний результат: ${formatStatus(result.status)}`}
-                  aria-hidden="true"
-                >
-                  <StatusIcon status={result.status} />
-                </span>
-                <span className="tc-detail-reference-row-copy">
-                  <strong>{result.name}</strong>
-                  <small>
-                    {result.owner || "Владелец не назначен"}
-                    {result.allureId ? ` · #${result.allureId}` : ""}
-                    {result.muted || result.defectMute !== undefined ? " · Карантин" : ""}
-                    {result.deletedAt !== undefined ? " · удалён" : ""}
-                  </small>
-                </span>
-              </button>
-            </article>
-          ))}
-
-          {filteredResults.length === 0 ? (
-            <div className="tc-detail-reference-empty">
-              <strong>Нет тест-кейсов</strong>
-              <span>
-                {searchOnCurrentPage && query.trim()
-                  ? "На этой странице совпадений нет. Перейдите на другую страницу или измените поиск."
-                  : "Измените фильтр или строку поиска."}
-              </span>
-            </div>
-          ) : null}
-        </div>
-        <ReferenceListPagination
-          count={total}
-          label="Тест-кейсы"
-          offset={serverPage?.offset}
-          returned={serverPage?.returned}
-          onPageChange={onPageIndexChange ?? localPagination.setPage}
-          onPageSizeChange={onPageSizeChange ?? localPagination.setPageSize}
-          page={page}
-          pageSize={pageSize}
-        />
-      </aside>
-
-      <button
-        className="tc-detail-reference-splitter"
-        type="button"
-        aria-label="Изменить ширину списка тест-кейсов"
-        aria-valuemax={TEST_CASE_LIST_MAX_WIDTH}
-        aria-valuemin={TEST_CASE_LIST_MIN_WIDTH}
-        aria-valuenow={listWidth}
-        role="separator"
-        title="Потяните, чтобы изменить ширину списка"
-        onKeyDown={onSeparatorKeyDown}
-        onPointerDown={onSeparatorPointerDown}
-      />
-
-      {selectedResult === undefined ? (
+              <ChevronLeft size={17} aria-hidden="true" />
+            </button>
+            <span>
+              {index + 1} из {visibleResults.length}
+            </span>
+            <button
+              type="button"
+              aria-label="Следующий тест-кейс"
+              title={next?.name ?? "Конец страницы"}
+              disabled={!next}
+              onClick={() => next && openRow(next.id)}
+            >
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>
+          </nav>
+        )}
+      </header>
+      {management.dialog}
+      {!result ? (
         <section className="tc-detail-reference-details empty" aria-label="Детали тест-кейса">
-          <div className="tc-detail-reference-empty">
-            <strong>Выберите тест-кейс</strong>
-            <span>Детали появятся справа от списка.</span>
+          <div className="tc-detail-reference-empty" role="status">
+            <strong>{loading ? "Загружаем тест-кейс…" : "Тест-кейс недоступен"}</strong>
+            {!loading && (
+              <>
+                <span>Проверьте проект и ссылку на кейс.</span>
+                {onRetry && (
+                  <button className="case-page-back" type="button" onClick={onRetry}>
+                    Повторить загрузку
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </section>
       ) : (
         <TestCaseDetails
+          projectId={projectId}
           integrationProviders={integrationProviders}
-          result={selectedResult}
+          result={result}
           routeTab={routeTab}
-          onBackToList={onOpenList ?? onBackToList}
-          onDeleteTestCase={onDeleteTestCase}
+          key={result.id}
+          onOpenCase={onOpenCase}
+          manage={management.open}
           onOpenResult={onOpenResult}
           onOpenTab={onOpenTab}
-          onFilterByTag={(tag) =>
-            onOpenLaunchResultsByTag !== undefined
-              ? onOpenLaunchResultsByTag(tag, selectedResult.id)
-              : setQuery(`tag = ${JSON.stringify(tag)}`)
-          }
-          onToggleMuteResult={onToggleMuteResult}
+          onFilterByTag={(tag) => {
+            if (onOpenLaunchResultsByTag && result.totalResults !== 0)
+              onOpenLaunchResultsByTag(tag, result.id);
+            else {
+              setActiveFilterId(undefined);
+              setQuery("tag = " + JSON.stringify(tag));
+              backToList();
+            }
+          }}
         />
       )}
     </section>
@@ -369,29 +387,33 @@ export function TestCaseDetailReferenceScreen({
 }
 
 function TestCaseDetails({
+  projectId,
   integrationProviders,
-  onBackToList,
-  onDeleteTestCase,
+  manage,
+  onOpenCase,
   onFilterByTag,
   onOpenResult,
   onOpenTab,
-  onToggleMuteResult,
   routeTab,
   result
 }: {
   integrationProviders: IntegrationLinkProvider[];
-  onBackToList: () => void;
-  onDeleteTestCase?: ((id: string) => void) | undefined;
+  projectId: string;
+  manage: ReturnType<typeof useCaseManagement>["open"];
+  onOpenCase: OpenCase | undefined;
   onFilterByTag: (tag: string) => void;
   onOpenResult: OpenTestResult | undefined;
   onOpenTab?: ((tab: string) => void) | undefined;
-  onToggleMuteResult?: ((id: string) => void) | undefined;
   routeTab?: string | undefined;
   result: TestResult;
 }) {
   const [activeTab, setActiveTab] = useState<DetailTab>(parseDetailTab(routeTab));
   const [failureJump, setFailureJump] = useState(0);
   const tabsRef = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, [result.id]);
   const isQuarantined = isResultQuarantined(result);
   const failedStep = findFirstFailedStep(result.steps);
   const failureTrace = failedStep?.step.trace ?? result.trace;
@@ -405,10 +427,13 @@ function TestCaseDetails({
     .filter((point) => point.launchId.trim() !== "" && point.resultUuid.trim() !== "")
     .sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt))[0];
   const caseState = getTestCaseState(result);
+  const hasCaseFiles = Boolean(result.caseFiles?.length);
 
   useEffect(() => {
-    setActiveTab(parseDetailTab(routeTab));
-  }, [result.id, routeTab]);
+    const requested = parseDetailTab(routeTab);
+    const unavailable = result.totalResults === 0 && requiresRun(requested, hasCaseFiles);
+    setActiveTab(unavailable ? "overview" : requested);
+  }, [result.id, result.totalResults, routeTab, hasCaseFiles]);
   useEffect(() => {
     if (activeTab === "quarantine" && !isQuarantined) {
       setActiveTab("overview");
@@ -420,76 +445,49 @@ function TestCaseDetails({
     const active = tabs?.querySelector<HTMLElement>('button[aria-current="page"]');
     if (!tabs || !active) return;
 
-    const tabLeft = active.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
-    tabs.scrollLeft += tabLeft - (tabs.clientWidth - active.clientWidth) / 2;
+    const center = () => {
+      const tabLeft = active.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+      tabs.scrollLeft += tabLeft - (tabs.clientWidth - active.clientWidth) / 2;
+    };
+    center();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(center);
+    observer.observe(tabs);
+    observer.observe(active);
+    return () => observer.disconnect();
   }, [activeTab, result.id]);
 
   return (
-    <section
-      className="tc-detail-reference-details"
-      aria-label="Детали выбранного тест-кейса"
-      data-mobile-selected-detail
-    >
+    <section className="tc-detail-reference-details" aria-label="Детали выбранного тест-кейса">
       <header className="tc-detail-reference-detail-header">
-        <button className="tc-detail-reference-mobile-back" type="button" onClick={onBackToList}>
-          <ArrowLeft aria-hidden="true" size={16} />К списку тест-кейсов
-        </button>
-        <div className="tc-detail-reference-title-row">
-          <div className="tc-detail-reference-identifiers">
-            {result.allureId && result.allureId !== result.id ? (
-              <span className="tc-detail-reference-id" title={result.allureId}>
-                Allure ID: {result.allureId}
-              </span>
-            ) : null}
-            <ResultIdCopy label="ID тест-кейса" resultId={result.id} />
-          </div>
-          {onToggleMuteResult !== undefined ||
-          (onDeleteTestCase !== undefined && result.deletedAt === undefined) ? (
-            <div className="tc-detail-reference-actions">
-              {onToggleMuteResult !== undefined ? (
-                <button
-                  className="tc-detail-reference-action"
-                  type="button"
-                  title={
-                    isQuarantined
-                      ? "Вернуть результат из карантина в аналитику"
-                      : "Перенести результат в карантин и исключить из аналитики"
-                  }
-                  onClick={() => onToggleMuteResult(result.id)}
-                >
-                  <PauseCircle size={15} />
-                  <span>{isQuarantined ? "Вернуть" : "В карантин"}</span>
-                </button>
-              ) : null}
-              {onDeleteTestCase !== undefined && result.deletedAt === undefined ? (
-                <button
-                  className="tc-detail-reference-action danger"
-                  type="button"
-                  title="Пометить тест-кейс удаленным"
-                  onClick={() => onDeleteTestCase(result.id)}
-                >
-                  <Trash2 aria-hidden="true" focusable="false" size={15} strokeWidth={2.2} />
-                  Удалить
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
         <div className="tc-detail-reference-primary">
-          {result.suite ? <p>{result.suite}</p> : null}
+          {result.suite ? <p title={result.suite}>{result.suite}</p> : null}
           <div className="tc-detail-reference-heading-line">
-            <h2>{result.name}</h2>
+            <h2 ref={heading} tabIndex={-1} className="typography-role-title">
+              {result.name}
+            </h2>
             <div className="tc-detail-reference-badges">
-              <span className={caseState.className}>Состояние кейса: {caseState.label}</span>
-              <span className={`result-status-${result.status}`}>
-                Последний результат: {formatStatus(result.status)}
+              <span className={caseState.className} title={`Состояние кейса: ${caseState.label}`}>
+                {caseState.label}
               </span>
+              {result.totalResults === 0 ? (
+                <span>Без запусков АТ</span>
+              ) : (
+                <span
+                  className={`result-status-${result.status}`}
+                  title={`Последний результат: ${formatStatus(result.status)}`}
+                >
+                  <StatusIcon status={result.status} size={14} />
+                  {formatStatus(result.status)}
+                </span>
+              )}
               {isQuarantined ? <span className="muted">Карантин</span> : null}
             </div>
           </div>
         </div>
         {result.status === "failed" || result.status === "broken" ? (
           <div className={`tc-detail-reference-failure-summary ${result.status}`}>
+            <CircleAlert aria-hidden="true" size={19} />
             <div>
               <strong>{result.status === "broken" ? "Причина сбоя" : "Причина падения"}</strong>
               <p>{failureReason}</p>
@@ -510,96 +508,112 @@ function TestCaseDetails({
           </div>
         ) : null}
         <div className="tc-detail-reference-secondary">
-          <div className="tc-detail-reference-highlights" aria-label="Основные данные тест-кейса">
-            {result.duration && result.duration !== "n/a" ? (
-              <span>
-                Длительность: <strong>{formatResultDuration(result.duration)}</strong>
-              </span>
+          <CaseFacts result={result} />
+          <div className="case-result-controls">
+            {latestAvailablePoint !== undefined && onOpenResult !== undefined ? (
+              <button
+                className="tc-detail-reference-open-latest"
+                type="button"
+                aria-label={`Открыть результат из истории «${latestAvailablePoint.launchName}»`}
+                title={`Открыть результат из загруженной истории: ${latestAvailablePoint.launchName}`}
+                onClick={() =>
+                  openHistoryPoint(
+                    latestAvailablePoint,
+                    onOpenResult,
+                    result.automationId ?? result.id
+                  )
+                }
+              >
+                Открыть результат
+                <ChevronRight aria-hidden="true" size={15} />
+              </button>
             ) : null}
-            <span>
-              Слой: <strong>{result.layer}</strong>
-            </span>
-            {result.owner && result.owner !== "Unassigned" ? (
-              <span>
-                Владелец: <strong>{result.owner}</strong>
-              </span>
-            ) : null}
+            <details className="tc-detail-reference-quick-fields">
+              <summary>
+                Поля и связи <ChevronDown aria-hidden="true" size={15} />
+              </summary>
+              <div className="tc-detail-reference-quick-fields-grid">
+                {result.allureId && result.allureId !== result.id ? (
+                  <span className="tc-detail-reference-mobile-allure-id">
+                    Allure ID: {result.allureId}
+                  </span>
+                ) : null}
+                <TestCaseMetadataSections
+                  compact
+                  integrationProviders={integrationProviders}
+                  onFilterByTag={onFilterByTag}
+                  result={result}
+                />
+              </div>
+            </details>
           </div>
-          {latestAvailablePoint !== undefined && onOpenResult !== undefined ? (
-            <button
-              className="tc-detail-reference-open-latest"
-              type="button"
-              aria-label={`Открыть результат из истории «${latestAvailablePoint.launchName}»`}
-              title={`Открыть результат из загруженной истории: ${latestAvailablePoint.launchName}`}
-              onClick={() => openHistoryPoint(latestAvailablePoint, onOpenResult, result.id)}
-            >
-              Открыть результат
-              <ChevronRight aria-hidden="true" size={15} />
-            </button>
-          ) : null}
-          <details className="tc-detail-reference-quick-fields">
-            <summary>
-              Поля и связи <ChevronDown aria-hidden="true" size={15} />
-            </summary>
-            <div className="tc-detail-reference-quick-fields-grid">
-              {result.allureId && result.allureId !== result.id ? (
-                <span className="tc-detail-reference-mobile-allure-id">
-                  Allure ID: {result.allureId}
-                </span>
-              ) : null}
-              <TestCaseMetadataSections
-                compact
-                integrationProviders={integrationProviders}
-                onFilterByTag={onFilterByTag}
-                result={result}
-              />
-            </div>
-          </details>
         </div>
       </header>
 
       <nav ref={tabsRef} className="tc-detail-reference-tabs" aria-label="Вкладки тест-кейса">
-        {detailTabs.map((tab) => {
-          const count = tab.count?.(result);
-          const disabled = tab.key === "quarantine" && !isQuarantined;
+        {detailTabs
+          .filter((tab) => result.totalResults !== 0 || !requiresRun(tab.key, hasCaseFiles))
+          .map((tab) => {
+            const count = tab.count?.(result);
+            const disabled = tab.key === "quarantine" && !isQuarantined;
 
-          return (
-            <button
-              className={activeTab === tab.key && !disabled ? "active" : ""}
-              disabled={disabled}
-              title={disabled ? "Тест не находится в карантине" : undefined}
-              key={tab.key}
-              type="button"
-              aria-current={activeTab === tab.key && !disabled ? "page" : undefined}
-              onClick={() => {
-                if (!disabled) {
-                  setActiveTab(tab.key);
-                  onOpenTab?.(tab.key);
-                }
-              }}
-            >
-              {tab.label}
-              {count !== undefined && count > 0 ? (
-                <span className="typography-role-meta">{count.toLocaleString("ru-RU")}</span>
-              ) : null}
-            </button>
-          );
-        })}
+            return (
+              <button
+                className={activeTab === tab.key && !disabled ? "active" : ""}
+                disabled={disabled}
+                title={disabled ? "Тест не находится в карантине" : undefined}
+                key={tab.key}
+                type="button"
+                aria-current={activeTab === tab.key && !disabled ? "page" : undefined}
+                onClick={() => {
+                  if (!disabled) {
+                    setActiveTab(tab.key);
+                    onOpenTab?.(tab.key);
+                  }
+                }}
+              >
+                {tab.label}
+                {count !== undefined && count > 0 ? (
+                  <span className="typography-role-meta">{count.toLocaleString("ru-RU")}</span>
+                ) : null}
+              </button>
+            );
+          })}
       </nav>
 
       {activeTab === "overview" ? (
         <OverviewTab
+          projectId={projectId}
           integrationProviders={integrationProviders}
           result={result}
           onFilterByTag={onFilterByTag}
           onOpenResult={onOpenResult}
+          onOpenCase={onOpenCase}
+          onEdit={
+            manage && result.canEdit !== false && !result.deletedAt
+              ? () => manage({ mode: "edit", result })
+              : undefined
+          }
+          onHistory={() => {
+            setActiveTab("history");
+            onOpenTab?.("history");
+          }}
           failureJump={failureJump}
           failurePath={failedStep?.path}
         />
       ) : null}
       {activeTab === "history" ? <HistoryTab result={result} onOpenResult={onOpenResult} /> : null}
-      {activeTab === "retries" ? <RetriesTab result={result} /> : null}
-      {activeTab === "attachments" ? <AttachmentsTab result={result} /> : null}
+      {activeTab === "changelog" ? (
+        <CaseRevisions
+          key={JSON.stringify([projectId, result.id, result.caseUpdatedAt])}
+          projectId={projectId}
+          caseId={result.id}
+        />
+      ) : null}
+      {activeTab === "retries" ? <RetriesTab result={result} onOpenResult={onOpenResult} /> : null}
+      {activeTab === "attachments" ? (
+        <AttachmentsTab result={result} projectId={projectId} />
+      ) : null}
       {activeTab === "quarantine" ? <TestCaseQuarantineTab result={result} /> : null}
       {activeTab === "defects" ? (
         <TestCaseDefectsTab integrationProviders={integrationProviders} result={result} />
@@ -608,7 +622,15 @@ function TestCaseDetails({
   );
 }
 
+function requiresRun(tab: DetailTab, hasCaseFiles: boolean) {
+  return tab === "retries" || tab === "quarantine" || (tab === "attachments" && !hasCaseFiles);
+}
+
 function OverviewTab({
+  projectId,
+  onEdit,
+  onHistory,
+  onOpenCase,
   failureJump,
   failurePath,
   integrationProviders,
@@ -616,6 +638,10 @@ function OverviewTab({
   onOpenResult,
   result
 }: {
+  projectId: string;
+  onEdit: (() => void) | undefined;
+  onHistory: () => void;
+  onOpenCase: OpenCase | undefined;
   failureJump: number;
   failurePath: string | undefined;
   integrationProviders: IntegrationLinkProvider[];
@@ -624,7 +650,7 @@ function OverviewTab({
   result: TestResult;
 }) {
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const stackedRail = useMobileWidth(1360);
+  const stackedRail = useMobileWidth(790);
   const scenarioRef = useRef<HTMLDivElement>(null);
   const hasHistory = collapseHistoryToFinalRunResults(result.historyPoints ?? []).length > 0;
   const terminalFailurePaths = collectTerminalFailurePaths(result.steps);
@@ -646,6 +672,7 @@ function OverviewTab({
   return (
     <div className={`tc-detail-reference-overview ${railCollapsed ? "is-wide" : ""}`}>
       <div className="tc-detail-reference-overview-main">
+        <CaseLinks result={result} onOpenCase={onOpenCase} onEdit={onEdit} />
         <section>
           <h3>Описание</h3>
           <p className={!result.description ? "muted" : undefined}>
@@ -653,46 +680,54 @@ function OverviewTab({
           </p>
         </section>
 
+        <CaseSpecification result={result} projectId={projectId} />
+        <CaseFileList
+          projectId={projectId}
+          testCaseId={result.id}
+          caseFiles={result.caseFiles?.filter((file) => file.stepIndex === undefined)}
+        />
         <ParametersSection result={result} />
 
-        <section>
-          <div className="tc-detail-reference-scenario-heading">
-            <h3>Сценарий из тестового результата</h3>
-            <button
-              type="button"
-              aria-controls="tc-detail-reference-side-rail"
-              aria-expanded={!railCollapsed}
-              onClick={() => setRailCollapsed((value) => !value)}
-            >
-              {railCollapsed
-                ? "Показать свойства"
-                : stackedRail
-                  ? "Скрыть свойства"
-                  : "Развернуть сценарий"}
-            </button>
-          </div>
-          {result.steps.length === 0 ? (
-            <p className="muted">Шаги не переданы в результате.</p>
-          ) : (
-            <div
-              className="tc-detail-reference-steps"
-              key={`${result.id}-${failureJump}`}
-              ref={scenarioRef}
-              role="tree"
-            >
-              {result.steps.map((step, index) => (
-                <StepTreeItem
-                  fallbackPath={fallbackPath}
-                  fallbackTrace={result.trace}
-                  index={index}
-                  key={`${result.id}-${step.name}-${index}`}
-                  path={`${index + 1}`}
-                  step={step}
-                />
-              ))}
+        {result.totalResults !== 0 && (
+          <section>
+            <div className="tc-detail-reference-scenario-heading">
+              <h3>Сценарий из тестового результата</h3>
+              <button
+                type="button"
+                aria-controls="tc-detail-reference-side-rail"
+                aria-expanded={!railCollapsed}
+                onClick={() => setRailCollapsed((value) => !value)}
+              >
+                {railCollapsed
+                  ? "Показать свойства"
+                  : stackedRail
+                    ? "Скрыть свойства"
+                    : "Развернуть сценарий"}
+              </button>
             </div>
-          )}
-        </section>
+            {result.steps.length === 0 ? (
+              <p className="muted">Шаги не переданы в результате.</p>
+            ) : (
+              <div
+                className="tc-detail-reference-steps"
+                key={`${result.id}-${failureJump}`}
+                ref={scenarioRef}
+                role="tree"
+              >
+                {result.steps.map((step, index) => (
+                  <StepTreeItem
+                    fallbackPath={fallbackPath}
+                    fallbackTrace={result.trace}
+                    index={index}
+                    key={`${result.id}-${step.name}-${index}`}
+                    path={`${index + 1}`}
+                    step={step}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       <aside
@@ -704,8 +739,13 @@ function OverviewTab({
         <section
           className={`tc-detail-reference-rail-card tc-detail-reference-history-card ${hasHistory ? "" : "is-empty"}`}
         >
-          <h3>История результатов</h3>
+          <h3>Запуски АТ</h3>
           <HistoryRail result={result} onOpenResult={onOpenResult} />
+          {hasHistory && (
+            <button className="case-show-history" type="button" onClick={onHistory}>
+              Все результаты <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          )}
         </section>
 
         <TestCaseMetadataSections
@@ -725,202 +765,79 @@ function HistoryRail({
   onOpenResult: OpenTestResult | undefined;
   result: TestResult;
 }) {
-  const points = collapseHistoryToFinalRunResults(
-    result.historyPoints !== undefined && result.historyPoints.length > 0
-      ? result.historyPoints
-      : []
-  ).slice(0, 7);
-
-  if (points.length === 0) {
-    return null;
-  }
-
+  const points = collapseHistoryToFinalRunResults(result.historyPoints ?? []);
+  if (!points.length) return null;
   return (
-    <div className="tc-detail-reference-history">
-      {points.map((point, index) => {
-        const navigable = isHistoryPointNavigable(point, onOpenResult);
+    <>
+      <RunSummary points={points} />
+      <div className="tc-detail-reference-history">
+        {points.slice(0, 7).map((point, index) => {
+          const navigable = isHistoryPointNavigable(point, onOpenResult);
+          const target =
+            result.automations && result.automations.length > 1
+              ? result.automations.find((item) => item.id === point.testCaseId)?.name
+              : undefined;
+          const label = [point.launchName, target, point.variant].filter(Boolean).join(" · ");
 
-        return (
-          <button
-            className={`tc-detail-reference-history-item ${point.status}`}
-            disabled={!navigable}
-            key={`${point.resultUuid}-${index}`}
-            type="button"
-            aria-label={`Открыть результат ${point.launchName}: ${formatStatus(point.status)}`}
-            title={
-              navigable
-                ? `Открыть результат ${point.launchName}`
-                : "Для этой записи нет ссылки на конкретный результат запуска"
-            }
-            onClick={() => openHistoryPoint(point, onOpenResult, result.id)}
-          >
-            <strong>{point.launchName}</strong>
-            <time>{formatHistoryRailLabel(point)}</time>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function HistoryTab({
-  onOpenResult,
-  result
-}: {
-  onOpenResult: OpenTestResult | undefined;
-  result: TestResult;
-}) {
-  const historyPoints = collapseHistoryToFinalRunResults(
-    result.historyPoints !== undefined && result.historyPoints.length > 0
-      ? result.historyPoints
-      : []
-  );
-
-  return (
-    <div className="tc-detail-reference-tab-panel">
-      <section>
-        <h3>История результатов</h3>
-        <p className="tc-detail-reference-history-note">
-          Здесь показан один итоговый результат тест-кейса для каждого запуска.
-        </p>
-        {historyPoints.length === 0 ? (
-          <p className="muted">История запусков не передана для этого тест-кейса.</p>
-        ) : (
-          <div className="tc-detail-reference-history-table">
-            {historyPoints.map((point, index) => {
-              const navigable = isHistoryPointNavigable(point, onOpenResult);
-
-              return (
-                <button
-                  key={`${point.resultUuid}-${index}`}
-                  disabled={!navigable}
-                  type="button"
-                  title={
-                    navigable
-                      ? `Открыть результат ${point.launchName}`
-                      : "Для этой записи нет ссылки на конкретный результат запуска"
-                  }
-                  onClick={() => openHistoryPoint(point, onOpenResult, result.id)}
-                >
-                  <span className={`tc-detail-reference-status-mark ${point.status}`}>
-                    <StatusIcon status={point.status} />
-                  </span>
-                  <span className="tc-detail-reference-history-copy">
-                    <strong>{point.launchName}</strong>
-                    <small>
-                      {formatStatus(point.status)}
-                      {point.startedAt ? ` · ${formatHistoryDate(point.startedAt)}` : ""}
-                      {point.flaky ? " · нестабилен" : ""}
-                    </small>
-                  </span>
-                  <em>{formatResultDuration(point.duration)}</em>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function RetriesTab({ result }: { result: TestResult }) {
-  return (
-    <div className="tc-detail-reference-tab-panel">
-      <section>
-        <h3>Перезапуски</h3>
-        <p className="tc-detail-reference-history-note">
-          Попытки относятся только к текущему запуску. Итоговой считается последняя попытка.
-        </p>
-        <RetryAttemptsSection result={result} />
-      </section>
-    </div>
-  );
-}
-
-function RetryAttemptsSection({ result }: { result: TestResult }) {
-  const attempts = getCurrentRunAttempts(result);
-
-  if (attempts.length <= 1) {
-    return <p className="muted">В текущем запуске перезапусков не было.</p>;
-  }
-
-  return (
-    <div className="tc-detail-reference-attempts" aria-label="Попытки текущего запуска">
-      <h4>Попытки текущего запуска</h4>
-      <div className="tc-detail-reference-attempt-list">
-        {attempts.map((attempt) => (
-          <article className={attempt.final ? "is-final" : ""} key={attempt.attempt}>
-            <span className={`tc-detail-reference-status-mark ${attempt.status}`}>
-              <StatusIcon status={attempt.status} />
-            </span>
-            <div>
-              <strong>
-                Попытка {attempt.attempt}
-                {attempt.final ? " · итоговый результат" : ""}
-              </strong>
-              <small>
-                {formatStatus(attempt.status)}
-                {attempt.startedAt ? ` · ${formatHistoryDate(attempt.startedAt)}` : ""}
-                {attempt.message ? ` · ${attempt.message}` : ""}
-              </small>
-            </div>
-            <em>{formatResultDuration(attempt.duration)}</em>
-          </article>
-        ))}
+          return (
+            <button
+              className={`tc-detail-reference-history-item ${point.status}`}
+              disabled={!navigable}
+              key={`${point.resultUuid}-${index}`}
+              type="button"
+              aria-label={`Открыть результат ${label}: ${formatStatus(point.status)}`}
+              title={
+                navigable
+                  ? `Открыть результат ${label}`
+                  : "Для этой записи нет ссылки на конкретный результат запуска"
+              }
+              onClick={() =>
+                openHistoryPoint(point, onOpenResult, result.automationId ?? result.id)
+              }
+            >
+              <span className={`tc-detail-reference-status-mark ${point.status}`}>
+                <StatusIcon status={point.status} />
+              </span>
+              <span className="case-run-name">
+                <strong>{label}</strong>
+                <small>
+                  <time>{formatHistoryRailLabel(point)}</time>
+                  {point.duration && " · " + formatResultDuration(point.duration)}
+                </small>
+              </span>
+              <ChevronRight className="case-run-chevron" aria-hidden="true" size={14} />
+            </button>
+          );
+        })}
       </div>
-    </div>
+    </>
   );
 }
 
-function ParametersSection({ result }: { result: TestResult }) {
-  const parameters = result.parameters ?? [];
-
-  if (parameters.length === 0) {
-    return null;
-  }
-
-  return (
-    <section>
-      <h3>Параметры</h3>
-      <dl className="tc-detail-reference-parameter-list">
-        {parameters.map((parameter) => (
-          <div key={`${parameter.name}-${parameter.value}`}>
-            <dt>
-              {parameter.name}
-              {parameter.excluded ? <em>исключен</em> : null}
-            </dt>
-            <dd className={parameter.masked ? "masked" : undefined}>
-              {parameter.masked ? "значение скрыто" : parameter.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-function AttachmentsTab({ result }: { result: TestResult }) {
+function AttachmentsTab({ result, projectId }: { result: TestResult; projectId: string }) {
   const attachments = collectAttachments(result);
 
   return (
     <div className="tc-detail-reference-tab-panel">
-      <section>
-        <h3>Вложения</h3>
-        {attachments.length === 0 ? (
-          <p className="muted">Вложения не переданы в результате.</p>
-        ) : (
-          <div className="tc-detail-reference-attachments">
-            {attachments.map(({ attachment, ownerPath }) => (
-              <AttachmentRow
-                attachment={attachment}
-                key={`${ownerPath}-${attachment.source}-${attachment.name}`}
-                ownerPath={ownerPath}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      <CaseFileList projectId={projectId} testCaseId={result.id} caseFiles={result.caseFiles} />
+      {result.totalResults !== 0 && (
+        <section>
+          <h3>Вложения последнего запуска АТ</h3>
+          {attachments.length === 0 ? (
+            <p className="muted">Вложения не переданы в результате.</p>
+          ) : (
+            <div className="tc-detail-reference-attachments">
+              {attachments.map(({ attachment, ownerPath }) => (
+                <AttachmentRow
+                  attachment={attachment}
+                  key={`${ownerPath}-${attachment.source}-${attachment.name}`}
+                  ownerPath={ownerPath}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
@@ -1117,44 +1034,4 @@ function AttachmentRow({
       <AttachmentPreview attachment={attachment} />
     </article>
   );
-}
-
-function StatusIcon({ status }: { status: ResultStatus }) {
-  if (status === "muted") {
-    return <PauseCircle size={15} />;
-  }
-  if (status === "passed") {
-    return <CheckCircle2 size={15} />;
-  }
-  if (status === "failed") {
-    return <XCircle size={15} />;
-  }
-  if (status === "broken") {
-    return <AlertCircle size={15} />;
-  }
-  if (status === "unknown") {
-    return <CircleHelp size={15} />;
-  }
-  return <CircleDashed size={15} />;
-}
-
-function isHistoryPointNavigable(
-  point: NonNullable<TestResult["historyPoints"]>[number],
-  onOpenResult: OpenTestResult | undefined
-): boolean {
-  return (
-    onOpenResult !== undefined && point.launchId.trim() !== "" && point.resultUuid.trim() !== ""
-  );
-}
-
-function openHistoryPoint(
-  point: NonNullable<TestResult["historyPoints"]>[number],
-  onOpenResult: OpenTestResult | undefined,
-  currentTestCaseId: string
-) {
-  if (!isHistoryPointNavigable(point, onOpenResult)) {
-    return;
-  }
-
-  onOpenResult?.(point.resultUuid, point.launchId, point.testCaseId ?? currentTestCaseId);
 }

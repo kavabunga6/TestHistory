@@ -1,0 +1,37 @@
+.case-automation-list {
+  --automation-action: max(34px, 2.25em);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  max-height: 252px;
+  overflow: auto;
+}
+
+.case-automation-list .case-editor__linked {
+  grid-template-columns: var(--automation-action) minmax(0, 1fr) var(--automation-action);
+  gap: 5px;
+  padding: 5px;
+}
+
+.case-automation-list .case-editor__linked :is(button, .case-automation-primary) {
+  display: inline-grid;
+  grid-column: auto;
+  justify-self: center;
+  place-items: center;
+  width: var(--automation-action);
+  height: var(--automation-action);
+  min-height: var(--automation-action);
+  padding: 0;
+  color: #244bc9;
+}
+
+.case-automation-list .case-editor__linked > span {
+  min-width: 0;
+}
+
+.case-automation-list .case-editor__linked small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}

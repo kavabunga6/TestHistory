@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChromiumWithFallback } from "./playwright-browser.mjs";
+import { checkCaseSearchDialogs, fixedBounds } from "./check-case-dialogs.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -131,6 +132,7 @@ try {
     )}`
   );
 
+  await checkCaseEditor(page);
   await browser.close();
   console.log("UI interaction guard passed");
 } catch (error) {
@@ -139,6 +141,127 @@ try {
 } finally {
   await browser?.close().catch(() => undefined);
   stopPreviewServer(server);
+}
+
+async function checkCaseEditor(page) {
+  await page.goto(`${baseUrl}/#case`, { waitUntil: "domcontentloaded" });
+  await checkCaseSearchDialogs(page);
+  const form = page.locator('form.case-editor[role="dialog"]');
+  await form.locator('[name="name"]').fill("Регресс длинного сценария");
+  const actions = form.locator('[name="stepAction"]');
+  await form.locator('[name="section"]').fill("Платежи");
+  await form.locator('[name="priority"]').selectOption("high");
+  await form.locator('[name="type"]').selectOption("Smoke");
+  await form.locator('[name="reference"]').fill("QA-42, https://example.com/tasks/42");
+  await form.getByRole("button", { name: "Добавить ссылку или задачу" }).click();
+  await form.getByRole("button", { name: "Вставить список шагов" }).click();
+  const checkPaste = await fixedBounds(form.locator(".case-paste"));
+  await form
+    .getByLabel("Текст или строки таблицы")
+    .fill("Действие 2\tОтвет 2\nДействие 1\tОтвет 1");
+  await checkPaste();
+  await form.getByRole("button", { name: "Вставить шаги", exact: true }).click();
+  await form
+    .getByRole("button", { name: "Перетащить шаг 1" })
+    .dragTo(form.getByRole("button", { name: "Перетащить шаг 2" }));
+  assert(
+    (await actions.first().inputValue()) === "Действие 1" &&
+      (await form.locator('[name="stepExpected"]').first().inputValue()) === "Ответ 1",
+    "Reordering should move each action with its expectation"
+  );
+  const actionLabels = form.locator(".case-editor__step label:first-of-type > span");
+  await actionLabels.nth(1).dragTo(actionLabels.first());
+  assert(
+    (await actions.first().inputValue()) === "Действие 2",
+    "The action label should also drag its step"
+  );
+  for (let n = 3; n <= 12; n++) {
+    await form.getByRole("button", { name: "Добавить шаг" }).click();
+    await actions.last().fill(`Действие ${n}`);
+  }
+  await form.getByRole("button", { name: "Перейти к дополнительным полям" }).click();
+  await form.getByRole("button", { name: "Добавить поле" }).click();
+  await form.getByLabel("Название поля 1").fill("Окружение");
+  await form.getByLabel("Значение поля 1").fill("P1");
+  await form.getByRole("button", { name: "Удалить поле 1" }).click();
+  await form.getByRole("button", { name: "Вернуть поле" }).click();
+  assert(
+    (await form.getByLabel("Значение поля 1").inputValue()) === "P1",
+    "Undo should restore the field value"
+  );
+  await form.getByRole("button", { name: "Перейти к файлам" }).click();
+  await form.getByLabel("Выбрать файлы для тест-кейса").setInputFiles({
+    name: "Реквизиты.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("123")
+  });
+  await form.getByRole("button", { name: "Убрать файл Реквизиты.txt" }).waitFor();
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 720],
+    [390, 844],
+    [320, 640]
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    const propertiesFit = await form.locator(".case-properties").evaluate((properties) => {
+      const fields = [...properties.querySelectorAll('input:not([type="hidden"]),select')];
+      const boxes = fields.map((field) => field.getBoundingClientRect());
+      return (
+        fields.length === 7 &&
+        properties.scrollWidth <= properties.clientWidth + 1 &&
+        boxes.every((box) =>
+          boxes.every(
+            (other) =>
+              Math.abs(box.top - other.top) >= box.height - 1 ||
+              (Math.abs(box.top - other.top) <= 1 && Math.abs(box.height - other.height) <= 1)
+          )
+        )
+      );
+    });
+    assert(propertiesFit, `Standard case fields should align with reference chips at ${width} px`);
+    const aligned = await form.locator(".case-fields__row").evaluate((row) => {
+      const rect = (tag) => row.querySelector(tag).getBoundingClientRect();
+      const name = rect("input");
+      const value = rect("textarea");
+      const remove = rect("button");
+      return (
+        row.scrollWidth <= row.clientWidth + 1 &&
+        Math.abs(name.top - remove.top) <= 1 &&
+        Math.abs(name.height - remove.height) <= 1 &&
+        Math.abs(name.height - value.height) <= 1 &&
+        (value.top >= name.bottom || Math.abs(value.top - name.top) <= 1)
+      );
+    });
+    assert(aligned, `Custom field controls should align at ${width} px`);
+    await actions.last().scrollIntoViewIfNeeded();
+    const fits = await form.evaluate((editor) => {
+      const bounds = editor.getBoundingClientRect();
+      const save = editor.querySelector('button[type="submit"]').getBoundingClientRect();
+      const close = editor
+        .querySelector('header button[aria-label="Закрыть"]')
+        .getBoundingClientRect();
+      return (
+        Math.abs(bounds.width - innerWidth) <= 1 &&
+        Math.abs(bounds.height - innerHeight) <= 1 &&
+        editor.scrollWidth <= editor.clientWidth + 1 &&
+        save.bottom <= innerHeight + 1 &&
+        save.top > 0 &&
+        close.top >= 0 &&
+        close.bottom < innerHeight
+      );
+    });
+    assert(fits, `Case editor and its actions should fit the full ${width} × ${height} viewport`);
+  }
+  await form.getByRole("button", { name: "Отмена", exact: true }).click();
+  await form.getByRole("button", { name: "Продолжить работу" }).click();
+  assert(
+    (await actions.last().inputValue()) === "Действие 12",
+    "Resuming editing should preserve all steps"
+  );
+  await page.keyboard.press("Escape");
+  await form.getByRole("button", { name: "Выйти без сохранения" }).click();
+  await form.waitFor({ state: "detached" });
 }
 
 async function launchBrowserForGuard() {
@@ -468,7 +591,7 @@ function emptyApiResponse(pathname) {
     return { items: [], kind: "launch-list", page: emptyPage() };
   }
   if (pathname.includes("/test-cases")) {
-    return { items: [], kind: "test-case-list", page: emptyPage() };
+    return { items: [], kind: "test-case-list", canWrite: true, page: emptyPage() };
   }
   if (pathname.includes("/defects")) {
     return { items: [], kind: "defect-list", page: emptyPage() };

@@ -61,18 +61,13 @@ function useMobileLaunchViewport(): boolean {
   return mobile;
 }
 
-function compactResultId(id: string): string {
-  const numericSuffix = /(?:^|[-_#])(\d{3,})$/.exec(id)?.[1];
-  return numericSuffix ?? (id.length > 10 ? `${id.slice(0, 8)}…` : id);
-}
-
 function clampLaunchSplitListWidth(value: number, containerWidth?: number): number {
   const availableMaximum =
     containerWidth === undefined
       ? launchSplitListMaxWidth
       : Math.max(
           launchSplitListMinWidth,
-          Math.min(launchSplitListMaxWidth, containerWidth - launchResultDetailMinWidth - 9)
+          Math.min(launchSplitListMaxWidth, containerWidth - launchResultDetailMinWidth - 12)
         );
 
   return Math.min(availableMaximum, Math.max(launchSplitListMinWidth, Math.round(value)));
@@ -276,7 +271,7 @@ export function ResultsTab({
   onCloseResult?: (() => void) | undefined;
   onOpenResultTab?: ((tab: string) => void) | undefined;
   onOpenTestCase?: ((testCaseId: string) => void) | undefined;
-  onSelectResult: (id: string) => void;
+  onSelectResult: (id: string, launchId?: string) => void;
   onStatusFilterChange: (status: ResultStatus | undefined) => void;
   onToggleMuteResult?: ((id: string) => void) | undefined;
   onUnlinkResultDefect?: ((resultId: string, defectId: string) => void) | undefined;
@@ -363,14 +358,6 @@ export function ResultsTab({
         />
 
         <div className="launches-reference-result-table" aria-label="Результаты">
-          <div className="launches-reference-result-table-head" aria-hidden="true">
-            <span title="Цвет значка показывает статус теста; выберите статус в фильтре выше">
-              Статус
-            </span>
-            <span>ID</span>
-            <span>Название</span>
-            <span>Время</span>
-          </div>
           {loading ? (
             <ReferenceRouteState
               compact
@@ -429,14 +416,14 @@ export function ResultsTab({
                 >
                   <StatusIcon status={result.status} size={17} />
                 </span>
-                <span className="launches-reference-result-table-id" title={result.id}>
-                  {compactResultId(result.id)}
-                </span>
                 <span className="launches-reference-result-table-name" title={result.name}>
                   <strong>{result.name}</strong>
                   {isResultQuarantined(result) ? (
                     <PauseCircle aria-label="Результат в карантине" size={14} />
                   ) : null}
+                </span>
+                <span className="launches-reference-result-table-id" title={result.id}>
+                  {result.id}
                 </span>
                 <em>{formatResultDuration(result.duration)}</em>
               </button>
@@ -495,7 +482,6 @@ export function ResultsTab({
             integrationProviders={integrationProviders}
             routeTab={routeResultTab}
             result={selectedResult}
-            results={results}
             onOpenTab={onOpenResultTab}
             onOpenTestCase={onOpenTestCase}
             onFilterByTag={onFilterByTag}
@@ -533,7 +519,7 @@ export function ErrorsTab({
   onCloseResult?: (() => void) | undefined;
   onOpenResultTab?: ((tab: string) => void) | undefined;
   onOpenTestCase?: ((testCaseId: string) => void) | undefined;
-  onSelectResult: (id: string) => void;
+  onSelectResult: (id: string, launchId?: string) => void;
   onShowProblemResults?: (() => void) | undefined;
   onToggleMuteResult?: ((id: string) => void) | undefined;
   onUnlinkResultDefect?: ((resultId: string, defectId: string) => void) | undefined;
@@ -826,7 +812,6 @@ export function ErrorsTab({
             integrationProviders={integrationProviders}
             routeTab={routeResultTab}
             result={selectedErrorResult}
-            results={results}
             onOpenTab={onOpenResultTab}
             onOpenTestCase={onOpenTestCase}
             onFilterByTag={onFilterByTag}

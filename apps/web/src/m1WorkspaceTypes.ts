@@ -142,9 +142,13 @@ export type TestCaseHistoryPoint = {
   retry: boolean;
   flaky: boolean;
   attempt: number;
+  attemptKey?: string;
+  variant?: string;
 };
 
 export type TestResultAttempt = {
+  resultUuid?: string;
+  launchId?: string;
   attempt: number;
   status: ResultStatus;
   duration: string;
@@ -327,10 +331,43 @@ export type TestCaseHistoryComparePage = {
   changes: TestCaseHistoryCompareChange[];
 };
 
+export type CaseProperties = import("@testhistory/contracts").TestCaseProperties;
+
+export type TestCaseFile = {
+  id: string;
+  name: string;
+  mediaType: string;
+  size: number;
+  stepIndex?: number;
+};
+export type TestCaseLink = { id: string; name: string; workflowStatus: string };
+export type CaseAutomation = TestCaseLink & {
+  totalResults: number;
+  lastStatus: ResultStatus;
+  passRate: number;
+  lastSeenAt?: string;
+  unavailable?: boolean;
+};
+
 export type TestResult = {
   id: string;
   launchId?: string;
   testCaseId?: string;
+  automationId?: string;
+  automationIds?: string[];
+  automation?: TestCaseLink;
+  automations?: CaseAutomation[];
+  canEdit?: boolean;
+  precondition?: string;
+  caseProperties?: CaseProperties;
+  caseUpdatedAt?: string;
+  caseFiles?: TestCaseFile[];
+  manualSteps?: Array<{ action: string; expected: string }>;
+  previousWorkflowStatus?: "draft" | "active";
+  scenario?: string;
+  expectedResult?: string;
+  totalResults?: number;
+  linkedCases?: TestCaseLink[];
   allureId: string;
   allureIdSource?: "testCaseId" | "historyId" | "resultUuid";
   name: string;
@@ -403,6 +440,8 @@ export type M1Workspace = {
   launchPage?: WorkspaceListPage;
   results: TestResult[];
   testCasePage?: WorkspaceListPage;
+  caseFolders?: Array<{ path: string; count: number }>;
+  canWriteTestCases?: boolean;
   defectPage?: WorkspaceListPage;
   resultPage?: LaunchResultPage;
   selectedTestCaseDetail?: TestResult;

@@ -1,0 +1,76 @@
+.case-editor .case-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid #e8edf5;
+  padding-block: 16px 6px;
+}
+
+.case-fields__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.case-fields__tools h3 {
+  flex: 1 1 max-content;
+  font-size: var(--th-font-heading);
+  margin: 0;
+}
+
+.case-editor .case-fields__tools button {
+  min-height: max(34px, 2.25em);
+  padding: 5px 12px;
+  color: #244bc9;
+}
+
+.case-editor .case-fields__add {
+  background: #eaf0ff;
+}
+
+.case-fields__row {
+  display: grid;
+  align-items: start;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) var(--control-height);
+}
+
+.case-editor .case-fields__row textarea {
+  grid-column: 1/-1;
+  min-height: var(--control-height);
+  height: auto;
+  padding-block: calc((var(--control-height) - 1lh - 2px) / 2);
+}
+
+.case-editor .case-fields__row button {
+  padding: 0;
+  grid-row: 1;
+  grid-column: -2;
+  color: var(--secondary);
+}
+
+.case-editor .case-fields__row button:enabled:hover {
+  background: #fff0ef;
+  color: #ae3028;
+}
+
+.case-fields__row small {
+  grid-column: 1/-1;
+}
+
+@container (min-width: 32em) {
+  .case-fields__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) var(--control-height);
+  }
+  .case-editor .case-fields__row textarea {
+    grid-column: 2;
+  }
+}
+
+@container (max-width: 21em) {
+  .case-editor .case-fields__tools button {
+    padding-inline: 6px;
+  }
+}

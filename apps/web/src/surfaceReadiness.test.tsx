@@ -75,6 +75,16 @@ import {
   withoutOptional
 } from "./surfaceReadiness.helpers.js";
 
+function renderCasePage(
+  testCaseRouteId = demoM1Workspace.results[0]!.id,
+  testCaseRouteTab = "overview"
+) {
+  return renderWorkspaceSurface("case", onlineApiState, demoM1Workspace, undefined, 0, {
+    testCaseRouteId,
+    testCaseRouteTab
+  });
+}
+
 describe("worker UI surface readiness", () => {
   it("keeps launch and launch result deep links as stable routes", () => {
     expect(getModeFromHash("#launch/L-1289/result/AUTH-483420")).toBe("launch");
@@ -111,6 +121,7 @@ describe("worker UI surface readiness", () => {
       mode: "settings",
       settingsTab: "fields"
     });
+    expect(getRouteFromHash("#case").testCaseId).toBeUndefined();
     expect(getRouteFromHash("#case/history")).toMatchObject({
       mode: "case",
       testCaseTab: "history"
@@ -294,6 +305,7 @@ describe("worker UI surface readiness", () => {
           mode === "dashboard" ||
           mode === "analytics" ||
           mode === "settings" ||
+          mode === "runs" ||
           mode === "automation"
         )) {
           expect(text, `${mode} should expose ${stateName} state copy`).toContain(
@@ -455,22 +467,60 @@ describe("worker UI surface readiness", () => {
     expect(serialized).not.toContain("trace-internal-9421");
   });
 
-  it("keeps the Test cases route scoped to the case list and selected case details", () => {
-    const markup = renderSurface("case", onlineApiState);
-    const text = visibleText(markup);
-
-    expect(text).toContain("Тест-кейсы");
+  it("keeps the catalog open when the workspace has a selection but the route has no case ID", () => {
+    const markup = renderWorkspaceSurface("case", onlineApiState, {
+      ...demoM1Workspace,
+      selectedTestCaseDetail: demoM1Workspace.results[0]!
+    });
+    expect(visibleText(markup)).toContain("Тест-кейсы");
+    expect(markup).toContain('aria-label="Основная навигация"');
+    expect(markup).toContain("case-list-page");
     expect(markup).toContain("thql-search");
     expect(markup).toContain('aria-label="THQL поиск тест-кейсов"');
     expect(markup).toContain("Проблемные");
     expect(markup).toContain("Фильтры");
-    expect(text).not.toContain("BASE_CHECK_IMAGE_...");
-    expect(text).not.toContain("Не замьючены");
+    expect(markup).toContain("tc-detail-reference-row-main");
+    expect(markup).not.toContain("tc-detail-reference-details");
+    expect(markup).not.toContain("tc-detail-reference-tabs");
+    expect(markup).not.toContain("case-page-back");
+    expect(markup).not.toContain("app-shell--case-detail");
+  });
+
+  it("opens a full case page with a way back and no catalog or global menu", () => {
+    const markup = renderCasePage();
+    const text = visibleText(markup);
+    expect(markup).toContain("app-shell--case-detail");
+    expect(markup).toContain("case-detail-page");
+    expect(markup).toContain("tc-detail-reference-details");
+    expect(buttonContaining(markup, 'aria-label="К списку тест-кейсов"')).toContain(
+      "case-page-back"
+    );
+    expect(markup).not.toContain('aria-label="Основная навигация"');
+    expect(markup).not.toContain("mobile-shell-menu-button");
+    expect(markup).not.toContain("tc-detail-reference-list-panel");
+    expect(markup).not.toContain("tc-detail-reference-row-main");
+    expect(markup).not.toContain("tc-detail-reference-splitter");
+    expect(markup).not.toContain("thql-search");
     expect(text).toContain("Обзор");
     expect(text).toContain("История результатов");
     expect(text).toContain("Сценарий из тестового результата");
     expect(text).toContain("Описание");
     expect(text).toContain("Длительность");
+  });
+
+  it("offers a route back from an unavailable case instead of opening the first item", () => {
+    const markup = renderCasePage("not-in-this-project");
+    expect(markup).toContain('aria-label="К списку тест-кейсов"');
+    expect(markup).toContain("Тест-кейс недоступен");
+    expect(markup).not.toContain("tc-detail-reference-row-main");
+    expect(markup).not.toContain("tc-detail-reference-tabs");
+    expect(markup).not.toContain('aria-label="Основная навигация"');
+  });
+
+  it("keeps both case pages free of internal controls and implementation labels", () => {
+    const text = visibleText(renderSurface("case", onlineApiState) + renderCasePage());
+    expect(text).not.toContain("BASE_CHECK_IMAGE_...");
+    expect(text).not.toContain("Не замьючены");
     expect(text).not.toContain("Ожидаемая длительность");
     expect(text).not.toContain("История идентичности");
     expect(text).not.toContain("Сравнение истории");
@@ -503,7 +553,7 @@ describe("worker UI surface readiness", () => {
   });
 
   it("renders selected test-case detail as Russian ready tabs", () => {
-    const markup = renderSurface("case", onlineApiState);
+    const markup = renderCasePage();
     const text = visibleText(markup);
     const tabsMarkup =
       markup.match(/<nav class="tc-detail-reference-tabs"[\s\S]*?<\/nav>/)?.[0] ?? "";
@@ -531,14 +581,7 @@ describe("worker UI surface readiness", () => {
   });
 
   it("keeps quarantine tabs last with a single counter only for quarantined tests", () => {
-    const caseMarkup = renderWorkspaceSurface(
-      "case",
-      onlineApiState,
-      demoM1Workspace,
-      "PAY-1042",
-      0,
-      { testCaseRouteTab: "quarantine" }
-    );
+    const caseMarkup = renderCasePage("PAY-1042", "quarantine");
     const caseTabsMarkup =
       caseMarkup.match(/<nav class="tc-detail-reference-tabs"[\s\S]*?<\/nav>/)?.[0] ?? "";
     const caseQuarantineButton = buttonContaining(caseTabsMarkup, "Карантин");
@@ -606,11 +649,13 @@ describe("worker UI surface readiness", () => {
   });
 
   it("shows identity correction states in the test case list and selected case details", () => {
-    const markup = renderSurface("case", onlineApiState);
-    const text = visibleText(markup);
+    const catalogText = visibleText(renderSurface("case", onlineApiState));
+    const text = visibleText(renderCasePage());
     const historyText = visibleText(renderSelectedCaseTab("history"));
 
-    expect(text).toContain("Тест-кейсы");
+    expect(catalogText).toContain("Тест-кейсы");
+    expect(catalogText).not.toContain("История идентичности");
+    expect(catalogText).not.toContain("Сравнение истории");
     expect(text).toContain("Обзор");
     expect(text).toContain("История результатов");
     expect(text).not.toContain("История идентичности");

@@ -1,7 +1,54 @@
 import { describe, expect, it } from "vitest";
 
 import { demoM1Workspace } from "./m1Workspace.js";
-import { findLaunchIdForResult, getHashFromRoute, getRouteFromHash } from "./workspaceRouting.js";
+import {
+  findLaunchIdForResult,
+  getHashFromRoute,
+  getRouteFromHash,
+  routeAfterCaseSave
+} from "./workspaceRouting.js";
+
+describe("case catalog navigation", () => {
+  it.each(["history", "авто/перевод ? 10%", "case-1"])(
+    "round-trips an archived ID %s",
+    (testCaseId) => {
+      const route = { mode: "case", caseView: "archived", testCaseId } as const;
+      expect(getRouteFromHash(getHashFromRoute(route))).toMatchObject(route);
+      const history = { ...route, testCaseTab: "history" };
+      expect(getRouteFromHash(getHashFromRoute(history))).toEqual(history);
+    }
+  );
+  it("preserves tab-only links and ignores unknown view names", () => {
+    expect(getRouteFromHash("#case/history?view=unknown")).toEqual({
+      mode: "case",
+      testCaseTab: "history"
+    });
+  });
+  it("keeps context for edits and opens a new or restored case in the current catalog", () => {
+    const route = {
+      mode: "case",
+      caseView: "automated",
+      testCaseId: "c",
+      testCaseTab: "history"
+    } as const;
+    expect(routeAfterCaseSave(route, "c", "edit")).toBeUndefined();
+    expect(routeAfterCaseSave(route, "d", "quick")).toBeUndefined();
+    expect(routeAfterCaseSave(route, "c", "archive")).toEqual({
+      mode: "case",
+      caseView: "automated"
+    });
+    expect(routeAfterCaseSave({ ...route, caseView: "archived" }, "c", "restore")).toEqual({
+      mode: "case",
+      testCaseId: "c",
+      testCaseTab: "overview"
+    });
+    expect(routeAfterCaseSave(route, "d", "create")).toEqual({
+      mode: "case",
+      testCaseId: "d",
+      testCaseTab: "overview"
+    });
+  });
+});
 
 describe("workspace launch search routing", () => {
   it("round-trips a current-launch tag query", () => {

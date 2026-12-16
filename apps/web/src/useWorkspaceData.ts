@@ -14,9 +14,10 @@ import {
   loadLaunchResultDetail,
   loadM1Workspace,
   workspaceDefaultResultPageSize,
+  workspaceInitialHistoryLimit,
   workspaceInitialLaunchLimit
 } from "./m1Workspace.js";
-import type { ResultStatus } from "./m1Workspace.js";
+import type { ResultStatus, TestResult } from "./m1Workspace.js";
 import { isLikelyThqlQuery } from "./thqlQueryDetection.js";
 import { toUserErrorMessage } from "./userFacingErrors.js";
 import type { WorkspaceRoute } from "./workspaceRouting.js";
@@ -57,7 +58,18 @@ export function useWorkspaceData(
     resultFilter.scope === paginationScope ? resultFilter.query : (route.launchQuery ?? "");
   const resultStatusFilter =
     resultFilter.scope === paginationScope ? resultFilter.status : undefined;
-  const listScope = `${projectId ?? ""}:${route.mode}`;
+  const caseView = route.mode === "case" ? (route.caseView ?? "current") : undefined;
+  const folderScope = JSON.stringify([authenticationIdentity, projectId]);
+  const [folder, setFolder] = useState<{ scope: string; path: string }>();
+  const caseFolder = caseView && folder?.scope === folderScope ? folder.path : undefined;
+  // The list and a case share filters, but a resolved card is only valid for its own URL.
+  const caseRoute =
+    caseView !== undefined && projectId !== null
+      ? JSON.stringify([authenticationIdentity, projectId, caseView, route.testCaseId])
+      : undefined;
+  const [loadedCaseRoute, setLoadedCaseRoute] = useState<string>();
+  const pendingCaseRoute = caseRoute !== undefined && loadedCaseRoute !== caseRoute;
+  const listScope = `${projectId ?? ""}:${route.mode}:${caseView ?? ""}`;
   const [listPagination, setListPagination] = useState({
     index: 0,
     scope: listScope,
@@ -202,7 +214,8 @@ export function useWorkspaceData(
     async (options: RefreshWorkspaceOptions = {}) => {
       const refreshSequence = refreshSequenceRef.current + 1;
       refreshSequenceRef.current = refreshSequence;
-      if (projectId === null) {
+      if (projectId === null || route.mode === "runs") {
+        setLoadedCaseRoute(undefined);
         setWorkspace(emptyM1Workspace);
         setSelectedId("");
         setWorkspaceLoading(false);
@@ -217,14 +230,16 @@ export function useWorkspaceData(
           route.mode === "case" ||
           route.mode === "defects" ||
           (route.mode === "launch" && focusLaunchId === undefined);
-        const serverListQuery = isLikelyThqlQuery(debouncedListQuery)
-          ? undefined
-          : debouncedListQuery.trim() || undefined;
+        const serverListQuery =
+          route.mode !== "case" && isLikelyThqlQuery(debouncedListQuery)
+            ? undefined
+            : debouncedListQuery.trim() || undefined;
         const nextWorkspace = await loadM1Workspace({
           ...(projectId !== undefined ? { projectId } : {}),
           preferredLaunchId: focusLaunchId,
           preferredResultId: focusResultId,
           preferredTestCaseId: route.testCaseId,
+          ...(caseView ? { caseView, includeFolders: !route.testCaseId, caseFolder } : {}),
           preferredDefectId: route.defectId,
           ...(loadListPage
             ? {
@@ -274,6 +289,7 @@ export function useWorkspaceData(
                 ? nextWorkspace.launchPage
                 : undefined;
         if (
+          (route.mode !== "case" || route.testCaseId === undefined) &&
           currentListPage !== undefined &&
           currentListPage.total > 0 &&
           currentListPage.offset >= currentListPage.total &&
@@ -282,12 +298,14 @@ export function useWorkspaceData(
           setListPageIndex(Math.ceil(currentListPage.total / listPageSize) - 1);
           return;
         }
+        setLoadedCaseRoute(caseRoute);
         setWorkspace(nextWorkspace);
         setApiState((currentState) => {
           const readyState = { ...currentState };
           delete readyState.error;
           return { ...readyState, loading: false };
         });
+        if (route.mode === "case") return;
         const routeResultId = route.resultId;
         const selectedFocusResultId = options.focusResultId ?? routeResultId;
         setSelectedId((currentId) =>
@@ -303,6 +321,7 @@ export function useWorkspaceData(
           return;
         }
         console.error("Workspace refresh failed", error);
+        setLoadedCaseRoute(caseRoute);
         setWorkspace(emptyM1Workspace);
         setSelectedId("");
         setApiState({
@@ -317,6 +336,9 @@ export function useWorkspaceData(
     },
     [
       projectId,
+      caseRoute,
+      caseFolder,
+      caseView,
       debouncedResultQuery,
       debouncedListQuery,
       listPageIndex,
@@ -352,6 +374,8 @@ export function useWorkspaceData(
     void refreshWorkspaceRef.current();
   }, [
     authenticationIdentity,
+    caseFolder,
+    caseView,
     debouncedResultQuery,
     debouncedListQuery,
     listPageIndex,
@@ -381,20 +405,36 @@ export function useWorkspaceData(
     }
   }, [route.resultId]);
 
+  const previousLaunchId = useRef(route.launchId);
   useEffect(() => {
     const launchId = route.launchId;
     const resultId = route.resultId;
+    const sameLaunch = previousLaunchId.current === launchId;
+    previousLaunchId.current = launchId;
     if (
       route.mode !== "launch" ||
+      !sameLaunch ||
       launchId === undefined ||
       resultId === undefined ||
+      workspaceRef.current.testCasePage !== undefined ||
       !workspaceRef.current.launchItems.some((launch) => launch.id === launchId)
     ) {
       return;
     }
 
+    const isSelected = (result: TestResult) =>
+      result.id === resultId && (result.launchId === undefined || result.launchId === launchId);
+    const row = workspaceRef.current.results.find(isSelected);
+    // Missing rows and a full first history page can both lack the latest attempts.
+    const hasHistory =
+      row?.historyPoints &&
+      row.historyPoints.length < workspaceInitialHistoryLimit &&
+      row.historyPoints.some(
+        (point) => point.launchId === launchId && point.resultUuid === resultId
+      );
+    const historyProjectId = hasHistory ? undefined : (projectId ?? workspaceRef.current.projectId);
     let active = true;
-    void loadLaunchResultDetail(launchId, resultId)
+    void loadLaunchResultDetail(launchId, resultId, historyProjectId)
       .then((detail) => {
         if (!active) {
           return;
@@ -406,19 +446,22 @@ export function useWorkspaceData(
           ) {
             return currentWorkspace;
           }
-          const existing = currentWorkspace.results.find((result) => result.id === resultId);
+          const existing = currentWorkspace.results.find(isSelected);
           if (existing === undefined) {
             return { ...currentWorkspace, selectedResultDetail: detail };
           }
+          const evidence = detail.historyPoints?.some((point) => point.launchId)
+            ? detail
+            : existing;
           const mergedDetail = {
             ...existing,
             ...detail,
-            history: existing.history,
-            ...(existing.historyPoints !== undefined
-              ? { historyPoints: existing.historyPoints }
+            history: evidence.history,
+            ...(evidence.historyPoints !== undefined
+              ? { historyPoints: evidence.historyPoints }
               : {}),
-            ...(existing.retryAttempts !== undefined
-              ? { retryAttempts: existing.retryAttempts }
+            ...(evidence.retryAttempts !== undefined
+              ? { retryAttempts: evidence.retryAttempts }
               : {}),
             ...(existing.historyCompare !== undefined
               ? { historyCompare: existing.historyCompare }
@@ -428,7 +471,7 @@ export function useWorkspaceData(
             ...currentWorkspace,
             selectedResultDetail: mergedDetail,
             results: currentWorkspace.results.map((result) =>
-              result.id === resultId ? mergedDetail : result
+              isSelected(result) ? mergedDetail : result
             )
           };
         });
@@ -448,6 +491,18 @@ export function useWorkspaceData(
   }, [projectId, route.launchId, route.mode, route.resultId, setApiState]);
 
   return {
+    caseFolders: {
+      path: caseFolder,
+      items: workspace.caseFolders ?? [],
+      pending: listQuery !== debouncedListQuery,
+      select: (path: string | undefined) => {
+        if (caseFolder === path) return;
+        refreshSequenceRef.current += 1;
+        setWorkspaceLoading(true);
+        setFolder(path === undefined ? undefined : { scope: folderScope, path });
+        setListPageIndex(0);
+      }
+    },
     listPageIndex,
     listPageSize,
     listQuery,
@@ -457,7 +512,7 @@ export function useWorkspaceData(
     resultFilterPending: route.mode === "launch" && resultQuery !== debouncedResultQuery,
     resultQuery,
     resultStatusFilter,
-    selectedId,
+    selectedId: route.mode === "case" ? (route.testCaseId ?? "") : selectedId,
     setResultPageIndex,
     setResultPageSize,
     setResultQuery,
@@ -467,7 +522,10 @@ export function useWorkspaceData(
     setListQuery,
     setSelectedId,
     setWorkspace,
-    workspace,
-    workspaceLoading
+    workspace:
+      pendingCaseRoute || (caseView !== undefined && projectId === null)
+        ? emptyM1Workspace
+        : workspace,
+    workspaceLoading: workspaceLoading || pendingCaseRoute
   };
 }

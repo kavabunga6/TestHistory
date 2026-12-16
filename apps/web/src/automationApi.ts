@@ -173,7 +173,7 @@ export async function createTestPlan(
 export async function updateTestPlan(
   projectId: string,
   planId: string,
-  input: TestPlanInput
+  input: Partial<TestPlanInput>
 ): Promise<TestPlanReadModel> {
   return requestJson(
     `/api/v1/projects/${encodeURIComponent(projectId)}/test-plans/${encodeURIComponent(planId)}`,
