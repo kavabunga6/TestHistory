@@ -2,7 +2,8 @@ import type {
   AllureParameter,
   AllureStatus,
   AllureStatusDetails,
-  NormalizedTestResult
+  NormalizedTestResult,
+  TestCaseProperties
 } from "@testhistory/contracts";
 import type {
   IdentityCorrectionAuditEvent,
@@ -169,24 +170,45 @@ export type PersistentArtifact = PersistentRecord & {
   upload: Record<string, unknown>;
 };
 
-export type PersistentTestCase = PersistentRecord & {
-  projectId: string;
-  allureId?: string;
+export type TestCaseFile = {
+  id: string;
   name: string;
-  fullName?: string;
-  workflowStatus: "draft" | "active" | "deprecated" | "archived";
-  tags: string[];
-  layer?: string;
-  description?: string;
-  customFields: Record<string, string>;
-  members: string[];
-  links: Array<{ name?: string; url: string; type?: string }>;
-  issues: string[];
-  testKeys: string[];
-  relations: string[];
-  scenario?: string;
-  expectedResult?: string;
+  mediaType: string;
+  size: number;
+  stepIndex?: number;
 };
+
+export type TestCaseAuthoring = {
+  manual?: boolean;
+  automationId?: string;
+  automationIds?: string[];
+  editedFields?: string[];
+  previousWorkflowStatus?: "draft" | "active";
+  precondition?: string;
+  manualSteps?: Array<{ action: string; expected: string }>;
+  caseFiles?: TestCaseFile[];
+  caseProperties?: TestCaseProperties;
+};
+
+export type PersistentTestCase = PersistentRecord &
+  TestCaseAuthoring & {
+    projectId: string;
+    allureId?: string;
+    name: string;
+    fullName?: string;
+    workflowStatus: "draft" | "active" | "deprecated" | "archived";
+    tags: string[];
+    layer?: string;
+    description?: string;
+    customFields: Record<string, string>;
+    members: string[];
+    links: Array<{ name?: string; url: string; type?: string }>;
+    issues: string[];
+    testKeys: string[];
+    relations: string[];
+    scenario?: string;
+    expectedResult?: string;
+  };
 
 export type PersistentTestCaseHistoryVersion = PersistentRecord & {
   testCaseId: string;
@@ -319,6 +341,15 @@ export type TestCaseRepository = {
   ): Promise<RepositoryPage<PersistentTestCase>>;
   findById(projectId: string, id: string): Promise<PersistentTestCase | undefined>;
   save(testCase: PersistentTestCase): Promise<void>;
+  files?: {
+    replace(
+      projectId: string,
+      testCaseId: string,
+      files: TestCaseFile[],
+      bodies: ReadonlyMap<string, Uint8Array>
+    ): Promise<void>;
+    read(projectId: string, testCaseId: string, fileId: string): Promise<Uint8Array | undefined>;
+  };
 };
 
 export type TestCaseHistoryRepository = {
@@ -395,6 +426,49 @@ export type TestPlanRepository = {
   save(plan: PersistentTestPlan): Promise<void>;
 };
 
+export type Milestone = {
+  id: string;
+  projectId: string;
+  name: string;
+  status: "open" | "closed";
+  createdAt: IsoDateTimeString;
+  dueDate?: string;
+  description?: string;
+};
+
+export type TestRunCase = {
+  id: string;
+  name: string;
+  automationId?: string;
+  automationIds?: string[];
+  result: "untested" | "passed" | "failed" | "blocked" | "skipped";
+  comment?: string;
+};
+
+export type TestRun = {
+  id: string;
+  projectId: string;
+  name: string;
+  status: "open" | "closed";
+  createdAt: IsoDateTimeString;
+  testPlanId?: string;
+  milestoneId?: string;
+  cases: TestRunCase[];
+};
+
+export type TestRunRepository = {
+  listByProject(projectId: string, milestoneId?: string): Promise<TestRun[]>;
+  findById(projectId: string, id: string, forUpdate?: boolean): Promise<TestRun | undefined>;
+  create(run: TestRun): Promise<void>;
+  update(run: TestRun, changedCase?: TestRunCase): Promise<void>;
+};
+
+export type MilestoneRepository = {
+  listByProject(projectId: string): Promise<Milestone[]>;
+  findById(projectId: string, id: string, forUpdate?: boolean): Promise<Milestone | undefined>;
+  save(milestone: Milestone): Promise<void>;
+};
+
 export type AutomationJobRepository = {
   listByProject(
     projectId: string,
@@ -424,6 +498,7 @@ export type IntegrationDeliveryRepository = {
 };
 
 export type TestHistoryRepositories = {
+  caseAuthoring: import("./caseAuthoring.js").CaseAuthoringRepository;
   projects: ProjectRepository;
   launches: LaunchRepository;
   launchResults: LaunchResultRepository;
@@ -438,6 +513,8 @@ export type TestHistoryRepositories = {
   securityAudit: SecurityAuditRepository;
   cleanupRules: CleanupRuleRepository;
   testPlans: TestPlanRepository;
+  testRuns: TestRunRepository;
+  milestones: MilestoneRepository;
   automationJobs: AutomationJobRepository;
   integrationDeliveries: IntegrationDeliveryRepository;
 };

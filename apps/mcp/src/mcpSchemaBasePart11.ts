@@ -527,8 +527,9 @@ export const schemaBasePart11 = {
         description: "AQL-like selector for future bulk find or mutation workflows."
       }
     },
+    deprecated: true,
     backendRequirement:
-      "Schema is static. Test case create/update/delete/restore API support is planned."
+      "Legacy planning schema. Use the testhistory.test-case.create and testhistory.test-case.update input schemas from tools/list for live calls. Update workflowStatus to archive or restore a case."
   },
   "test-result.summary": {
     $schema: "https://json-schema.org/draft/2020-12/schema",

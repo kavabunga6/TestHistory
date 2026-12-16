@@ -1,9 +1,12 @@
-import { buildTestCaseSummaries, type Launch } from "@testhistory/domain";
+import type { Launch, TestCaseAuthoring } from "@testhistory/domain";
 import type { AuthTokenScope, ProjectRole } from "@testhistory/contracts";
 import type { FastifyRequest } from "fastify";
 import type { AppStore, TestCaseRecord, TestCaseWorkflowStatus } from "../store.js";
 import { authorizeProjectVisibilityRead, hasProjectAuthSignals } from "./project-auth.js";
 import type { HistoryPoint } from "./testCaseHistory.js";
+import type { CaseFileInput } from "./testCaseFiles.js";
+import type { TestCaseListItem } from "./testCaseCatalog.js";
+import { automationIds } from "./testCaseAutomations.js";
 
 export type HistoryQuery = {
   projectId?: string;
@@ -29,6 +32,7 @@ export type HistoryComparePermissionAuditPersistedInvariantQuery =
 
 export type TestCaseListQuery = {
   projectId?: string;
+  view?: "current" | "archived" | "manual" | "automated" | "automation-targets";
   limit?: number | string;
   cursor?: string;
   offset?: number | string;
@@ -51,13 +55,18 @@ export type HistoryPage = {
   hasMore: boolean;
 };
 
-export type TestCasePatch = {
+export type TestCasePatch = Pick<
+  TestCaseAuthoring,
+  "automationId" | "automationIds" | "precondition" | "manualSteps" | "caseProperties"
+> & {
+  name?: string;
   allureId?: string;
   workflowStatus?: TestCaseWorkflowStatus;
   tags?: string[];
   layer?: string;
   description?: string;
   customFields?: Record<string, string>;
+  caseFiles?: CaseFileInput[];
   members?: string[];
   links?: Array<{ name?: string; url: string; type?: string }>;
   issues?: string[];
@@ -128,37 +137,35 @@ export function authorizeTestCaseReadQuery(
   return undefined;
 }
 
-export function filterTestCaseReadLaunches(
-  store: AppStore,
-  request: FastifyRequest,
-  launches: Launch[]
-): Launch[] {
-  if (!hasProjectAuthSignals(request)) {
-    return launches;
-  }
-
-  return launches.filter((launch) => {
-    const project = store.projects.get(launch.projectId);
-    return (
-      project !== undefined &&
-      authorizeProjectVisibilityRead(request, project, testCaseReadScope) === undefined
-    );
-  });
-}
-
-export function enrichTestCaseSummary(
-  store: AppStore,
-  summary: ReturnType<typeof buildTestCaseSummaries>[number]
-) {
-  const record = store.testCases.get(summary.id);
-  return record === undefined ? summary : { ...summary, testCase: record };
-}
-
 export function applyTestCasePatch(record: TestCaseRecord, patch: TestCasePatch) {
+  if (patch.name !== undefined) record.name = patch.name.trim();
+  if (patch.automationId !== undefined || patch.automationIds !== undefined) {
+    const ids = automationIds(patch);
+    if (ids[0]) {
+      record.automationId = ids[0];
+      record.automationIds = ids;
+    } else {
+      delete record.automationId;
+      delete record.automationIds;
+    }
+  }
+  if (!record.manual) {
+    const overrides = Object.keys(patch);
+    if (patch.manualSteps !== undefined) overrides.push("scenario");
+    if (overrides.length)
+      record.editedFields = unique([...(record.editedFields ?? []), ...overrides]);
+  }
   if (patch.allureId !== undefined) {
     record.allureId = patch.allureId;
   }
   if (patch.workflowStatus !== undefined) {
+    if (patch.workflowStatus === "archived" || patch.workflowStatus === "deprecated") {
+      if (record.workflowStatus === "draft" || record.workflowStatus === "active") {
+        record.previousWorkflowStatus = record.workflowStatus;
+      }
+    } else {
+      delete record.previousWorkflowStatus;
+    }
     record.workflowStatus = patch.workflowStatus;
   }
   if (patch.tags !== undefined) {
@@ -172,6 +179,10 @@ export function applyTestCasePatch(record: TestCaseRecord, patch: TestCasePatch)
   }
   if (patch.customFields !== undefined) {
     record.customFields = patch.customFields;
+  }
+  if (patch.caseProperties !== undefined) {
+    if (Object.keys(patch.caseProperties).length) record.caseProperties = patch.caseProperties;
+    else delete record.caseProperties;
   }
   if (patch.members !== undefined) {
     record.members = unique(patch.members);
@@ -188,7 +199,12 @@ export function applyTestCasePatch(record: TestCaseRecord, patch: TestCasePatch)
   if (patch.relations !== undefined) {
     record.relations = unique(patch.relations);
   }
-  if (patch.scenario !== undefined) {
+  if (patch.precondition !== undefined) record.precondition = patch.precondition;
+  if (patch.manualSteps !== undefined) {
+    record.manualSteps = patch.manualSteps;
+    record.scenario = patch.manualSteps.map((step) => step.action).join("\n");
+  } else if (patch.scenario !== undefined) {
+    delete record.manualSteps;
     record.scenario = patch.scenario;
   }
   if (patch.expectedResult !== undefined) {
@@ -278,14 +294,21 @@ export function paginateHistory(points: HistoryPoint[], limit: number, offset: n
 }
 
 export function matchesTestCaseFilters(
-  summary: ReturnType<typeof enrichTestCaseSummary>,
+  summary: TestCaseListItem,
   query: TestCaseListQuery
 ): boolean {
   if (query.status !== undefined && summary.lastStatus !== query.status) {
     return false;
   }
 
-  const metadata = "testCase" in summary ? summary.testCase : undefined;
+  const metadata = summary.testCase;
+  const archived =
+    metadata?.workflowStatus === "archived" || metadata?.workflowStatus === "deprecated";
+  if (query.view && (query.view === "archived") !== archived) return false;
+  if (query.view === "manual" && summary.totalResults > 0) return false;
+  if (query.view === "automated" && summary.totalResults === 0) return false;
+  if (query.view === "automation-targets" && (metadata?.manual || summary.totalResults === 0))
+    return false;
   if (query.workflowStatus !== undefined && metadata?.workflowStatus !== query.workflowStatus) {
     return false;
   }
@@ -305,6 +328,11 @@ export function matchesTestCaseFilters(
     summary.lastStatus,
     ...(summary.historyIds ?? []),
     metadata?.allureId,
+    ...(metadata ? automationIds(metadata) : []),
+    metadata?.caseProperties?.section,
+    metadata?.caseProperties?.assignee,
+    ...(metadata?.caseProperties?.references ?? []),
+    ...(metadata?.members ?? []),
     metadata?.workflowStatus,
     ...(metadata?.tags ?? []),
     ...(metadata?.issues ?? []),
@@ -313,20 +341,14 @@ export function matchesTestCaseFilters(
 }
 
 export function compareTestCases(sort = "lastSeenAt", order: "asc" | "desc" = "desc") {
-  return (
-    left: ReturnType<typeof enrichTestCaseSummary>,
-    right: ReturnType<typeof enrichTestCaseSummary>
-  ) => {
+  return (left: TestCaseListItem, right: TestCaseListItem) => {
     const direction = order === "asc" ? 1 : -1;
     const valueOrder = compareValues(testCaseSortValue(left, sort), testCaseSortValue(right, sort));
     return valueOrder !== 0 ? valueOrder * direction : left.id.localeCompare(right.id);
   };
 }
 
-function testCaseSortValue(
-  summary: ReturnType<typeof enrichTestCaseSummary>,
-  sort: string
-): string | number {
+function testCaseSortValue(summary: TestCaseListItem, sort: string): string | number {
   switch (sort) {
     case "name":
       return summary.name;
@@ -340,6 +362,9 @@ function testCaseSortValue(
       return summary.totalResults;
     case "lastSeenAt":
     default:
+      if (summary.testCase?.manual && summary.testCase.createdAt > (summary.lastSeenAt ?? "")) {
+        return summary.testCase.createdAt;
+      }
       return summary.lastSeenAt ?? "";
   }
 }

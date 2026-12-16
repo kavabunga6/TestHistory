@@ -5,6 +5,7 @@ export * from "./dashboardAggregate.js";
 export * from "./uploads.js";
 export * from "./artifacts.js";
 export * from "./testCases.js";
+export * from "./caseAuthoring.js";
 export * from "./qualityGate.js";
 export * from "./auth.js";
 export * from "./mcp.js";

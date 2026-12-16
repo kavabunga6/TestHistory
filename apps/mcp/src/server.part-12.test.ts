@@ -1051,8 +1051,7 @@ describe("MCP tools part-12", () => {
       expect.objectContaining({
         status: "error",
         code: 404,
-        message: "Not Found",
-        url: "http://api.test/api/v1/test-cases/missing/history?limit=20"
+        message: "TestHistory API request failed"
       })
     );
   });

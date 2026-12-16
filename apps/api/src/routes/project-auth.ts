@@ -22,6 +22,15 @@ export function authorizeProjectScope(
 ): ProjectAuthDenial | undefined {
   const principal = getRequestUserPrincipal(request);
   if (principal !== undefined) {
+    // Personal profile/token management grants are not TMS grants, even
+    // when the user who created the token is an administrator.
+    if (
+      principal.method === "personal-token" &&
+      (requiredScope === "test-cases:read" || requiredScope === "test-cases:write") &&
+      !principal.scopes?.includes(requiredScope)
+    ) {
+      return permissionDenied(`Missing required ${requiredScope} scope`, project.id, requiredScope);
+    }
     if (principal.user.role === "admin") {
       return undefined;
     }

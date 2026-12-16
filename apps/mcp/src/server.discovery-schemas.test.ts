@@ -157,7 +157,7 @@ describe("MCP tools discovery-schemas", () => {
       api: { openapiJson: string; openapiYaml: string };
       schemaNames: string[];
       toolGroups: Array<{ group: string; tools: string[] }>;
-      testOpsAlignment: { plannedFamilies: string[] };
+      testOpsAlignment: { implementedNow: string[] };
       queryModel: { style: string; parameters: { aql: string } };
     };
 
@@ -220,8 +220,8 @@ describe("MCP tools discovery-schemas", () => {
     expect(discovery.toolGroups.find((group) => group.group === "test-history")?.tools).toContain(
       "testhistory.security-audit.export.lifecycle.replay.invariants.materialized.read"
     );
-    expect(discovery.testOpsAlignment.plannedFamilies).toContain(
-      "create/update/find/delete/restore test cases"
+    expect(discovery.testOpsAlignment.implementedNow).toContain(
+      "create, update, archive and restore test cases"
     );
     expect(discovery.queryModel.style).toBe("AQL-like");
     expect(discovery.queryModel.parameters.aql).toContain("Structured filter");
@@ -245,9 +245,8 @@ describe("MCP tools discovery-schemas", () => {
     const groupedTools = discovery.toolGroups.flatMap((group) => group.tools);
 
     expect(groupedTools.every((tool) => advertisedTools.has(tool))).toBe(true);
-    expect(groupedTools).not.toEqual(
-      expect.arrayContaining(["testhistory.test-case.create", "testhistory.mute.create"])
-    );
+    expect(groupedTools).toContain("testhistory.test-case.create");
+    expect(groupedTools).not.toContain("testhistory.mute.create");
     expect(groupedTools).not.toEqual(
       expect.arrayContaining(["testhistory.identity-corrections.correct"])
     );
@@ -464,7 +463,7 @@ describe("MCP tools discovery-schemas", () => {
 
     expect(schema.title).toBe("TestHistoryTestCaseMutation");
     expect(schema.properties.aql.description).toContain("AQL-like");
-    expect(schema.backendRequirement).toContain("planned");
+    expect(schema.backendRequirement).toContain("testhistory.test-case.create");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

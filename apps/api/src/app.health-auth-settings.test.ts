@@ -530,14 +530,9 @@ describe("api app health-auth-settings", () => {
     );
     expect(JSON.stringify(manifest.auth)).not.toContain("replace-with");
     expect(JSON.stringify(manifest.auth)).not.toContain("token=");
-    expect(manifest.plannedStatic.schemaNames).toEqual([
-      "test-case.mutation",
-      "shared-step.mutation",
-      "mute.mutation"
-    ]);
-    expect(manifest.tools).not.toEqual(
-      expect.arrayContaining(["testhistory.test-case.create", "testhistory.mute.create"])
-    );
+    expect(manifest.plannedStatic.schemaNames).toEqual(["shared-step.mutation", "mute.mutation"]);
+    expect(manifest.tools).toContain("testhistory.test-case.create");
+    expect(manifest.tools).not.toContain("testhistory.mute.create");
   });
 
   it("creates projects", async () => {

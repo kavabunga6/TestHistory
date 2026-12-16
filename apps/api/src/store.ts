@@ -5,14 +5,17 @@ import {
   type DefectMuteAuditEvent,
   type DefectDispositionEvent,
   type Launch as DomainLaunch,
+  type Milestone,
   type PersistentCleanupRule,
   type PersistentIntegrationDelivery,
   type Project,
   type SecurityAuditEvent,
+  type TestCaseAuthoring,
   type TestCaseHistoryCompareExecutorInput,
   type TestHistoryPersistence,
   type TestHistoryRepositories,
-  type TestPlan
+  type TestPlan,
+  type TestRun
 } from "@testhistory/domain";
 import { seedDefaultUsers } from "./storeUsers.js";
 import { createMemoryArtifactObjectStore } from "./artifactObjectStore.js";
@@ -176,7 +179,7 @@ export type UploadFieldName =
 
 export type TestCaseWorkflowStatus = "draft" | "active" | "deprecated" | "archived";
 
-export type TestCaseRecord = {
+export type TestCaseRecord = TestCaseAuthoring & {
   id: string;
   projectId: string;
   allureId?: string;
@@ -281,12 +284,15 @@ export type PersonalApiTokenRecord = {
 export type AppStore = {
   driver: "file" | "memory" | "postgres";
   closePersistence?: (() => void) | undefined;
+  flushPersistence?: () => void;
   projects: Map<string, Project>;
   users: Map<string, UserRecord>;
   userSessions: Map<string, UserSessionRecord>;
   personalApiTokens: Map<string, PersonalApiTokenRecord>;
   launches: Map<string, DomainLaunch>;
   testCases: Map<string, TestCaseRecord>;
+  caseLibrary: Map<string, import("@testhistory/domain").CaseLibraryItem>;
+  caseRevisions: Map<string, import("@testhistory/domain").CaseRevision>;
   dashboards: Map<string, DashboardRecord>;
   widgets: Map<string, WidgetRecord>;
   thqlFilters: Map<string, ThqlSavedFilterRecord>;
@@ -296,6 +302,8 @@ export type AppStore = {
   uploadSessions: Map<string, UploadSession>;
   cleanupRules: Map<string, PersistentCleanupRule>;
   testPlans: Map<string, TestPlan>;
+  testRuns: Map<string, TestRun>;
+  milestones: Map<string, Milestone>;
   automationJobs: Map<string, AutomationJob>;
   integrationDeliveries: Map<string, PersistentIntegrationDelivery>;
   defectMuteAuditEvents: DefectMuteAuditEvent[];
@@ -315,6 +323,8 @@ export function createAppStore(): AppStore {
     personalApiTokens: new Map(),
     launches: new Map(),
     testCases: new Map(),
+    caseLibrary: new Map(),
+    caseRevisions: new Map(),
     dashboards: new Map(),
     widgets: new Map(),
     thqlFilters: new Map(),
@@ -324,6 +334,8 @@ export function createAppStore(): AppStore {
     uploadSessions: new Map(),
     cleanupRules: new Map(),
     testPlans: new Map(),
+    testRuns: new Map(),
+    milestones: new Map(),
     automationJobs: new Map(),
     integrationDeliveries: new Map(),
     defectMuteAuditEvents: [],

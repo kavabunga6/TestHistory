@@ -1,10 +1,8 @@
-import {
-  buildDefectClusters,
-  buildTestCaseHistoryCompareDecision,
-  buildTestCaseSummaries
-} from "@testhistory/domain";
+import { buildDefectClusters, buildTestCaseHistoryCompareDecision } from "@testhistory/domain";
 import type { FastifyInstance } from "fastify";
 import type { AppStore } from "../store.js";
+import { readTestCase } from "./testCaseCatalog.js";
+import { automationIds } from "./testCaseAutomations.js";
 import {
   actorIdHeader,
   buildHistoryPoints,
@@ -20,7 +18,6 @@ import {
 import { authorizeHistoryCompareRead } from "./testCasePermissionAudit.js";
 import {
   authorizeTestCaseReadQuery,
-  filterTestCaseReadLaunches,
   findScopedLaunches,
   historyCompareReadScope,
   maxHistoryLimit,
@@ -64,18 +61,8 @@ export async function registerTestCaseHistoryRoutes(app: FastifyInstance, store:
         return reply.code(access.statusCode).send(access.body);
       }
 
-      const scopedLaunches = filterTestCaseReadLaunches(
-        store,
-        request,
-        findScopedLaunches(store, query.projectId)
-      );
-      const summary = buildTestCaseSummaries(scopedLaunches).find(
-        (testCase) => testCase.id === request.params.testCaseId
-      );
-      if (
-        !summary &&
-        (!record || (query.projectId !== undefined && record.projectId !== query.projectId))
-      ) {
+      const detail = readTestCase(store, request, request.params.testCaseId, query.projectId);
+      if (!detail) {
         return reply.code(404).send({ message: "Test case not found" });
       }
 
@@ -84,7 +71,7 @@ export async function registerTestCaseHistoryRoutes(app: FastifyInstance, store:
         return reply.code(400).send({ message: pagination });
       }
 
-      const points = buildHistoryPoints(scopedLaunches, request.params.testCaseId);
+      const { history: points, summary } = detail;
       const page = paginateHistory(points, pagination.limit, pagination.offset);
       return {
         kind: "test-case-history",
@@ -151,15 +138,22 @@ export async function registerTestCaseHistoryRoutes(app: FastifyInstance, store:
       }
 
       const scopedLaunches = findScopedLaunches(store, query.projectId);
-      const summary = buildTestCaseSummaries(scopedLaunches).find(
-        (testCase) => testCase.id === request.params.testCaseId
-      );
       const record = store.testCases.get(request.params.testCaseId);
-      if (!summary && (!record || record.projectId !== query.projectId)) {
+      let targets = new Set([request.params.testCaseId]);
+      if (record?.manual && record.projectId === query.projectId) {
+        const access = authorizeTestCaseReadQuery(store, request, query.projectId);
+        if (access) return reply.code(access.statusCode).send(access.body);
+        targets = new Set(automationIds(record));
+        if (!targets.size) {
+          return reply.code(404).send({ message: "History comparison point not found" });
+        }
+      }
+      const points = buildHistoryPoints(scopedLaunches, targets);
+      const identity = targets.size === 1 ? points.at(-1)?.identity : undefined;
+      if (!points.length && (!record || record.projectId !== query.projectId)) {
         return reply.code(404).send({ message: "Test case not found" });
       }
 
-      const points = buildHistoryPoints(scopedLaunches, request.params.testCaseId);
       const base = points.find((point) => point.resultUuid === query.baseResultUuid);
       const target = points.find((point) => point.resultUuid === query.targetResultUuid);
       if (base === undefined || target === undefined) {
@@ -168,12 +162,12 @@ export async function registerTestCaseHistoryRoutes(app: FastifyInstance, store:
 
       const baseCandidate = findHistoryCandidate(
         scopedLaunches,
-        request.params.testCaseId,
+        base.identity.value,
         query.baseResultUuid
       );
       const targetCandidate = findHistoryCandidate(
         scopedLaunches,
-        request.params.testCaseId,
+        target.identity.value,
         query.targetResultUuid
       );
       if (baseCandidate === undefined || targetCandidate === undefined) {
@@ -226,7 +220,7 @@ export async function registerTestCaseHistoryRoutes(app: FastifyInstance, store:
           partial: enrichment.status === "partial",
           unavailable: enrichment.unavailable
         },
-        ...(summary?.identity !== undefined ? { identity: summary.identity } : {}),
+        ...(identity !== undefined ? { identity } : {}),
         base: summarizeComparePoint(base, comparison.from),
         target: summarizeComparePoint(target, comparison.to),
         enrichment,

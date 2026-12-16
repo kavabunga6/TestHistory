@@ -3153,7 +3153,174 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SimpleError"
+  /api/v1/projects/{projectId}/case-library:
+    get:
+      tags: [test-cases]
+      operationId: listCaseLibrary
+      description: Lists reusable steps and case templates in the project, including archived items.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Project library
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseLibraryList"
+        "403": { description: Missing project test case read access }
+        "404": { description: Project not found }
+    post:
+      tags: [test-cases]
+      operationId: createCaseLibraryItem
+      description: Saves a reusable step or template in this project.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseLibraryCreate"
+      responses:
+        "201":
+          description: Created library item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseLibraryItem"
+        "400": { description: Invalid step or template }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project not found }
+  /api/v1/projects/{projectId}/case-library/{itemId}:
+    patch:
+      tags: [test-cases]
+      operationId: updateCaseLibraryItem
+      description: Renames a saved entry, replaces its content or changes its archive state.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: path, name: itemId, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseLibraryPatch"
+      responses:
+        "200":
+          description: Updated library item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseLibraryItem"
+        "400": { description: Invalid step or template }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project or requested resource not found }
+  /api/v1/projects/{projectId}/test-cases/{testCaseId}/revisions:
+    get:
+      tags: [test-cases]
+      operationId: listTestCaseRevisions
+      description: Lists authored case revisions in reverse chronological order without their snapshots.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: path, name: testCaseId, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Revision history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseRevisionList"
+        "403": { description: Missing project test case read access }
+        "404": { description: Project or requested resource not found }
+  /api/v1/projects/{projectId}/test-cases/{testCaseId}/revisions/{revisionId}:
+    get:
+      tags: [test-cases]
+      operationId: getTestCaseRevision
+      description: Reads one project-scoped snapshot of the authored case fields.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: path, name: testCaseId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: path, name: revisionId, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Revision with snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseRevision"
+        "403": { description: Missing project test case read access }
+        "404": { description: Project or requested resource not found }
   /api/v1/test-cases:
+    post:
+      tags: [test-cases]
+      operationId: createTestCase
+      description: Creates a manual test case with optional links to automated tests in the same project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId, name]
+              additionalProperties: false
+              properties:
+                projectId:
+                  type: string
+                  minLength: 1
+                name:
+                  type: string
+                  pattern: '\S'
+                  maxLength: 500
+                workflowStatus:
+                  type: string
+                  enum: [draft, active, deprecated, archived]
+                  default: draft
+                tags:
+                  type: array
+                  items:
+                    type: string
+                members:
+                  type: array
+                  items:
+                    type: string
+                description:
+                  type: string
+                  maxLength: 50000
+                precondition:
+                  type: string
+                  maxLength: 50000
+                manualSteps:
+                  $ref: "#/components/schemas/TestCaseManualSteps"
+                caseFiles:
+                  $ref: "#/components/schemas/TestCaseFileInputs"
+                customFields:
+                  $ref: "#/components/schemas/TestCaseCustomFields"
+                caseProperties:
+                  $ref: "#/components/schemas/TestCaseProperties"
+                scenario:
+                  type: string
+                  maxLength: 50000
+                expectedResult:
+                  type: string
+                  maxLength: 50000
+                automationId:
+                  type: string
+                  description: Single automation link for compatibility. The automationIds array takes precedence.
+                automationIds:
+                  $ref: "#/components/schemas/TestCaseAutomationIds"
+      responses:
+        "201":
+          description: Manual case with a server-generated ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestCaseMetadata"
+        "400":
+          description: Invalid fields or automation link
+        "403":
+          description: Missing test case write access
+        "404":
+          description: Project not found
     get:
       tags: [test-cases]
       operationId: listTestCases
@@ -3164,13 +3331,39 @@ paths:
           required: false
           schema:
             type: string
+        - name: view
+          in: query
+          required: false
+          description: Current excludes archived and deprecated cases. Manual and automated filter current cases by absence or presence of results. Automation targets include only original current automated cases. Omitting view selects current cases when thql is supplied and all cases otherwise.
+          schema:
+            type: string
+            enum: [current, archived, manual, automated, automation-targets]
+        - name: folder
+          in: query
+          description: Filter by a slash-separated section path and its descendants. Use an empty path for unfiled cases. Matches ignore case and spaces around separators.
+          schema:
+            type: string
+            maxLength: 200
+        - name: includeFolders
+          in: query
+          description: Include folder counts after all filters except folder, before pagination.
+          schema:
+            type: boolean
+            default: false
         - name: q
           in: query
+          description: Case-insensitive text search including section, assignee and references.
           required: false
           schema:
             type: string
+        - name: thql
+          in: query
+          description: Applies a case expression together with q and the other filters before sorting and pagination.
+          schema:
+            $ref: "#/components/schemas/CaseThql"
         - name: search
           in: query
+          description: Alias for q when q is omitted.
           required: false
           schema:
             type: string
@@ -3231,7 +3424,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/TestCaseList"
         "400":
-          description: Invalid test case list pagination cursor, offset, or limit
+          description: Invalid pagination, filter or THQL expression
         "403":
           description: Missing test case read scope or project visibility access
         "404":
@@ -3273,13 +3466,34 @@ paths:
           required: true
           schema:
             type: string
+        - name: projectId
+          in: query
+          required: false
+          description: When provided, must match the owning project.
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               properties:
+                name:
+                  type: string
+                  pattern: '\S'
+                  maxLength: 500
+                automationId:
+                  type: string
+                  description: Link a manual case to an automation identity in the project. An empty string clears the link.
+                automationIds:
+                  $ref: "#/components/schemas/TestCaseAutomationIds"
+                expectedUpdatedAt:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  description: Send the updatedAt value returned by the last read to reject edits to a newer version.
                 allureId:
                   type: string
                 workflowStatus:
@@ -3293,14 +3507,26 @@ paths:
                   type: string
                 description:
                   type: string
+                  maxLength: 50000
+                precondition:
+                  type: string
+                  maxLength: 50000
+                manualSteps:
+                  $ref: "#/components/schemas/TestCaseManualSteps"
+                caseFiles:
+                  $ref: "#/components/schemas/TestCaseFileInputs"
                 customFields:
-                  type: object
-                  additionalProperties:
-                    type: string
+                  $ref: "#/components/schemas/TestCaseCustomFields"
+                caseProperties:
+                  $ref: "#/components/schemas/TestCaseProperties"
                 members:
                   type: array
                   items:
                     type: string
+                links:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/AllureLink"
                 issues:
                   type: array
                   items:
@@ -3315,8 +3541,10 @@ paths:
                     type: string
                 scenario:
                   type: string
+                  maxLength: 50000
                 expectedResult:
                   type: string
+                  maxLength: 50000
       responses:
         "200":
           description: Updated test case metadata
@@ -3324,6 +3552,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TestCaseMetadata"
+        "400":
+          description: Invalid fields or automation link
         "403":
           description: Missing test case write scope or project membership role
           content:
@@ -3332,6 +3562,46 @@ paths:
                 $ref: "#/components/schemas/PermissionDeniedError"
         "404":
           description: Test case not found
+        "409":
+          description: The case changed after the caller last read it. Reload before saving.
+  /api/v1/test-cases/{testCaseId}/files/{fileId}:
+    get:
+      tags: [test-cases]
+      operationId: downloadTestCaseFile
+      description: Downloads one authored case file with the same project visibility and read scope as the case.
+      parameters:
+        - name: testCaseId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: projectId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File bytes served as an attachment in the declared media type.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid file ID or missing project ID
+        "403":
+          description: Missing case read access
+        "404":
+          description: Case or file not found in the selected project
+        "503":
+          description: The file store is unavailable
   /api/v1/test-cases/{testCaseId}/history:
     get:
       tags: [test-cases]
@@ -4652,60 +4922,278 @@ paths:
     get:
       tags: [test-plans]
       operationId: listTestPlans
-      description: Lists project-scoped automated test selection plans.
+      description: Lists saved case selectors for the project and reports the caller's write access.
       parameters:
-        - { in: path, name: projectId, required: true, schema: { type: string } }
-        - { in: query, name: status, required: false, schema: { type: string } }
-        - { in: query, name: limit, required: false, schema: { type: integer } }
-        - { in: query, name: cursor, required: false, schema: { type: string } }
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: query, name: status, schema: { $ref: "#/components/schemas/TestPlanStatus" } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { in: query, name: cursor, schema: { type: string } }
       responses:
-        "200": { description: Automated test plans }
+        "200":
+          description: Page of test plans
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestPlanList"
+        "400": { description: Invalid status or pagination parameters }
+        "403": { description: Missing project test case read access }
+        "404": { description: Project not found }
     post:
       tags: [test-plans]
       operationId: createTestPlan
-      description: Creates a durable automated test selection plan.
+      description: Saves a reusable case selector. The selected set is evaluated when a run starts.
       parameters:
-        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object }
+            schema:
+              $ref: "#/components/schemas/TestPlanCreate"
       responses:
-        "200": { description: Created automated test plan }
+        "201":
+          description: Created test plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestPlan"
+        "400": { description: Invalid plan or selector }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project not found }
+  /api/v1/projects/{projectId}/test-plans/preview:
+    post:
+      tags: [test-plans]
+      operationId: previewTestPlan
+      description: Resolves a selector against all current cases in this project without saving a plan or creating a run.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestPlanPreviewRequest"
+      responses:
+        "200":
+          description: All matching cases and their count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestPlanPreview"
+        "400": { description: Invalid selector or THQL expression }
+        "403": { description: Missing project test case read access }
+        "404": { description: Project not found }
   /api/v1/projects/{projectId}/test-plans/{planId}:
     get:
       tags: [test-plans]
       operationId: getTestPlan
-      description: Reads one project-scoped automated test plan.
+      description: Reads a saved test plan and its selector in this project.
       parameters:
-        - { in: path, name: projectId, required: true, schema: { type: string } }
-        - { in: path, name: planId, required: true, schema: { type: string } }
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: path, name: planId, required: true, schema: { type: string, minLength: 1 } }
       responses:
-        "200": { description: Automated test plan }
+        "200":
+          description: Saved test plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestPlan"
+        "403": { description: Missing project test case read access }
+        "404": { description: Project or test plan not found }
     patch:
       tags: [test-plans]
       operationId: updateTestPlan
-      description: Updates selector metadata or lifecycle state for an automated test plan.
+      description: Updates a plan without modifying existing runs. A supplied selector replaces the complete selector.
       parameters:
-        - { in: path, name: projectId, required: true, schema: { type: string } }
-        - { in: path, name: planId, required: true, schema: { type: string } }
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: path, name: planId, required: true, schema: { type: string, minLength: 1 } }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object }
+            schema:
+              $ref: "#/components/schemas/TestPlanInput"
       responses:
-        "200": { description: Updated automated test plan }
+        "200":
+          description: Updated test plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestPlan"
+        "400": { description: Invalid plan or selector }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project or test plan not found }
     delete:
       tags: [test-plans]
       operationId: archiveTestPlan
-      description: Archives an automated test plan without deleting its CI history.
+      description: Archives a test plan while retaining existing runs and CI history.
       parameters:
-        - { in: path, name: projectId, required: true, schema: { type: string } }
-        - { in: path, name: planId, required: true, schema: { type: string } }
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: path, name: planId, required: true, schema: { type: string, minLength: 1 } }
       responses:
-        "200": { description: Test plan archived }
+        "204":
+          description: Test plan archived
+        "403": { description: Missing project test case write access }
+        "404": { description: Project or test plan not found }
+  /api/v1/projects/{projectId}/test-runs:
+    get:
+      tags: [test-runs]
+      operationId: listTestRuns
+      description: Lists project test runs and their saved case results, optionally filtered by milestone.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - { in: query, name: milestoneId, schema: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        "200":
+          description: Matching runs and write access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRunList"
+        "400": { description: Invalid milestone filter }
+        "403": { description: Missing project test case read access }
+        "404": { description: Project not found }
+    post:
+      tags: [test-runs]
+      operationId: createTestRun
+      description: Creates an open run with a snapshot of 1 to 10000 current cases from one active plan or an inline selector.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestRunCreate"
+      responses:
+        "201":
+          description: Created run with all cases untested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+        "400": { description: "Invalid plan, selector, milestone or number of cases" }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project not found }
+        "409": { description: Milestone is closed }
+  /api/v1/projects/{projectId}/test-runs/{runId}:
+    get:
+      tags: [test-runs]
+      operationId: getTestRun
+      description: Reads the run with its case snapshot and manual results.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - {
+            in: path,
+            name: runId,
+            required: true,
+            schema: { type: string, minLength: 1, maxLength: 200 }
+          }
+      responses:
+        "200":
+          description: Test run and all case results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+        "403": { description: Missing project test case read access }
+        "404": { description: Project or run not found }
+    patch:
+      tags: [test-runs]
+      operationId: updateTestRun
+      description: Updates one case result or comment, the milestone or the run status. Reopen a closed run before grading.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - {
+            in: path,
+            name: runId,
+            required: true,
+            schema: { type: string, minLength: 1, maxLength: 200 }
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestRunPatch"
+      responses:
+        "200":
+          description: Updated test run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+        "400": { description: "Invalid update, case outside this run or unknown milestone" }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project or run not found }
+        "409": { description: Run is closed for grading or the target milestone is closed }
+  /api/v1/projects/{projectId}/milestones:
+    get:
+      tags: [milestones]
+      operationId: listMilestones
+      description: Lists project milestones and reports the caller's write access.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Project milestones
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MilestoneList"
+        "403": { description: Missing project test case read access }
+        "404": { description: Project not found }
+    post:
+      tags: [milestones]
+      operationId: createMilestone
+      description: Creates an open milestone for grouping test runs in the project.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MilestoneCreate"
+      responses:
+        "201":
+          description: Created milestone
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Milestone"
+        "400": { description: "Invalid name, description or due date" }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project not found }
+  /api/v1/projects/{projectId}/milestones/{milestoneId}:
+    patch:
+      tags: [milestones]
+      operationId: updateMilestone
+      description: Changes a milestone's name, description, due date or status. Closed milestones cannot accept new runs.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - {
+            in: path,
+            name: milestoneId,
+            required: true,
+            schema: { type: string, minLength: 1, maxLength: 200 }
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MilestonePatch"
+      responses:
+        "200":
+          description: Updated milestone
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Milestone"
+        "400": { description: Invalid or empty milestone update }
+        "403": { description: Missing project test case write access }
+        "404": { description: Project or milestone not found }
   /api/v1/projects/{projectId}/automation-jobs:
     get:
       tags: [automation-jobs]
@@ -10821,6 +11309,18 @@ components:
           enum: [test-case-list]
         projectId:
           type: string
+        canWrite:
+          type: boolean
+          description: For a project-scoped list, whether the caller can create and edit its test cases.
+        folders:
+          type: array
+          description: Returned when includeFolders is true. Counts include matching descendants.
+          items:
+            type: object
+            required: [path, count]
+            properties:
+              path: { type: string, description: Empty for unfiled cases. }
+              count: { type: integer, minimum: 1 }
         page:
           $ref: "#/components/schemas/PageMetadata"
         items:
@@ -12221,6 +12721,11 @@ components:
       properties:
         id:
           type: string
+        projectId:
+          type: string
+        canEdit:
+          type: boolean
+          description: False if a conflicting automation identity prevents edits to this specific case.
         name:
           type: string
         fullName:
@@ -12252,18 +12757,524 @@ components:
           format: date-time
         testCase:
           $ref: "#/components/schemas/TestCaseMetadata"
+    TestCaseReference:
+      type: object
+      required: [id, name, workflowStatus]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        workflowStatus:
+          type: string
+          enum: [draft, active, deprecated, archived]
+    CaseThql:
+      type: string
+      minLength: 1
+      maxLength: 4000
+      pattern: '\S'
+      description: >
+        Case comparisons support and, or, not, parentheses, =, !=, ~= and in lists.
+        Use numbers for totalResults, passRate and flakyScore, including ordered comparisons.
+        Use booleans for muted and automated. Automated means at least one result,
+        including linked results. Status and lastStatus use the final automation attempt.
+        Filter cases without results with totalResults = 0. View accepts current, manual,
+        automated and archived within the requested catalog. Search ~= "text" matches
+        the same fields as q. Other fields include id, testCaseId, projectId, name,
+        allureId, suite, layer, owner, member, members, tag, tags, testKey, issue,
+        defect, link, updatedAt, workflow, workflowStatus, caseType, priority, section, folder,
+        type, assignee, template, references, automationId, automationType, automationStatus
+        and customFields["key"]. Folder includes descendant sections. AutomationId matches
+        any linked test. Fields and string comparisons are case-insensitive.
+      example: '(status in ["failed", "broken"] or totalResults = 0) and tag = "smoke"'
+    AutomatedTestSelector:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >
+        Omit unused fields. Empty arrays and unknown keys are rejected.
+        Supply at least one nonblank condition. IDs, tags and THQL must all match
+        when supplied together. A case may match any tag in tags. Resolution excludes
+        archived and deprecated cases and is scoped to the current project.
+        Explicit IDs preserve their order after duplicates and missing cases are removed.
+      properties:
+        thql: { $ref: "#/components/schemas/CaseThql" }
+        testCaseIds:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items: { type: string, minLength: 1, maxLength: 2048, pattern: '\S' }
+        tags:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { type: string, minLength: 1, maxLength: 100, pattern: '\S' }
+    PlanningName:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: '\S'
+    PlanningStatus:
+      type: string
+      enum: [open, closed]
+    TestPlanStatus:
+      type: string
+      enum: [active, disabled, archived]
+    TestPlanInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { $ref: "#/components/schemas/PlanningName" }
+        description: { type: string, maxLength: 4000 }
+        selector: { $ref: "#/components/schemas/AutomatedTestSelector" }
+        launchNameTemplate: { type: string, maxLength: 300 }
+        status: { $ref: "#/components/schemas/TestPlanStatus" }
+    TestPlanCreate:
+      allOf:
+        - $ref: "#/components/schemas/TestPlanInput"
+        - type: object
+          required: [name, selector]
+    TestPlan:
+      type: object
+      required: [id, projectId, name, status, selector, createdBy, createdAt, updatedAt, version]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/TestPlanStatus" }
+        selector: { $ref: "#/components/schemas/AutomatedTestSelector" }
+        launchNameTemplate: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+    TestPlanList:
+      type: object
+      required: [kind, items, canWrite]
+      properties:
+        kind: { type: string, const: test-plan-list }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TestPlan" }
+        nextCursor: { type: string }
+        canWrite: { type: boolean }
+    TestPlanPreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [selector]
+      properties:
+        selector: { $ref: "#/components/schemas/AutomatedTestSelector" }
+    SelectedCase:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        automationId:
+          type: string
+          description: The primary automation ID for a manual case or the case's own ID for an automated case.
+        automationIds:
+          $ref: "#/components/schemas/TestCaseAutomationIds"
+          description: All targets in link order when a case has multiple linked tests. A run retains the original links.
+    TestPlanPreview:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SelectedCase" }
+        total: { type: integer, minimum: 0 }
+    TestRunCreate:
+      type: object
+      description: >
+        Select an active plan or supply a selector. The resolved snapshot must contain
+        1 to 10000 cases. Titles and automation links are captured at creation.
+        Later edits to the plan or catalog do not change the run's membership.
+      additionalProperties: false
+      required: [name]
+      oneOf:
+        - required: [testPlanId]
+        - required: [selector]
+      properties:
+        name: { $ref: "#/components/schemas/PlanningName" }
+        testPlanId: { type: string, minLength: 1, maxLength: 200, pattern: '\S' }
+        milestoneId: { type: string, minLength: 1, maxLength: 200, pattern: '\S' }
+        selector: { $ref: "#/components/schemas/AutomatedTestSelector" }
+    TestRunResult:
+      type: string
+      enum: [untested, passed, failed, blocked, skipped]
+      description: Manual result for this case in this run, independent of automation history.
+    TestRunPatch:
+      type: object
+      description: >
+        To grade a case, send caseId and a result or comment. A closed run requires
+        a separate update with status open before grading. A blank comment clears it.
+      additionalProperties: false
+      minProperties: 1
+      dependentRequired:
+        result: [caseId]
+        comment: [caseId]
+      if: { required: [caseId] }
+      then:
+        anyOf:
+          - required: [result]
+          - required: [comment]
+      properties:
+        status: { $ref: "#/components/schemas/PlanningStatus" }
+        milestoneId:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 200
+          pattern: '\S'
+          description: ID of an open milestone in this project. Send null to detach the run.
+        caseId: { type: string, minLength: 1, maxLength: 2048 }
+        result: { $ref: "#/components/schemas/TestRunResult" }
+        comment:
+          type: string
+          maxLength: 10000
+          description: Empty or blank text clears the saved comment.
+    TestRunCase:
+      allOf:
+        - $ref: "#/components/schemas/SelectedCase"
+        - type: object
+          required: [result]
+          properties:
+            result: { $ref: "#/components/schemas/TestRunResult" }
+            comment: { type: string }
+    TestRun:
+      type: object
+      required: [id, projectId, name, status, createdAt, cases]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/PlanningStatus" }
+        createdAt: { type: string, format: date-time }
+        testPlanId: { type: string }
+        milestoneId: { type: string }
+        cases:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items: { $ref: "#/components/schemas/TestRunCase" }
+    TestRunList:
+      type: object
+      required: [items, canWrite]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TestRun" }
+        canWrite: { type: boolean }
+    MilestoneCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { $ref: "#/components/schemas/PlanningName" }
+        description: { type: string, maxLength: 10000 }
+        dueDate: { type: string, format: date }
+    MilestonePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { $ref: "#/components/schemas/PlanningName" }
+        description:
+          type: string
+          maxLength: 10000
+          description: Empty or blank text clears the saved description.
+        dueDate:
+          type: [string, "null"]
+          format: date
+          description: Send null to remove the due date.
+        status: { $ref: "#/components/schemas/PlanningStatus" }
+    Milestone:
+      type: object
+      required: [id, projectId, name, status, createdAt]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/PlanningStatus" }
+        createdAt: { type: string, format: date-time }
+        dueDate: { type: string, format: date }
+        description: { type: string }
+    MilestoneList:
+      type: object
+      required: [items, canWrite]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Milestone" }
+        canWrite: { type: boolean }
+    CaseLibraryContent:
+      type: object
+      required: [manualSteps]
+      additionalProperties: false
+      description: >
+        A reusable step contains only manualSteps with one item. A template can include
+        authored fields and up to 500 steps. Text templates allow at most one step.
+        The library stores no file contents or automation links.
+      properties:
+        manualSteps: { $ref: "#/components/schemas/TestCaseManualSteps" }
+        description: { type: string, maxLength: 50000 }
+        precondition: { type: string, maxLength: 50000 }
+        expectedResult: { type: string, maxLength: 50000 }
+        tags:
+          type: array
+          maxItems: 200
+          items: { type: string, maxLength: 500 }
+        caseProperties: { $ref: "#/components/schemas/TestCaseProperties" }
+        customFields:
+          $ref: "#/components/schemas/TestCaseCustomFields"
+          propertyNames: { minLength: 1, maxLength: 120, pattern: '\S' }
+    CaseLibraryCreate:
+      type: object
+      additionalProperties: false
+      required: [name, kind, content]
+      properties:
+        name: { $ref: "#/components/schemas/PlanningName" }
+        kind: { type: string, enum: [step, template] }
+        content: { $ref: "#/components/schemas/CaseLibraryContent" }
+    CaseLibraryPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { $ref: "#/components/schemas/PlanningName" }
+        content: { $ref: "#/components/schemas/CaseLibraryContent" }
+        archived: { type: boolean }
+    CaseLibraryItem:
+      type: object
+      required: [id, projectId, name, kind, content, archived, actorId, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string }
+        name: { $ref: "#/components/schemas/PlanningName" }
+        kind: { type: string, enum: [step, template] }
+        content: { $ref: "#/components/schemas/CaseLibraryContent" }
+        archived: { type: boolean }
+        actorId: { type: string }
+        updatedAt: { type: string, format: date-time }
+    CaseLibraryList:
+      type: object
+      required: [items, canWrite]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CaseLibraryItem" }
+        canWrite: { type: boolean }
+    CaseRevisionInfo:
+      type: object
+      required: [id, projectId, testCaseId, actorId, createdAt, action, fields]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string }
+        testCaseId: { type: string }
+        actorId: { type: string }
+        createdAt: { type: string, format: date-time }
+        action: { type: string, enum: [initial, created, edited, archived, restored] }
+        fields:
+          type: array
+          description: Names of changed fields in this revision.
+          items: { type: string }
+    CaseRevisionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CaseRevisionInfo" }
+    CaseRevision:
+      allOf:
+        - $ref: "#/components/schemas/CaseRevisionInfo"
+        - type: object
+          required: [snapshot]
+          properties:
+            snapshot:
+              type: object
+              description: Authored fields as of this edit, with file metadata only. Removed file bytes are not retained.
+              additionalProperties: true
+              properties:
+                manualSteps: { $ref: "#/components/schemas/TestCaseManualSteps" }
+                caseFiles: { $ref: "#/components/schemas/TestCaseFiles" }
+                automationId: { type: string }
+                automationIds: { $ref: "#/components/schemas/TestCaseAutomationIds" }
+                caseProperties: { $ref: "#/components/schemas/TestCaseProperties" }
+    TestCaseProperties:
+      type: object
+      description: Optional authored properties, separate from members and automation links. PATCH replaces the whole object. Send an empty object to clear it or omit caseProperties to preserve it.
+      additionalProperties: false
+      properties:
+        section:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '\S'
+        template:
+          type: string
+          enum: [steps, text, checklist]
+        type:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '\S'
+        priority:
+          type: string
+          enum: [low, medium, high, critical]
+        assignee:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '\S'
+        estimate:
+          type: string
+          minLength: 1
+          maxLength: 60
+          pattern: '\S'
+        references:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1000
+            pattern: '\S'
+        automationType:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '\S'
+        automationStatus:
+          type: string
+          enum: [evaluate, planned, in_progress, automated, not_planned]
+    TestCaseCustomFields:
+      type: object
+      description: Replaces all custom fields. Keys must be nonblank and at most 120 characters.
+      maxProperties: 100
+      additionalProperties:
+        type: string
+        maxLength: 5000
+    TestCaseAutomationIds:
+      type: array
+      description: Ordered unique automation IDs in this project. The first is also exposed as automationId. On manual case writes the array replaces existing links and takes precedence over automationId. Send an empty array to clear all links.
+      maxItems: 50
+      uniqueItems: true
+      items: { type: string, minLength: 1, maxLength: 2048, pattern: '\S' }
+    TestCaseFileStepIndex:
+      type: integer
+      minimum: 0
+      maximum: 499
+      description: Zero-based position in the saved manualSteps array. Omit for a case-level file.
+    TestCaseFileInputs:
+      type: array
+      description: >
+        Ordered replacement set of up to 10 MiB across the case and all its steps.
+        Only PATCH accepts IDs of files already attached to this case. Send the full
+        file list with updated stepIndex values when changing, moving or deleting an
+        attached step. Omit a file from the replacement set to remove it.
+      maxItems: 10
+      items:
+        oneOf:
+          - type: object
+            additionalProperties: false
+            required: [id]
+            properties:
+              id:
+                type: string
+                format: uuid
+              stepIndex:
+                $ref: "#/components/schemas/TestCaseFileStepIndex"
+          - type: object
+            additionalProperties: false
+            required: [name, mediaType, base64]
+            properties:
+              stepIndex:
+                $ref: "#/components/schemas/TestCaseFileStepIndex"
+              name:
+                type: string
+                minLength: 1
+                maxLength: 255
+              mediaType:
+                type: string
+                maxLength: 127
+              base64:
+                type: string
+                format: byte
+                description: Canonical Base64 with no data URL prefix, encoding between 1 byte and 5 MiB.
+    TestCaseFiles:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, name, mediaType, size]
+        properties:
+          stepIndex:
+            $ref: "#/components/schemas/TestCaseFileStepIndex"
+          id:
+            type: string
+            format: uuid
+          name:
+            type: string
+          mediaType:
+            type: string
+          size:
+            type: integer
+            minimum: 1
+            maximum: 5242880
     TestCaseDetails:
       allOf:
         - $ref: "#/components/schemas/TestCaseSummary"
         - type: object
-          required: [history]
+          required: [history, caseFiles]
           properties:
+            caseFiles:
+              $ref: "#/components/schemas/TestCaseFiles"
+            automation:
+              $ref: "#/components/schemas/TestCaseReference"
+            automations:
+              type: array
+              description: Manual case targets in link order with their individual result summaries.
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/TestCaseReference"
+                  - type: object
+                    required: [totalResults, lastStatus, passRate]
+                    properties:
+                      totalResults: { type: integer, minimum: 0 }
+                      lastStatus: { $ref: "#/components/schemas/AllureStatus" }
+                      passRate: { type: number }
+                      lastSeenAt: { type: string, format: date-time }
+                      unavailable: { type: boolean }
+            linkedCases:
+              type: array
+              description: Manual cases linked to this automation identity within the same project.
+              items:
+                $ref: "#/components/schemas/TestCaseReference"
             history:
               type: array
               items:
                 $ref: "#/components/schemas/TestCaseHistoryPoint"
+    TestCaseManualSteps:
+      type: array
+      maxItems: 500
+      description: Ordered manual actions. The combined scenario including newline separators cannot exceed 50000 characters.
+      items:
+        type: object
+        required: [action, expected]
+        additionalProperties: false
+        properties:
+          action:
+            type: string
+            pattern: '\S'
+            maxLength: 50000
+          expected:
+            type: string
+            maxLength: 50000
     TestCaseMetadata:
       type: object
+      description: Catalog views omit description, precondition, scenario, manualSteps, expectedResult and historyVersions. Fetch case details for the full record.
       required:
         [
           id,
@@ -12277,7 +13288,6 @@ components:
           issues,
           testKeys,
           relations,
-          historyVersions,
           createdAt,
           updatedAt
         ]
@@ -12287,6 +13297,25 @@ components:
           type: string
         projectId:
           type: string
+        manual:
+          type: boolean
+        precondition:
+          type: string
+        manualSteps:
+          $ref: "#/components/schemas/TestCaseManualSteps"
+        caseFiles:
+          $ref: "#/components/schemas/TestCaseFiles"
+        previousWorkflowStatus:
+          type: string
+          enum: [draft, active]
+        automationId:
+          type: string
+        automationIds:
+          $ref: "#/components/schemas/TestCaseAutomationIds"
+        editedFields:
+          type: array
+          items:
+            type: string
         allureId:
           type: string
         name:
@@ -12308,6 +13337,8 @@ components:
           type: object
           additionalProperties:
             type: string
+        caseProperties:
+          $ref: "#/components/schemas/TestCaseProperties"
         members:
           type: array
           items:

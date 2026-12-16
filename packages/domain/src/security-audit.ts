@@ -25,6 +25,10 @@ export type SecurityAuditEventType =
   | "test-plan.created"
   | "test-plan.updated"
   | "test-plan.archived"
+  | "test-run.created"
+  | "test-run.updated"
+  | "milestone.created"
+  | "milestone.updated"
   | "automation-job.created"
   | "automation-job.updated"
   | "ci-integration.created"
@@ -434,6 +438,10 @@ function zeroTypeCounters(): Record<SecurityAuditEventType, number> {
     "test-plan.created": 0,
     "test-plan.updated": 0,
     "test-plan.archived": 0,
+    "test-run.created": 0,
+    "test-run.updated": 0,
+    "milestone.created": 0,
+    "milestone.updated": 0,
     "automation-job.created": 0,
     "automation-job.updated": 0,
     "ci-integration.created": 0,

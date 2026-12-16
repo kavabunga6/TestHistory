@@ -15,6 +15,7 @@ import {
   type Launch as DomainLaunch,
   type LaunchRepository,
   type LaunchResultRepository,
+  type MilestoneRepository,
   type PersistentDefectMuteAuditEvent,
   type PersistentDefectDispositionEvent,
   type PersistentSecurityAuditEvent,
@@ -24,6 +25,7 @@ import {
   type TestCaseHistoryRepository,
   type TestCaseRepository,
   type TestPlanRepository,
+  type TestRunRepository,
   type TestHistoryRepositories,
   type UploadJobRepository,
   type UploadSessionRepository
@@ -343,6 +345,40 @@ export function createInMemoryRepositories(
     }
   };
 
+  const testRuns: TestRunRepository = {
+    async listByProject(projectId, milestoneId) {
+      return Array.from(store.testRuns.values())
+        .filter((run) => run.projectId === projectId)
+        .filter((run) => milestoneId === undefined || run.milestoneId === milestoneId)
+        .sort(newestFirst);
+    },
+    async findById(projectId, id) {
+      const run = store.testRuns.get(id);
+      return run?.projectId === projectId ? run : undefined;
+    },
+    async create(run) {
+      store.testRuns.set(run.id, run);
+    },
+    async update(run) {
+      store.testRuns.set(run.id, run);
+    }
+  };
+
+  const milestones: MilestoneRepository = {
+    async listByProject(projectId) {
+      return Array.from(store.milestones.values())
+        .filter((milestone) => milestone.projectId === projectId)
+        .sort(newestFirst);
+    },
+    async findById(projectId, id) {
+      const milestone = store.milestones.get(id);
+      return milestone?.projectId === projectId ? milestone : undefined;
+    },
+    async save(milestone) {
+      store.milestones.set(milestone.id, milestone);
+    }
+  };
+
   const automationJobs: AutomationJobRepository = {
     async listByProject(projectId, query) {
       return page(
@@ -476,10 +512,45 @@ export function createInMemoryRepositories(
     securityAudit,
     cleanupRules,
     testPlans,
+    testRuns,
+    milestones,
+    caseAuthoring: {
+      async listLibrary(projectId) {
+        return [...store.caseLibrary.values()]
+          .filter((item) => item.projectId === projectId)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      },
+      async saveLibrary(item) {
+        store.caseLibrary.set(item.id, item);
+      },
+      async hasRevisions(projectId, caseId) {
+        for (const item of store.caseRevisions.values()) {
+          if (item.projectId === projectId && item.testCaseId === caseId) return true;
+        }
+        return false;
+      },
+      async listRevisions(projectId, caseId) {
+        return [...store.caseRevisions.values()]
+          .filter((item) => item.projectId === projectId && item.testCaseId === caseId)
+          .reverse()
+          .map(({ snapshot: _snapshot, ...meta }) => meta);
+      },
+      async getRevision(projectId, caseId, id) {
+        const item = store.caseRevisions.get(id);
+        return item?.projectId === projectId && item.testCaseId === caseId ? item : undefined;
+      },
+      async appendRevisions(items) {
+        for (const item of items) store.caseRevisions.set(item.id, item);
+      }
+    },
     automationJobs,
     integrationDeliveries
   };
 }
+function newestFirst(a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) {
+  return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
+}
+
 function toPersistentDefectMuteAuditEvent(
   event: DefectMuteAuditEvent
 ): PersistentDefectMuteAuditEvent {

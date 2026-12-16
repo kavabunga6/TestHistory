@@ -1,4 +1,6 @@
 import { authCapabilities } from "./mcpAuthCapabilities.js";
+import { tmsMcpRoutes } from "@testhistory/contracts";
+import { tmsDefinitions } from "./mcpTmsTools.js";
 
 export const discoveryCatalog = {
   version: "2026-05-30",
@@ -76,6 +78,11 @@ export const discoveryCatalog = {
       ]
     },
     {
+      group: "test-management",
+      static: false,
+      tools: Object.keys(tmsMcpRoutes)
+    },
+    {
       group: "upload-planning",
       static: true,
       tools: [
@@ -91,6 +98,8 @@ export const discoveryCatalog = {
     implementedNow: [
       "find projects",
       "find test cases",
+      "create, update, archive and restore test cases",
+      "save and list test-case THQL filters, preview static and dynamic plans, manage runs and milestones",
       "find test results via launch details",
       "get test case details",
       "get test result details",
@@ -119,7 +128,6 @@ export const discoveryCatalog = {
       "evaluate launch quality gate"
     ],
     plannedFamilies: [
-      "create/update/find/delete/restore test cases",
       "create/update/find shared steps",
       "create/delete mutes",
       "get project",
@@ -135,17 +143,24 @@ export const discoveryCatalog = {
     style: "AQL-like",
     parameters: {
       aql: "Structured filter expression reserved for TestHistory API search endpoints.",
+      thql: "Server-side THQL for case search and plan selectors. Case search accepts aql as a legacy alias.",
       query: "Free-text search term for names, full names, keys, or external identifiers.",
-      projectId: "Optional scope for project-aware searches.",
-      limit: "Optional result cap for future paged API responses."
+      projectId: "Required for TMS tools and authenticated case reads.",
+      limit: "Result page size. Use cursor for subsequent pages."
     },
     examples: [
       "status in (failed, broken)",
-      'name ~= "login" and flakyScore > 0',
-      "projectId = WEB and lastStatus = failed"
+      'tag = "smoke" and priority = "high"',
+      'section = "Checkout"'
     ]
   },
   endpoints: [
+    ...Object.entries(tmsMcpRoutes).map(([tool, [method, path]]) => ({
+      method,
+      path,
+      tool,
+      purpose: tmsDefinitions[tool as keyof typeof tmsDefinitions].description
+    })),
     {
       method: "GET",
       path: "/api/v1/projects?aql={aql}&query={query}&limit={limit}",
@@ -173,10 +188,9 @@ export const discoveryCatalog = {
     },
     {
       method: "GET",
-      path: "/api/v1/test-cases?projectId={projectId}&aql={aql}&query={query}&limit={limit}",
+      path: "/api/v1/test-cases?projectId={projectId}&thql={thql}&q={q}&view={view}&limit={limit}&cursor={cursor}",
       tool: "testhistory.test-cases.find",
-      purpose:
-        "Find test case summaries, optionally scoped by projectId. AQL parameters are forward-compatible."
+      purpose: "Search case summaries with THQL, text and workflow filters before pagination."
     },
     {
       method: "GET",

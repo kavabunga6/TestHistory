@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import { getTestCaseIdentity } from "@testhistory/domain";
+import { serializeWrites } from "../serializeWrites.js";
 
 import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
 import {
@@ -7,11 +9,8 @@ import {
   type Launch,
   type LaunchClosePipeline
 } from "../store.js";
-import {
-  toPersistentLaunch,
-  toPersistentTestCase,
-  toPersistentTestCaseHistory
-} from "../storeMappers.js";
+import { toPersistentLaunch } from "../storeMappers.js";
+import { persistClosedLaunch } from "../storeTestCaseSync.js";
 import {
   buildProcessingSummary,
   closePipelineResponse,
@@ -128,12 +127,14 @@ async function moveLaunchThroughClosePipeline(store: AppStore, launch: Launch) {
     errors: collectUploadErrors(store, launch.id)
   };
 
-  try {
-    closeLaunch(store, launch);
-  } catch (error) {
-    failLaunch(store, launch, error);
-  }
-  await persistClosedLaunch(store, launch);
+  await serializeWrites(store.testCases, launch.results.map(getTestCaseIdentity), async () => {
+    try {
+      closeLaunch(store, launch);
+    } catch (error) {
+      failLaunch(store, launch, error);
+    }
+    await persistClosedLaunch(store, launch);
+  });
   return undefined;
 }
 
@@ -170,24 +171,6 @@ function failLaunch(store: AppStore, launch: Launch, error: unknown) {
       { scope: "close", message: error instanceof Error ? error.message : String(error) }
     ]
   };
-}
-
-async function persistClosedLaunch(store: AppStore, launch: Launch) {
-  if (store.driver !== "postgres") return;
-  await store.transaction(async (repositories) => {
-    await repositories.launches.save(toPersistentLaunch(launch));
-    const testCases = Array.from(store.testCases.values()).filter(
-      (testCase) => testCase.projectId === launch.projectId
-    );
-    for (const testCase of testCases) {
-      await repositories.testCases.save(toPersistentTestCase(testCase));
-      await repositories.testCaseHistory.saveMany(
-        testCase.historyVersions.map((history) =>
-          toPersistentTestCaseHistory(testCase.id, testCase.projectId, history)
-        )
-      );
-    }
-  });
 }
 
 const launchMutationSchema = {

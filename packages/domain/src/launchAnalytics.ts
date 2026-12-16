@@ -170,15 +170,23 @@ export function getTestCaseIdentityReadModel(
   };
 }
 
-export function buildTestCaseSummaries(launches: Launch[]): TestCaseSummary[] {
+export function buildTestCaseSummaries(
+  launches: Launch[],
+  casesByAutomation?: ReadonlyMap<string, readonly string[]>
+): TestCaseSummary[] {
   const grouped = new Map<string, Array<{ launch: Launch; result: NormalizedTestResult }>>();
 
   for (const launch of launches) {
     for (const result of launch.results) {
-      const id = getTestCaseIdentity(result);
-      const group = grouped.get(id) ?? [];
-      group.push({ launch, result });
-      grouped.set(id, group);
+      const identity = getTestCaseIdentity(result);
+      // One imported result can cover several manual cases. Group by their IDs
+      // while preserving the original identity of the latest result.
+      const ids = casesByAutomation ? (casesByAutomation.get(identity) ?? []) : [identity];
+      for (const id of ids) {
+        const group = grouped.get(id) ?? [];
+        group.push({ launch, result });
+        grouped.set(id, group);
+      }
     }
   }
 
@@ -187,14 +195,33 @@ export function buildTestCaseSummaries(launches: Launch[]): TestCaseSummary[] {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
+export function compareTestCaseResults(
+  left: { launch: Launch; result: NormalizedTestResult },
+  right: { launch: Launch; result: NormalizedTestResult }
+): number {
+  const launchOrder = left.launch.createdAt.localeCompare(right.launch.createdAt);
+  if (launchOrder !== 0) return launchOrder;
+  const leftStart = left.result.raw.start;
+  const rightStart = right.result.raw.start;
+  if (typeof leftStart === "number" && typeof rightStart === "number") {
+    if (leftStart !== rightStart) return leftStart - rightStart;
+  } else if (typeof leftStart === "number") {
+    return -1;
+  } else if (typeof rightStart === "number") {
+    return 1;
+  }
+  return left.result.uuid.localeCompare(right.result.uuid);
+}
+
 export function getTestCaseHistory(launches: Launch[], testCaseId: string): TestCaseHistoryPoint[] {
   return launches
     .flatMap((launch) =>
       launch.results
         .filter((result) => getTestCaseIdentity(result) === testCaseId)
-        .map((result) => toHistoryPoint(launch, result))
+        .map((result) => ({ launch, result }))
     )
-    .sort((left, right) => left.launchCreatedAt.localeCompare(right.launchCreatedAt));
+    .sort(compareTestCaseResults)
+    .map(({ launch, result }) => toHistoryPoint(launch, result));
 }
 
 export function buildLaunchResultDetails(
@@ -237,9 +264,7 @@ function buildTestCaseSummary(
   id: string,
   items: Array<{ launch: Launch; result: NormalizedTestResult }>
 ): TestCaseSummary {
-  const sorted = [...items].sort((left, right) =>
-    left.launch.createdAt.localeCompare(right.launch.createdAt)
-  );
+  const sorted = [...items].sort(compareTestCaseResults);
   const last = sorted[sorted.length - 1]!;
   const history = sorted.map((item) => toHistoryPoint(item.launch, item.result));
   const durations = history

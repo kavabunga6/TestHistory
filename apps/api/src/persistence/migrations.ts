@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { caseMigrations } from "./testCaseAuthoringMigration.js";
 
 export type MigrationPhase = "schema" | "seed";
 
@@ -681,7 +682,8 @@ CREATE INDEX IF NOT EXISTS integration_deliveries_project_time_idx
 ALTER TABLE upload_jobs
   ADD COLUMN IF NOT EXISTS results jsonb NOT NULL DEFAULT '[]'::jsonb;
 `
-  })
+  }),
+  ...caseMigrations.map(defineMigration)
 ];
 
 function defineMigration(input: Omit<MigrationDefinition, "checksum">): MigrationDefinition {

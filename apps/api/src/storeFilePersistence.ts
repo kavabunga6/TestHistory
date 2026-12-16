@@ -78,6 +78,7 @@ export function createFileBackedAppStore(
   return {
     ...store,
     artifactObjects: createFileArtifactObjectStore(`${resolvedPath}.objects`),
+    flushPersistence: flush,
     closePersistence,
     driver: "file",
     health: async () => ({

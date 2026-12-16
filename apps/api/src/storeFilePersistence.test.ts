@@ -117,6 +117,39 @@ describe("file-backed store safety", () => {
     second.closePersistence?.();
   });
 
+  it("keeps a graded run and its milestone after a local store restart", async () => {
+    const filePath = createTemporaryStorePath();
+    const projectId = "00000000-0000-4000-8000-000000000001";
+    const createdAt = "2026-12-16T00:00:00.000Z";
+    const milestone = { id: "m", projectId, name: "Release", status: "open" as const, createdAt };
+    const run = {
+      id: "r",
+      projectId,
+      milestoneId: milestone.id,
+      name: "Smoke",
+      status: "closed" as const,
+      createdAt,
+      cases: [{ id: "c", name: "Login", result: "failed" as const, comment: "Retest" }]
+    };
+    const first = createFileBackedAppStore(filePath);
+    try {
+      await first.repositories.milestones.save(milestone);
+      await first.repositories.testRuns.create(run);
+    } finally {
+      first.closePersistence?.();
+    }
+
+    const second = createFileBackedAppStore(filePath);
+    try {
+      expect(await second.repositories.milestones.listByProject(projectId)).toEqual([milestone]);
+      expect(await second.repositories.testRuns.listByProject(projectId, milestone.id)).toEqual([
+        run
+      ]);
+    } finally {
+      second.closePersistence?.();
+    }
+  });
+
   it("rejects unsupported or corrupt snapshots with a path-only diagnostic", () => {
     const versionedPath = createTemporaryStorePath();
     writeFileSync(

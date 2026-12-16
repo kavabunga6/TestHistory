@@ -154,6 +154,15 @@ export type ArtifactRow = {
 export type TestCaseRow = {
   id: string;
   project_id: string;
+  manual: boolean;
+  automation_id: string | null;
+  edited_fields: string[];
+  previous_workflow_status: NonNullable<PersistentTestCase["previousWorkflowStatus"]> | null;
+  precondition: string | null;
+  manual_steps: NonNullable<PersistentTestCase["manualSteps"]> | null;
+  case_properties: PersistentTestCase["caseProperties"] | null;
+  automation_ids: string[];
+  case_files: PersistentTestCase["caseFiles"] | null;
   allure_id: string | null;
   name: string;
   full_name: string | null;
