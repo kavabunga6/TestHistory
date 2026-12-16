@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChromiumWithFallback } from "./playwright-browser.mjs";
 import { checkCaseSearchDialogs, fixedBounds } from "./check-case-dialogs.mjs";
+import { checkDashboardPreferences } from "./guard-ui-interactions-dashboard.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -98,7 +99,12 @@ try {
 
   await page.getByRole("button", { name: "Хранение" }).click();
   await page.getByLabel("Хранить вложения, дней").fill("21");
-  await page.getByRole("button", { name: "Сохранить" }).click();
+  await Promise.all([
+    page.waitForResponse(
+      (res) => res.url().endsWith("/settings/artifacts") && res.request().method() === "PATCH"
+    ),
+    page.getByRole("button", { name: "Сохранить" }).click()
+  ]);
   assert(
     savedArtifactPayloads.at(-1)?.attachmentRetentionDays === 21,
     "Artifact retention form should persist numeric edits"
@@ -133,6 +139,7 @@ try {
   );
 
   await checkCaseEditor(page);
+  await checkDashboardPreferences(page, baseUrl);
   await browser.close();
   console.log("UI interaction guard passed");
 } catch (error) {

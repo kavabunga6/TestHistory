@@ -83,8 +83,10 @@ shell for the full capture.
 | File                                | Screen             | Evidence purpose                                                                                    |
 | ----------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------- |
 | `final/projects.png`                | Projects           | Project navigation and project state surface.                                                       |
-| `final/dashboard.png`               | Dashboard          | Launch health summary and default configurable THQL widgets.                                        |
-| `final/dashboard-trend.png`         | Dashboard          | Five launch trend points, long names, selected 100-result launch, and compact chart layout.         |
+| `final/dashboard.png`               | Dashboard          | Project metrics and status distribution with only one launch available.                             |
+| `final/dashboard-trend.png`         | Dashboard          | Five launches, weighted pass rate, interactive trend and links to results with failures.            |
+| `final/dashboard-automation.png`    | Dashboard          | Manual case coverage over time, linked and unlinked cases, and links to case details.               |
+| `final/dashboard-failures.png`      | Dashboard          | Unmuted failures and broken checks by owner, tag and duration for one launch.                       |
 | `final/dashboard-owner-groups.png`  | Dashboard          | Saved problem-owner grouping and active-result metric; mobile capture scrolls the widget into view. |
 | `final/test-cases.png`              | Test case list     | Folder counts, linked automation, filters, selection and pagination.                                |
 | `final/launches.png`                | Launch list        | Launch table, filters, counters, and lifecycle state.                                               |
@@ -115,6 +117,8 @@ The capture script also records deeper route and dialog states for design review
 - `final/defects-list.png` from `#defects`
 - `final/defects.png` from `#defects/PAY-337`
 - `final/dialog-dashboard-widget-delete.png`
+- [Widget settings](final/dialog-dashboard-widget-settings.png) shows a validated THQL filter for high-priority cases without automation, sorting and visible columns.
+- [Concurrent edit](final/dialog-dashboard-widget-conflict.png) shows the local draft after another device changed the same widget.
 - `final/settings-access.png`
 - `final/settings-visibility.png`
 - `final/settings-tokens.png`

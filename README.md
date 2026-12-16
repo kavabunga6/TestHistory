@@ -35,9 +35,31 @@ evidence set, including dialogs and settings screens, is documented in
 
 ![Recording manual results for a regression run](docs/screenshots/final/test-run.png)
 
-### Dashboard
+### Project quality and failure triage
 
-![Dashboard with THQL widgets and status distribution](docs/screenshots/final/dashboard.png)
+![Project trends, weighted success rate and links to failing launches](docs/screenshots/final/dashboard-trend.png)
+
+Use `#dashboard` to compare branches and the last 5, 10 or 20 launches with results.
+Open [automation coverage](docs/screenshots/final/dashboard-automation.png) at
+`#dashboard/automation` to track the percentage of manual cases linked to at least one
+automated test over 7, 30 or 90 days. Filter by link status or search by title, case ID
+or automated test ID to open a case and review its links.
+Open [failure triage](docs/screenshots/final/dashboard-failures.png) at `#dashboard/failures`
+to investigate a single launch by owner, tag or duration. Saved THQL widgets remain available at
+`#dashboard/widgets`.
+
+Use the [widget settings](docs/screenshots/final/dialog-dashboard-widget-settings.png)
+button in a dashboard panel to edit its title, THQL filter and display options.
+For example, set the manual case list to `priority in ["critical", "high"] and linked = false`
+to focus on high-priority cases that need automation. Check the match count before saving.
+The server stores widget settings and the ordered **My widgets** list separately for
+each signed-in user and project. Sign in on another device and open the same
+project to load them. For the first upgrade, open the dashboard in the browser
+with your existing settings before making changes elsewhere. TestHistory imports
+settings for that account and project only if the server has no saved version.
+Temporary searches, pagination and the current launch selection stay in the tab.
+See [Dashboard preferences](docs/ui-design-audit.md#dashboard-preferences) for
+conflict handling and storage requirements.
 
 ### Project integrations
 

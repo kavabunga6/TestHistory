@@ -107,5 +107,5 @@ docker compose build api worker web mcp
 - `npm run smoke:api` starts the built API from `apps/api/dist/server.js`, checks `/health`, `/docs`, and `/api/v1/capabilities`, then stops the process.
 - `npm run k8s:validate` runs Kubernetes readiness smoke and runs offline `kubectl kustomize infra/k8s` when `kubectl` is available.
 - `npm run k8s:validate:all` is the PR/release baseline. It runs the same smoke once, then validates `infra/k8s`, `infra/k8s/overlays/local`, and `infra/k8s/overlays/prod` with client-side dry-run. CI sets `TESTHISTORY_K8S_REQUIRE_KUBECTL=1`, so a missing `kubectl` fails the job instead of producing a false green skip.
-- `npm run smoke:upload-close-ui` exercises the upload-close UI smoke path against the local web bundle and should be used before publishing screenshot evidence.
+- Run `npm run smoke:upload-close-ui` before publishing screenshot evidence. It creates a synthetic project, uploads two results and closes a launch through the API. Use an isolated test API or leave the API URLs unset to start the built server on a free local port with temporary storage.
 - Docker failures are often build-context or dependency-lock problems; reproduce with the exact image from the matrix first.

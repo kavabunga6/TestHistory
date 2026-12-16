@@ -6,7 +6,31 @@
     { "name": "projects", "hash": "#projects", "auth": true, "dialog": false },
     { "name": "dashboard", "hash": "#dashboard", "auth": true, "dialog": false },
     { "name": "dashboard-trend", "hash": "#dashboard", "auth": true, "dialog": false },
-    { "name": "dashboard-owner-groups", "hash": "#dashboard", "auth": true, "dialog": false },
+    {
+      "name": "dashboard-automation",
+      "hash": "#dashboard/automation",
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "name": "dialog-dashboard-widget-settings",
+      "hash": "#dashboard/automation",
+      "auth": true,
+      "dialog": true
+    },
+    {
+      "name": "dialog-dashboard-widget-conflict",
+      "hash": "#dashboard/automation",
+      "auth": true,
+      "dialog": true
+    },
+    { "name": "dashboard-failures", "hash": "#dashboard/failures", "auth": true, "dialog": false },
+    {
+      "name": "dashboard-owner-groups",
+      "hash": "#dashboard/widgets",
+      "auth": true,
+      "dialog": false
+    },
     { "name": "test-cases", "hash": "#case", "auth": true, "dialog": false },
     { "name": "launches", "hash": "#launch", "auth": true, "dialog": false },
     { "name": "launch-detail", "hash": "#launch/L-1289", "auth": true, "dialog": false },
@@ -87,7 +111,7 @@
     { "name": "analytics", "hash": "#analytics", "auth": true, "dialog": false },
     {
       "name": "dialog-dashboard-widget-delete",
-      "hash": "#dashboard",
+      "hash": "#dashboard/widgets",
       "auth": true,
       "dialog": true
     },

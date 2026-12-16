@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createUiFixtureApiResponse } from "./ui-api-fixtures.mjs";
+import { createUiFixtureApiResponse, createUiFixtureSession } from "./ui-api-fixtures.mjs";
 
 const read = (path, search = "") => createUiFixtureApiResponse(path, "GET", null, search);
 const launchId = "L-1289";
@@ -8,6 +8,195 @@ const resultsPath = `/api/v1/launches/${launchId}/results`;
 const automationBase = "/api/v1/projects/project-1";
 const tms = (screen, path, search = "") =>
   createUiFixtureApiResponse(path, "GET", null, search, screen);
+
+const coveragePath = automationBase + "/automation-coverage";
+const coverage = (search = "") => tms("dashboard-automation", coveragePath, search);
+
+test("dashboard preferences preserve empty layouts and reject stale or cross-user writes", () => {
+  const path = automationBase + "/dashboard-preferences";
+  const read = createUiFixtureSession("viewer");
+  const save = (body) => read(path, "PUT", JSON.stringify(body));
+  const defaults = { revision: 0, settings: {}, widgets: null };
+  assert.deepEqual(read(path), { projectId: "project-1", userId: "viewer", ...defaults });
+  assert.equal(save({ ...defaults, userId: "admin" }).statusCode, 400);
+  assert.equal(read(path, "GET", null, "?userId=admin").statusCode, 400);
+  const update = { ...defaults, widgets: [] };
+  const saved = save(update);
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(saved.widgets, []);
+  assert.equal(save(defaults).statusCode, 409);
+  assert.deepEqual(read(path), saved);
+  assert.equal(read(path, "GET", null, "", "other-screen").revision, 0);
+  assert.equal(createUiFixtureSession()(path).revision, 0);
+  assert.equal(save({ ...defaults, revision: 1 }).revision, 2);
+  assert.equal(read(path).widgets, null);
+});
+
+test("automation coverage counts manual cases once and links to matching case and automation details", () => {
+  const report = coverage();
+  assert.equal(report.kind, "automation-coverage");
+  assert.equal(report.projectId, "project-1");
+  assert.equal(report.total, 18);
+  assert.equal(report.items.length, report.total);
+  assert.equal(report.linked, 9);
+  assert.equal(report.unlinked, report.total - report.linked);
+  assert.equal(report.page.limit, 100);
+  assert.equal(report.items[0].id, "TC-1046");
+  assert.equal(new Set(report.items.map((item) => item.id)).size, report.total);
+  assert.ok(new Set(report.items.map((item) => item.assignee)).size > 1);
+  assert.deepEqual(
+    new Set(report.items.map((item) => item.priority)),
+    new Set(["critical", "high", "medium", "low"])
+  );
+  assert.equal(report.items.filter((item) => item.automationIds.length > 0).length, report.linked);
+  assert.ok(report.items.some((item) => item.automationIds.length > 1));
+  const detail = (id) => tms("dashboard-automation", "/api/v1/test-cases/" + id);
+  const statuses = new Set();
+  for (const item of report.items) {
+    const { testCase } = detail(item.id);
+    statuses.add(testCase.workflowStatus);
+    assert.ok(testCase.manual);
+    assert.equal(item.name, testCase.name);
+    assert.equal(item.section, testCase.caseProperties.section);
+    assert.equal(item.assignee, testCase.caseProperties.assignee);
+    assert.deepEqual(item.automationIds, testCase.automationIds ?? []);
+    for (const id of item.automationIds)
+      assert.ok(detail(id).linkedCases.some((link) => link.id === item.id));
+  }
+  assert.deepEqual(statuses, new Set(["active", "draft"]));
+  assert.equal(read("/api/v1/test-cases").page.total, 100);
+  assert.equal(createUiFixtureApiResponse(coveragePath, "POST"), undefined);
+  assert.equal(read("/api/v1/projects/other/automation-coverage"), undefined);
+});
+
+test("coverage history reflects end-of-day UTC additions and removed links across all ranges", () => {
+  const report = coverage();
+  assert.equal(report.days, 30);
+  assert.equal(report.historyPartial, false);
+  const full = coverage("?days=90");
+  for (const days of [7, 30, 90]) {
+    const { series } = coverage("?days=" + days);
+    assert.equal(series.length, days);
+    assert.deepEqual(series, full.series.slice(-days));
+    assert.deepEqual(series.at(-1), {
+      date: "2026-06-03",
+      total: report.total,
+      linked: report.linked
+    });
+    assert.ok(series[0].linked < series.at(-1).linked);
+    assert.ok(series.some((point, index) => index > 0 && point.linked < series[index - 1].linked));
+    series.forEach(({ date, total, linked }, index) => {
+      assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+      assert.ok(linked >= 0 && linked <= total);
+      if (index) assert.equal(Date.parse(date) - Date.parse(series[index - 1].date), 86400000);
+    });
+  }
+});
+
+test("coverage filters and search paginate only the case list, including secondary automation IDs", () => {
+  const all = coverage("?filter=all");
+  const linked = coverage("?filter=linked");
+  const unlinked = coverage("?filter=unlinked");
+  assert.equal(linked.page.total, all.linked);
+  assert.equal(unlinked.page.total, all.unlinked);
+  assert.ok(linked.items.every((item) => item.automationIds.length > 0));
+  assert.ok(unlinked.items.every((item) => item.automationIds.length === 0));
+  const first = coverage("?q=mob-0003&filter=linked&limit=1");
+  assert.deepEqual(first.page, {
+    cursor: null,
+    offset: 0,
+    limit: 1,
+    total: 2,
+    returned: 1,
+    hasMore: true,
+    nextCursor: "1"
+  });
+  assert.equal(first.items[0].id, "TC-1042");
+  const next = coverage("?q=mob-0003&limit=1&offset=1");
+  assert.equal(next.page.hasMore, false);
+  assert.equal(next.page.offset, 1);
+  assert.equal(next.page.cursor, "1");
+  assert.equal(next.items[0].id, "TC-1045");
+  const beyond = coverage("?filter=linked&offset=98&limit=500");
+  assert.equal(beyond.page.limit, 500);
+  assert.equal(beyond.page.offset, all.linked);
+  assert.equal(beyond.page.returned, 0);
+  const none = coverage("?filter=unlinked&q=mob-0003");
+  assert.equal(none.page.total, 0);
+  assert.deepEqual(none.items, []);
+  for (const result of [linked, unlinked, first, next, none]) {
+    assert.equal(result.total, all.total);
+    assert.equal(result.linked, all.linked);
+    assert.equal(result.unlinked, all.unlinked);
+    assert.deepEqual(result.series, all.series);
+  }
+  assert.equal(coverage("?q=tc-1047").items[0].id, "TC-1047");
+  assert.equal(coverage("?q=" + encodeURIComponent(" СОХРАНЁННОЙ карты ")).items[0].id, "TC-1047");
+});
+
+test("coverage THQL uses each day's metadata and link state before narrowing the list", () => {
+  const report = (thql, options) => coverage(new URLSearchParams({ thql, ...options }));
+  const critical = report('priority = "critical"', { filter: "unlinked" });
+  assert.equal(critical.linked, 1);
+  assert.equal(critical.page.total, 0);
+  assert.deepEqual(critical.series.slice(-2), [
+    { date: "2026-06-02", total: 0, linked: 0 },
+    { date: "2026-06-03", total: 1, linked: 1 }
+  ]);
+  const all = coverage();
+  const unlinked = report("linked = false");
+  assert.equal(unlinked.total, 9);
+  assert.deepEqual(
+    unlinked.series,
+    all.series.map(({ date, total, linked }) => ({
+      date,
+      total: total - linked,
+      linked: 0
+    }))
+  );
+  const removed = report('id = "TC-1047" and linked = true');
+  assert.equal(removed.total, 0);
+  assert.equal(removed.series.find(({ date }) => date === "2026-05-15").linked, 1);
+  assert.equal(removed.series.find(({ date }) => date === "2026-05-16").linked, 0);
+  const smoke = report('tag = "smoke" and assignee = "Илья Серов"', { q: "TC-1055" });
+  assert.equal(smoke.total, 3);
+  assert.equal(smoke.page.total, 1);
+  assert.equal(report('tag != "smoke"').total, all.total - smoke.total);
+  const byLink = report('automationId = "MOB-0003"');
+  assert.equal(byLink.total, 2);
+  assert.equal(byLink.historyPartial, true);
+  assert.equal(byLink.series.at(-1).partial, undefined);
+});
+
+test("coverage sorts before pagination and keeps report totals and history stable", () => {
+  const all = coverage();
+  const first = {
+    name: "TC-1056",
+    id: "TC-1059",
+    priority: "TC-1042",
+    section: "TC-1058",
+    assignee: "TC-1059",
+    automationCount: "TC-1042"
+  };
+  for (const [sort, id] of Object.entries(first)) {
+    const page = coverage(new URLSearchParams({ sort, order: "desc", limit: 1 }));
+    assert.equal(page.items[0].id, id, sort);
+    assert.equal(page.page.total, all.total);
+    assert.deepEqual(page.series, all.series);
+  }
+  assert.equal(coverage("?sort=id&order=asc&offset=1&limit=1").items[0].id, "TC-1043");
+  assert.equal(coverage("?sort=priority").items[0].priority, "low");
+});
+
+test("coverage rejects invalid THQL, unsupported execution fields and unknown sorts", () => {
+  for (const thql of ["", "x".repeat(4001), "priority =", 'status = "failed"', 'linked = "true"']) {
+    const error = coverage(new URLSearchParams({ thql }));
+    assert.equal(error.statusCode, 400);
+    assert.ok(error.message);
+  }
+  assert.equal(coverage("?sort=bad").statusCode, 400);
+  assert.equal(coverage("?order=descending").statusCode, 400);
+});
 
 test("manual case screenshots connect a paged catalog, revisions and real result evidence", () => {
   const base = "/api/v1/test-cases";
@@ -259,6 +448,36 @@ test("UI fixture pagination, analytics and dashboard agree on 100 results", () =
   );
 });
 
+test("failure dashboard groups drill down to the same unmuted results", () => {
+  const query = 'status in ["failed", "broken"] and muted = false';
+  const fields = ["status", "owner", "tag"];
+  const { widgets } = createUiFixtureApiResponse(
+    `/api/v1/launches/${launchId}/dashboard/aggregate`,
+    "POST",
+    JSON.stringify({
+      widgets: fields.map((field) => ({
+        id: field,
+        kind: "bar",
+        metric: "Количество",
+        groupBy: field,
+        thql: `from results where ${query} group by ${field} measure count()`
+      }))
+    })
+  );
+  for (const widget of widgets) {
+    assert.equal(widget.filteredCount, 26);
+    assert.ok(widget.groups.length > 1);
+    for (const { key, value } of widget.groups) {
+      const filter = `${query} and ${widget.id} = ${JSON.stringify(key)}`;
+      const rows = read(resultsPath, `?limit=50&q=${encodeURIComponent(filter)}`);
+      assert.equal(rows.page.total, value, filter);
+      assert.ok(
+        rows.items.every((item) => !item.muted && ["failed", "broken"].includes(item.status))
+      );
+    }
+  }
+});
+
 test("dashboard trend screenshot fixture isolates five launches and keeps selected data consistent", () => {
   const launchList = "/api/v1/projects/project-1/launches";
   const defaultList = read(launchList, "?limit=100");
@@ -292,8 +511,21 @@ test("dashboard trend screenshot fixture isolates five launches and keeps select
   );
   assert.equal(dashboardList.items[0].id, launchId);
   assert.deepEqual(dashboardList.items[0].counters, defaultList.items[0].counters);
-  assert.equal(trend.result.series.at(-1).metrics.count, 100);
-  assert.equal(trend.result.metrics.count, 500);
+  assert.deepEqual(
+    trend.result.series.map((point) => point.metrics.count),
+    [10, 100, 10, 100, 100]
+  );
+  assert.equal(trend.result.metrics.count, 320);
+  assert.equal(trend.result.metrics.passRate, 258 / 320);
+  assert.deepEqual(trend.result.metrics.statusCounters, {
+    passed: 258,
+    failed: 38,
+    broken: 8,
+    unknown: 8,
+    skipped: 8
+  });
+  assert.equal(trend.result.series[1].branch, "release/2.1");
+  assert.equal(trend.result.series[1].metrics.p95DurationMs, 6320);
 });
 
 test("automation screenshot fixtures retain the empty state and populate all review tabs", () => {

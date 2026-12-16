@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChromiumWithFallback } from "./playwright-browser.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
-import { createEmptyUiApiResponse, createUiFixtureApiResponse } from "./ui-api-fixtures.mjs";
+import { createEmptyUiApiResponse, createUiFixtureSession } from "./ui-api-fixtures.mjs";
 import { storedScreenshotArtifactId, storedScreenshotImage } from "./ui-api-fixture-evidence.mjs";
 import { screens } from "./ui-screenshot-screens.mjs";
 
@@ -244,6 +244,7 @@ async function launchScreenshotBrowser() {
   return launchChromiumWithFallback();
 }
 async function installApiMocks(page) {
+  const createUiFixtureApiResponse = createUiFixtureSession();
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -346,6 +347,7 @@ async function installApiMocks(page) {
     );
     return route.fulfill({
       contentType: "application/json",
+      status: fixtureResponse?.statusCode ?? 200,
       body: JSON.stringify(fixtureResponse ?? createEmptyUiApiResponse(pathname))
     });
   });
