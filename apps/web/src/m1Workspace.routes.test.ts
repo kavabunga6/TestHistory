@@ -154,6 +154,22 @@ describe("m1 workspace mapping", () => {
     );
   });
 
+  it("prioritizes the requested UUID over an earlier attempt of the same case", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).includes("cursor=100")
+        ? jsonResponse({
+            items: [{ uuid: "final", testCaseId: "case-A" }],
+            page: { nextCursor: null }
+          })
+        : jsonResponse({
+            items: [{ uuid: "first", testCaseId: "case-A" }],
+            page: { nextCursor: "100" }
+          })
+    );
+    expect(await resolveLaunchResultId("launch", "final", "case-A")).toBe("final");
+    expect(await resolveLaunchResultId("launch", "missing", "case-A")).toBe("missing");
+  });
+
   it("resolves a test case result beyond the first 100 launch results", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);

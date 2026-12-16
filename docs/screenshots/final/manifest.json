@@ -1,302 +1,372 @@
 {
-  "generatedAt": "2026-10-11T00:41:20.774Z",
+  "generatedAt": "2026-12-16T16:46:57.011Z",
   "viewport": {
     "width": 1440,
     "height": 1000
   },
-  "count": 42,
+  "count": 52,
   "files": [
     {
       "file": "auth-login.png",
       "hash": "#launch",
-      "bytes": 47825,
+      "bytes": 47331,
       "auth": false,
       "dialog": false
     },
     {
       "file": "auth-register.png",
       "hash": "#launch",
-      "bytes": 51717,
+      "bytes": 51285,
       "auth": false,
       "dialog": false
     },
     {
       "file": "projects.png",
       "hash": "#projects",
-      "bytes": 63345,
+      "bytes": 119326,
       "auth": true,
       "dialog": false
     },
     {
       "file": "dashboard.png",
       "hash": "#dashboard",
-      "bytes": 169388,
+      "bytes": 189690,
       "auth": true,
       "dialog": false
     },
     {
       "file": "dashboard-trend.png",
       "hash": "#dashboard",
-      "bytes": 153741,
+      "bytes": 232395,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "dashboard-automation.png",
+      "hash": "#dashboard/automation",
+      "bytes": 212142,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "dialog-dashboard-widget-settings.png",
+      "hash": "#dashboard/automation",
+      "bytes": 216610,
+      "auth": true,
+      "dialog": true
+    },
+    {
+      "file": "dialog-dashboard-widget-conflict.png",
+      "hash": "#dashboard/automation",
+      "bytes": 218345,
+      "auth": true,
+      "dialog": true
+    },
+    {
+      "file": "dashboard-failures.png",
+      "hash": "#dashboard/failures",
+      "bytes": 178495,
       "auth": true,
       "dialog": false
     },
     {
       "file": "dashboard-owner-groups.png",
-      "hash": "#dashboard",
-      "bytes": 140800,
+      "hash": "#dashboard/widgets",
+      "bytes": 180146,
       "auth": true,
       "dialog": false
     },
     {
       "file": "test-cases.png",
-      "hash": "#case?list=1",
-      "bytes": 266233,
+      "hash": "#case",
+      "bytes": 266807,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launches.png",
       "hash": "#launch",
-      "bytes": 69444,
+      "bytes": 117180,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-detail.png",
       "hash": "#launch/L-1289",
-      "bytes": 230280,
+      "bytes": 230207,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-results.png",
       "hash": "#launch/L-1289/results",
-      "bytes": 257308,
+      "bytes": 287493,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-result-attachment.png",
       "hash": "#launch/L-1289/result/API-0002/overview",
-      "bytes": 229574,
+      "bytes": 259483,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-result-history.png",
       "hash": "#launch/L-1289/result/PAY-1042/history",
-      "bytes": 216048,
+      "bytes": 249695,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-result-defects.png",
       "hash": "#launch/L-1289/result/PAY-1042/defects",
-      "bytes": 210010,
+      "bytes": 242560,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-errors.png",
       "hash": "#launch/L-1289/errors",
-      "bytes": 253591,
+      "bytes": 296376,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-charts.png",
       "hash": "#launch/L-1289/charts",
-      "bytes": 98009,
+      "bytes": 145485,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-comparison.png",
       "hash": "#launch/L-1289/comparison",
-      "bytes": 169517,
+      "bytes": 207226,
       "auth": true,
       "dialog": false
     },
     {
       "file": "launch-comparison-matrix.png",
       "hash": "#launch/L-1289/comparison",
-      "bytes": 190390,
+      "bytes": 236014,
       "auth": true,
       "dialog": false
     },
     {
       "file": "selected-test-case.png",
-      "hash": "#case/PAY-1042/overview",
-      "bytes": 260402,
+      "hash": "#case/TC-1042/overview",
+      "bytes": 213727,
       "auth": true,
       "dialog": false
     },
     {
+      "file": "test-case-editor.png",
+      "hash": "#case/TC-1042/overview",
+      "bytes": 142195,
+      "auth": true,
+      "dialog": true
+    },
+    {
       "file": "selected-test-case-scenario.png",
       "hash": "#case/PAY-1042/overview",
-      "bytes": 274264,
+      "bytes": 195221,
       "auth": true,
       "dialog": false
     },
     {
       "file": "selected-test-case-history.png",
       "hash": "#case/PAY-1042/history",
-      "bytes": 192901,
+      "bytes": 124129,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "selected-test-case-changes.png",
+      "hash": "#case/TC-1042/changelog",
+      "bytes": 128388,
       "auth": true,
       "dialog": false
     },
     {
       "file": "selected-test-case-defects.png",
       "hash": "#case/PAY-1042/defects",
-      "bytes": 185482,
+      "bytes": 69570,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "test-runs.png",
+      "hash": "#runs",
+      "bytes": 220766,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "test-run.png",
+      "hash": "#runs/run-48",
+      "bytes": 201812,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "test-plans.png",
+      "hash": "#runs/plans",
+      "bytes": 151478,
+      "auth": true,
+      "dialog": false
+    },
+    {
+      "file": "milestones.png",
+      "hash": "#runs/milestones",
+      "bytes": 161009,
       "auth": true,
       "dialog": false
     },
     {
       "file": "defects-list.png",
       "hash": "#defects",
-      "bytes": 191030,
+      "bytes": 234547,
       "auth": true,
       "dialog": false
     },
     {
       "file": "defects.png",
       "hash": "#defects/PAY-337",
-      "bytes": 165674,
+      "bytes": 209586,
       "auth": true,
       "dialog": false
     },
     {
       "file": "automation.png",
       "hash": "#automation",
-      "bytes": 73553,
+      "bytes": 116501,
       "auth": true,
       "dialog": false
     },
     {
       "file": "automation-plans.png",
       "hash": "#automation",
-      "bytes": 109072,
+      "bytes": 153219,
       "auth": true,
       "dialog": false
     },
     {
       "file": "automation-jobs.png",
       "hash": "#automation",
-      "bytes": 111809,
+      "bytes": 156370,
       "auth": true,
       "dialog": false
     },
     {
       "file": "automation-integrations.png",
       "hash": "#automation",
-      "bytes": 159288,
+      "bytes": 202941,
       "auth": true,
       "dialog": false
     },
     {
       "file": "analytics.png",
       "hash": "#analytics",
-      "bytes": 175721,
+      "bytes": 224422,
       "auth": true,
       "dialog": false
     },
     {
       "file": "dialog-dashboard-widget-delete.png",
-      "hash": "#dashboard",
-      "bytes": 135482,
+      "hash": "#dashboard/widgets",
+      "bytes": 158304,
       "auth": true,
       "dialog": true
     },
     {
       "file": "settings-access.png",
       "hash": "#settings/access",
-      "bytes": 114341,
+      "bytes": 162525,
       "auth": true,
       "dialog": false
     },
     {
       "file": "settings-visibility.png",
       "hash": "#settings/visibility",
-      "bytes": 84348,
+      "bytes": 129481,
       "auth": true,
       "dialog": false
     },
     {
       "file": "settings-tokens.png",
       "hash": "#settings/tokens",
-      "bytes": 110030,
+      "bytes": 156768,
       "auth": true,
       "dialog": false
     },
     {
       "file": "settings-integrations.png",
       "hash": "#settings/integrations",
-      "bytes": 96004,
+      "bytes": 140117,
       "auth": true,
       "dialog": false
     },
     {
       "file": "settings-retention.png",
       "hash": "#settings/retention",
-      "bytes": 132939,
+      "bytes": 178675,
       "auth": true,
       "dialog": false
     },
     {
       "file": "settings-fields.png",
       "hash": "#settings/fields",
-      "bytes": 82868,
+      "bytes": 128740,
       "auth": true,
       "dialog": false
     },
     {
       "file": "dialog-role-matrix.png",
       "hash": "#settings/access",
-      "bytes": 114145,
+      "bytes": 147759,
       "auth": true,
       "dialog": true
     },
     {
       "file": "dialog-member-edit.png",
       "hash": "#settings/access",
-      "bytes": 116427,
+      "bytes": 147248,
       "auth": true,
       "dialog": true
     },
     {
       "file": "dialog-integration-edit.png",
       "hash": "#settings/integrations",
-      "bytes": 131537,
+      "bytes": 159043,
       "auth": true,
       "dialog": true
     },
     {
       "file": "dialog-integration-add.png",
       "hash": "#settings/integrations",
-      "bytes": 134640,
+      "bytes": 162063,
       "auth": true,
       "dialog": true
     },
     {
       "file": "dialog-api-token.png",
       "hash": "#settings/tokens",
-      "bytes": 149818,
+      "bytes": 178614,
       "auth": true,
       "dialog": true
     },
     {
       "file": "quarantine-empty.png",
       "hash": "#launch/L-1289/results?query=muted+%3D+true",
-      "bytes": 108216,
+      "bytes": 151325,
       "auth": true,
       "dialog": false
     },
     {
       "file": "dialog-delete-launch.png",
       "hash": "#launch/L-1289",
-      "bytes": 238659,
+      "bytes": 229102,
       "auth": true,
       "dialog": true
     }

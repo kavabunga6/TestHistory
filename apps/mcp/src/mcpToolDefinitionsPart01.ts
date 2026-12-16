@@ -1,4 +1,5 @@
 import type { ToolDefinition } from "./mcpTypes.js";
+import { caseSearchFields, tmsId } from "./mcpTmsTools.js";
 
 export const toolDefinitionsPart01 = [
   {
@@ -178,32 +179,17 @@ export const toolDefinitionsPart01 = [
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      properties: {
-        apiUrl: { type: "string" },
-        projectId: { type: "string" },
-        aql: { type: "string" },
-        query: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 500 }
-      }
+      properties: caseSearchFields
     }
   },
   {
     name: "testhistory.test-cases.find",
     description:
-      "Finds test case summaries with pass rate, flakiness, and duration signals using optional AQL-like filters.",
+      "Find test cases with project-scoped text search (q), THQL, automation coverage, archive and pagination. Combine q and thql to narrow results.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      properties: {
-        apiUrl: { type: "string" },
-        projectId: { type: "string" },
-        aql: {
-          type: "string",
-          description: "AQL-like filter, for example status = failed and flakyScore > 0."
-        },
-        query: { type: "string", description: "Free-text search query." },
-        limit: { type: "integer", minimum: 1, maximum: 500 }
-      }
+      properties: caseSearchFields
     }
   },
   {
@@ -216,8 +202,8 @@ export const toolDefinitionsPart01 = [
       required: ["testCaseId"],
       properties: {
         apiUrl: { type: "string" },
-        testCaseId: { type: "string", minLength: 1 },
-        projectId: { type: "string" },
+        testCaseId: tmsId,
+        projectId: tmsId,
         limit: { type: "integer", minimum: 1, maximum: 500 },
         cursor: { type: "string" },
         includeDetails: { type: "boolean" },
@@ -376,15 +362,15 @@ export const toolDefinitionsPart01 = [
   {
     name: "testhistory.test-case.get",
     description:
-      "Fetches a test case detail view, including history and synchronized test case metadata, from the configured API URL.",
+      "Fetches a test case with synchronized metadata and up to 100 history points. Use testhistory.test-case.history for additional pages.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       required: ["testCaseId"],
       properties: {
         apiUrl: { type: "string" },
-        testCaseId: { type: "string", minLength: 1 },
-        projectId: { type: "string" }
+        testCaseId: tmsId,
+        projectId: tmsId
       }
     }
   },

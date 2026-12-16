@@ -26,13 +26,14 @@ screens. These original files are not copied into the repository because local
 messenger/download images can contain sensitive project, account, and external
 system details. Agents must use only the behavioral notes below.
 
-| Reference          | Route / Surface      | Product Pattern To Preserve                                                                                         | Production Rule                                                                                                                              |
-| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project list       | `#projects`          | Centered searchable list with project avatars, counters, options, and add-project action                            | Search/list/details are ready; creation or settings controls must be backed by API behavior, read-only evidence, or hidden.                  |
-| Launches           | `#launch`            | Compact search/filter header, tag strip, launch cards with open/closed state, metadata, and status distribution bar | Launch rows, search, details, and result navigation are ready; import/options must be backed by API behavior, read-only evidence, or hidden. |
-| Test cases list    | `#case`              | Left list with filters/search and right selected-case panel; no runtime, jobs, architecture, or retention panels    | Search/filter/list/details are ready; create/import/display/bulk controls must be backed by API behavior, read-only evidence, or hidden.     |
-| Selected test case | `#case` detail panel | Status, AllureID, automated/manual marker, overview/history/attachments/defects/change-log style sections           | Visible tabs and sections contain selected-case content with empty/error/permission states; no visible WIP or placeholder tabs.              |
-| Defects            | `#defects`           | Defect list on the left and selected/empty defect detail area on the right                                          | Defect rows, linked tests, linked results, filters, and read-state evidence are ready; unsupported mutations are hidden or read-only.        |
+| Reference          | Route / Surface       | Product Pattern To Preserve                                                                                         | Production Rule                                                                                                                              |
+| ------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project list       | `#projects`           | Centered searchable list with project avatars, counters, options, and add-project action                            | Search/list/details are ready; creation or settings controls must be backed by API behavior, read-only evidence, or hidden.                  |
+| Launches           | `#launch`             | Compact search/filter header, tag strip, launch cards with open/closed state, metadata, and status distribution bar | Launch rows, search, details, and result navigation are ready; import/options must be backed by API behavior, read-only evidence, or hidden. |
+| Test cases list    | `#case`               | Full-width catalog, folder tree, filters, bulk actions and archive                                                  | Loading the catalog must not open the first case automatically.                                                                              |
+| Selected test case | `#case/{id}/overview` | Full-page scenario with linked automation results and history                                                       | Link to exact attempts and preserve return navigation.                                                                                       |
+| Test runs          | `#runs`               | Manual runs, plans, milestones and case selection preview                                                           | Manual grades must stay independent of CI results.                                                                                           |
+| Defects            | `#defects`            | Defect list on the left and selected/empty defect detail area on the right                                          | Defect rows, linked tests, linked results, filters, and read-state evidence are ready; unsupported mutations are hidden or read-only.        |
 
 Current M5-AI scope is intentionally narrower than a full clone: it aligns the
 existing ready routes with these reference patterns and blocks regressions where
@@ -58,8 +59,9 @@ the list-detail language as the default product surface.
   separate marketing/card system.
 - Empty, loading, denied, partial, and error states use compact state blocks
   with the same spacing and typography across routes.
-- Radius stays at 8px or less for app cards, panels, modals, icon wells, and
-  controls unless a component is a semantic pill or circular chart.
+- Dashboards, management pages and run summaries use 16px outer corners, compact
+  36–40px controls and a muted background behind the active tab. Align form controls
+  across each row and reserve a separate row for hints and errors.
 - Blue is reserved for navigation, focus, and primary actions. Status colors are
   semantic: passed green, failed red, broken orange, skipped gray, unknown or
   muted violet/neutral.
@@ -70,16 +72,20 @@ The approved reference captures are the current visual reference for
 the `#launch` launch detail surface. The page should keep a dense operational
 layout: a light app canvas, left navigation, breadcrumb/title line, rounded
 launch frame, status distribution bar, and tabs for Overview, Test results,
-Errors, Charts, and Timeline. Implement only behavior backed by existing launch
+Errors, Charts, and Comparison. Implement only behavior backed by existing launch
 and result read models. Icon-only controls may be present only when they trigger implemented
 behavior or communicate a read-only, permission, or lifecycle state. New mutation or analysis
 features must not be invented.
 
 Preserve these launch-detail patterns:
 
-- Overview uses a two-column section grid, but only charts or dense counters may
-  be framed. Variables, defects, participants, reruns, and unresolved results
-  render as list sections with row separators and pagination where needed.
+- Overview shows the pass rate and status distribution across the full width.
+  Open the error groups, timing chart or branch comparison from the three summary
+  controls. The baseline is the most recent available earlier closed launch with
+  results on the same branch. The chart uses up to seven previous launches.
+- The list of failed and broken results has its own pagination. Linked defects
+  and launch variables occupy the adjacent column and stack on narrow screens.
+  Test parameters identify the result they came from.
 - Test results uses a left searchable result list and right selected-result
   preview/empty state.
 - Errors uses a left category list and right selected-result details or empty
@@ -106,25 +112,29 @@ Preserve these launch-detail patterns:
 
 ## Required Screens
 
-| Screen            | Layout                            | Must show                                                                          |
-| ----------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
-| Launches          | launch list/detail or card/detail | open/closed state, counters, metadata, members, defects, close/reopen action       |
-| Launch result     | table/tree + right detail panel   | status, suite/name, duration, owner, failure message, steps, attachments, raw JSON |
-| Test cases        | searchable list + detail panel    | AllureID, workflow status, overview/history/attachments/defects/change log         |
-| Test case history | timeline/list                     | status, launch, duration, date, executor, parameters, compare affordance           |
-| Uploads           | readiness panel + progress        | mode, chunk progress, policy, retry/abort/complete, validation errors              |
-| Cleanup           | policy list + preview             | global/project rules, target, status, delay hours, affected artifacts              |
-| MCP/API           | capability view                   | exposed tools, OpenAPI link, auth/readiness, safe examples                         |
+| Screen            | Layout                                | Must show                                                                          |
+| ----------------- | ------------------------------------- | ---------------------------------------------------------------------------------- |
+| Launches          | launch list/detail or card/detail     | open/closed state, counters, metadata, members, defects, close/reopen action       |
+| Launch result     | table/tree + right detail panel       | status, suite/name, duration, owner, failure message, steps, attachments, raw JSON |
+| Test cases        | catalog and separate full-page detail | folder, workflow status, linked automation, steps, files and revision comparison   |
+| Case editor       | full-screen dialog                    | draft status, ordered steps, expected results, library, files and properties       |
+| Test runs         | project list and execution page       | plan, milestone, progress, case links, manual verdicts and comments                |
+| Test case history | timeline/list                         | status, launch, duration, date, executor, parameters, compare affordance           |
+| Uploads           | readiness panel + progress            | mode, chunk progress, policy, retry/abort/complete, validation errors              |
+| Cleanup           | policy list + preview                 | global/project rules, target, status, delay hours, affected artifacts              |
+| MCP/API           | capability view                       | exposed tools, OpenAPI link, auth/readiness, safe examples                         |
 
 ## Route Boundary Matrix
 
-| Route        | Allowed Content                                                                                                   | Forbidden Content                                                                                                                |
-| ------------ | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `#case`      | Test-case list, search/filter chips, selected-case overview/history/attachments/defects/change-log style sections | Launch runtime, worker queues, architecture diagrams, cleanup schedules, archive intake panels                                   |
-| `#launch`    | Launch list, launch report header, selected launch results, compact selected-result preview, launch actions       | Worker telemetry, architecture lifecycle cards, deep trace/raw result tabs, defect mute invariant panels, security export panels |
-| `#defects`   | Defect list, linked failed/broken results, mute read state, read-only defect evidence                             | Launch result tables, test-case repository controls, jobs/cleanup/runtime architecture                                           |
-| `#jobs`      | Upload sessions, worker jobs, cleanup, retention, operational diagnostics                                         | Selected test-case or defect details unless linked as navigation targets                                                         |
-| `#analytics` | Trends, quality gates, risk summaries, defect/flake metrics                                                       | Runtime architecture or job queue internals                                                                                      |
+| Route        | Allowed Content                                                                                             | Forbidden Content                                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `#case`      | Catalog, folders, search, archive, bulk edits and plan preview                                              | Auto-selected details, worker queues and runtime panels                                                                          |
+| `#case/{id}` | Scenario, automation history, attachments, quarantine, defects and revisions                                | Permanent catalog column or unrelated cases                                                                                      |
+| `#runs`      | Test plans, manual runs, milestone progress and grading                                                     | Automatic changes to CI results or existing membership during plan refresh                                                       |
+| `#launch`    | Launch list, launch report header, selected launch results, compact selected-result preview, launch actions | Worker telemetry, architecture lifecycle cards, deep trace/raw result tabs, defect mute invariant panels, security export panels |
+| `#defects`   | Defect list, linked failed/broken results, mute read state, read-only defect evidence                       | Launch result tables, test-case repository controls, jobs/cleanup/runtime architecture                                           |
+| `#jobs`      | Upload sessions, worker jobs, cleanup, retention, operational diagnostics                                   | Selected test-case or defect details unless linked as navigation targets                                                         |
+| `#analytics` | Trends, quality gates, risk summaries, defect/flake metrics                                                 | Runtime architecture or job queue internals                                                                                      |
 
 ## Agent Responsibilities
 

@@ -806,7 +806,7 @@ describe("MCP tools resources-preview", () => {
       "http://api.test/api/v1/projects?aql=key+%3D+WEB&query=web&limit=25"
     );
     expect(secondUrl?.toString()).toBe(
-      "http://api.test/api/v1/test-cases?projectId=project-1&aql=status+in+%28failed%2C+broken%29&query=login&limit=10"
+      "http://api.test/api/v1/test-cases?projectId=project-1&thql=status+in+%28failed%2C+broken%29&q=login&limit=10"
     );
   });
 
@@ -838,7 +838,7 @@ describe("MCP tools resources-preview", () => {
     expect(JSON.parse(firstText(response))).toEqual({ id: "launch-1", results: [] });
   });
 
-  it("fetches test case details through REST without adding mutation tools", async () => {
+  it("fetches test case details through REST", async () => {
     const fetchedUrls: URL[] = [];
     const fetchMock = vi.fn(async (input: URL) => {
       fetchedUrls.push(input);

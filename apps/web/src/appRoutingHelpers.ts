@@ -2,7 +2,8 @@ import type { M1WorkspaceRouteScope, ScenarioStep, TestResult } from "./m1Worksp
 import type { WorkspaceRoute } from "./workspaceRouting.js";
 
 export function getWorkspaceRouteScope(route: WorkspaceRoute): M1WorkspaceRouteScope | undefined {
-  if (route.mode === "dashboard" || route.mode === "analytics") {
+  if (route.mode === "dashboard") return "launch-list";
+  if (route.mode === "analytics") {
     return "launch-detail";
   }
 

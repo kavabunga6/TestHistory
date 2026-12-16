@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createFileBackedAppStore } from "./storeFilePersistence.js";
+import { newTestCaseRecord } from "./storeTestCaseSync.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -14,6 +15,52 @@ afterEach(() => {
 });
 
 describe("file-backed store safety", () => {
+  it("replays only the last manual automation state per day after a restart", async () => {
+    const file = createTemporaryStorePath();
+    const first = createFileBackedAppStore(file);
+    const projectId = "shop";
+    const testCaseId = "login";
+    const record = newTestCaseRecord(projectId, testCaseId, { name: "Login" });
+    first.testCases.set(testCaseId, { ...record, manual: true });
+    const common = { projectId, testCaseId, actorId: "qa", fields: ["automationId"] };
+    await first.repositories.caseAuthoring.appendRevisions([
+      {
+        ...common,
+        id: "initial",
+        createdAt: "2026-10-01T10:00:00Z",
+        action: "created",
+        snapshot: { workflowStatus: "draft", automationId: "old-link" }
+      },
+      {
+        ...common,
+        id: "archive",
+        createdAt: "2026-11-07T10:00:00Z",
+        action: "archived",
+        snapshot: { workflowStatus: "archived" }
+      },
+      {
+        ...common,
+        id: "restore",
+        createdAt: "2026-11-07T12:00:00Z",
+        action: "restored",
+        snapshot: { workflowStatus: "active", automationIds: [] }
+      }
+    ]);
+    first.closePersistence?.();
+
+    const restored = createFileBackedAppStore(file);
+    try {
+      expect(
+        await restored.repositories.caseAuthoring.listCoverageChanges(projectId, "2026-11-01")
+      ).toEqual([
+        { testCaseId, date: "2026-11-01", current: true, linked: true },
+        { testCaseId, date: "2026-11-07", current: true, linked: false }
+      ]);
+    } finally {
+      restored.closePersistence?.();
+    }
+  });
+
   it("creates a versioned snapshot without serializing executable store helpers", () => {
     const filePath = createTemporaryStorePath();
 
@@ -115,6 +162,39 @@ describe("file-backed store safety", () => {
       second.repositories.securityAudit.listByProject("00000000-0000-4000-8000-000000000001")
     ).resolves.toEqual({ items: [expect.objectContaining({ id: "security-audit-1" })] });
     second.closePersistence?.();
+  });
+
+  it("keeps a graded run and its milestone after a local store restart", async () => {
+    const filePath = createTemporaryStorePath();
+    const projectId = "00000000-0000-4000-8000-000000000001";
+    const createdAt = "2026-12-16T00:00:00.000Z";
+    const milestone = { id: "m", projectId, name: "Release", status: "open" as const, createdAt };
+    const run = {
+      id: "r",
+      projectId,
+      milestoneId: milestone.id,
+      name: "Smoke",
+      status: "closed" as const,
+      createdAt,
+      cases: [{ id: "c", name: "Login", result: "failed" as const, comment: "Retest" }]
+    };
+    const first = createFileBackedAppStore(filePath);
+    try {
+      await first.repositories.milestones.save(milestone);
+      await first.repositories.testRuns.create(run);
+    } finally {
+      first.closePersistence?.();
+    }
+
+    const second = createFileBackedAppStore(filePath);
+    try {
+      expect(await second.repositories.milestones.listByProject(projectId)).toEqual([milestone]);
+      expect(await second.repositories.testRuns.listByProject(projectId, milestone.id)).toEqual([
+        run
+      ]);
+    } finally {
+      second.closePersistence?.();
+    }
   });
 
   it("rejects unsupported or corrupt snapshots with a path-only diagnostic", () => {

@@ -11,6 +11,7 @@ import {
 import { dirname, resolve } from "node:path";
 import { createAppStore, type AppStore } from "./store.js";
 import { createFileArtifactObjectStore } from "./artifactObjectStore.js";
+import { createMemoryDashboardPreferences } from "./inMemoryRepositories.js";
 import { seedDefaultUsers } from "./storeUsers.js";
 
 const SNAPSHOT_VERSION = 1;
@@ -50,6 +51,10 @@ export function createFileBackedAppStore(
   const flush = () => {
     lastDataSnapshot = saveIfChanged(store, resolvedPath, lastDataSnapshot);
   };
+  store.repositories.dashboardPreferences = createMemoryDashboardPreferences(
+    store.dashboardPreferences,
+    flush
+  );
 
   const handleInterrupt = () => {
     flush();
@@ -78,6 +83,7 @@ export function createFileBackedAppStore(
   return {
     ...store,
     artifactObjects: createFileArtifactObjectStore(`${resolvedPath}.objects`),
+    flushPersistence: flush,
     closePersistence,
     driver: "file",
     health: async () => ({

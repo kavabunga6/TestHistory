@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
-import type { Launch as DomainLaunch } from "@testhistory/domain";
+import { getTestCaseIdentity, type Launch as DomainLaunch } from "@testhistory/domain";
+import { serializeWrites } from "../serializeWrites.js";
 import type { FastifyReply } from "fastify";
 import {
   summarizeStoredLaunch,
@@ -13,7 +14,12 @@ import {
   type UploadJob,
   type UploadSession
 } from "../store.js";
-import { toPersistentLaunch, toPersistentProject } from "../storeMappers.js";
+import {
+  toPersistentLaunch,
+  toPersistentProject,
+  toPersistentUploadSession
+} from "../storeMappers.js";
+import { persistClosedLaunch } from "../storeTestCaseSync.js";
 import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
 
 import { importFiles, ensureLaunchAcceptsUploads } from "./uploadCore.js";
@@ -241,16 +247,13 @@ export async function handleAllureCtlBatchUpload(
 
   const result = await importFiles(store, launch.id, files);
   if (body.closeLaunch === true || query.closeLaunch === "true") {
-    const closeResult = closeAllureCtlLaunch(store, launch);
+    const closeResult = await closeAllureCtlLaunch(store, launch);
     if (closeResult.closed === false) {
       return reply.code(409).send({
         message: "Launch has pending uploads",
         ...allureCtlLaunchResponse(launch, host),
         closePipeline: launch.closePipeline
       });
-    }
-    if (store.driver === "postgres") {
-      await store.repositories.launches.save(toPersistentLaunch(launch));
     }
     await enqueueLaunchNotifications(store, launch, {
       type: "service",
@@ -270,13 +273,18 @@ export async function handleAllureCtlBatchUpload(
   });
 }
 
-export function closeAllureCtlLaunch(
+export async function closeAllureCtlLaunch(
   store: AppStore,
-  launch: Launch
-):
+  launch: Launch,
+  session?: UploadSession
+): Promise<
   | { closed: true; processedTestCases: number }
-  | { closed: false; pendingUploads: LaunchClosePendingUpload[] } {
+  | { closed: false; pendingUploads: LaunchClosePendingUpload[] }
+> {
   if (launch.status === "closed" || launch.status === "failed") {
+    if (session && store.driver === "postgres") {
+      await store.repositories.uploadSessions.save(toPersistentUploadSession(session));
+    }
     return { closed: true, processedTestCases: launch.closePipeline?.processedTestCases ?? 0 };
   }
 
@@ -307,13 +315,24 @@ export function closeAllureCtlLaunch(
     errors: collectAllureCtlUploadErrors(store, launch.id)
   };
 
+  return serializeWrites(store.testCases, launch.results.map(getTestCaseIdentity), async () => {
+    const result = finishAllureCtlLaunch(store, launch);
+    await persistClosedLaunch(store, launch, session);
+    return result;
+  });
+}
+
+function finishAllureCtlLaunch(
+  store: AppStore,
+  launch: Launch
+): { closed: true; processedTestCases: number } {
   try {
     const processedTestCases = syncTestCasesFromLaunch(store, launch);
     const closedAt = new Date().toISOString();
     launch.status = "closed";
     launch.closedAt = closedAt;
     launch.closePipeline = {
-      ...launch.closePipeline,
+      ...launch.closePipeline!,
       status: "closed",
       updatedAt: closedAt,
       finishedAt: closedAt,

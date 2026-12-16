@@ -52,6 +52,12 @@ x-testhistory-scopes: projects:read,launches:read,results:read,settings:read
 
 ## UI Regression Notes
 
+- For test management, use [the route and behavior specification](docs/test-management.md)
+  and [the local walkthrough](docs/local-development.md#try-test-management).
+- Check that `#case` opens the catalog and `#case/{id}/overview` opens a separate page.
+  Keep result attempts, case revisions and manual run verdicts distinct.
+- Run `npm run guard:ui-interactions` for dialog size and navigation regressions. Use synthetic
+  fixtures for [screenshot capture](docs/screenshots/README.md).
 - Right-side result metadata must render as compact chips/bubbles, not plain row text.
 - Empty rail sections should show a muted heading only, without an empty body.
 - Avoid reintroducing compact property-row CSS for `.launches-reference-result-rail .launches-reference-value-list`; it caused the "wall of text" rail.

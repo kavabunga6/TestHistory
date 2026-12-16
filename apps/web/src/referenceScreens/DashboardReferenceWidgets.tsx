@@ -233,6 +233,8 @@ function GroupedTableWidget({
 }
 
 function MetricWidget({ evaluation }: { evaluation: DashboardAggregateReadyWidget }) {
+  const average =
+    evaluation.averageDurationMs === null ? "—" : formatResultDuration(evaluation.averageDuration);
   let description = "результатов по условиям THQL";
   if (evaluation.metricKind === "passRate") {
     description = `Успешных результатов: ${evaluation.passedCount.toLocaleString("ru-RU")}`;
@@ -242,17 +244,13 @@ function MetricWidget({ evaluation }: { evaluation: DashboardAggregateReadyWidge
 
   return (
     <div className="dashboard-reference-metric-widget">
-      <strong>
-        {evaluation.metricKind === "averageDuration"
-          ? formatResultDuration(evaluation.value)
-          : evaluation.value}
-      </strong>
+      <strong>{evaluation.metricKind === "averageDuration" ? average : evaluation.value}</strong>
       <span>{description}</span>
       <div className="dashboard-reference-metric-strip">
         {evaluation.metricKind !== "passRate" ? (
           <span className="is-passed">Успешность {formatPercent(evaluation.passRate)}</span>
         ) : null}
-        <span>Среднее {formatResultDuration(evaluation.averageDuration)}</span>
+        {evaluation.metricKind !== "averageDuration" ? <span>Среднее {average}</span> : null}
         {evaluation.retryCount !== null ? <span>Ретраи {evaluation.retryCount}</span> : null}
       </div>
     </div>

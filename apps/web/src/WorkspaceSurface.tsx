@@ -8,6 +8,7 @@ import {
   type PermissionDeniedError
 } from "./api.js";
 import { WorkspaceNavigation } from "./WorkspaceNavigation.js";
+import type { CurrentUser } from "./auth.js";
 import type { ProjectSelection } from "./projectSelection.js";
 import {
   M1_SURFACE_CONTRACT,
@@ -28,6 +29,7 @@ import { LaunchesReferenceScreen } from "./referenceScreens/LaunchesReferenceScr
 import { ProjectSettingsReferenceScreen } from "./referenceScreens/ProjectSettingsReferenceScreen.js";
 import { ProjectsReferenceScreen } from "./referenceScreens/ProjectsReferenceScreen.js";
 import { TestCaseDetailReferenceScreen } from "./referenceScreens/TestCaseDetailReferenceScreen.js";
+import { RunsScreen } from "./referenceScreens/runs/RunsScreen.js";
 import { AutomationReferenceScreen } from "./referenceScreens/AutomationReferenceScreen.js";
 import { StatusBadge } from "./workspaceCommon.js";
 import { useIntegrationLinkProviders } from "./useIntegrationLinkProviders.js";
@@ -35,6 +37,8 @@ import {
   isReferenceWorkspaceMode,
   LIST_PAGE_SIZE,
   modeLabels,
+  type CaseView,
+  type DashboardTab,
   type WorkspaceMode
 } from "./workspaceRouting.js";
 assertM1SurfaceContract(M1_SURFACE_CONTRACT);
@@ -88,7 +92,7 @@ export function WorkspaceSurface({
   launchRouteTab,
   launchRouteResultId,
   launchRouteResultTab,
-  currentUserId,
+  currentUser,
   mode,
   projectSelection,
   settingsRouteTab,
@@ -101,6 +105,9 @@ export function WorkspaceSurface({
   resultFilterPending = false,
   resultQuery,
   resultStatusFilter,
+  runsRoute,
+  dashboardTab,
+  caseFromCoverage,
   testCaseRouteId,
   testCaseRouteTab,
   workspace: loadedWorkspace,
@@ -131,7 +138,10 @@ export function WorkspaceSurface({
   onSelect,
   onDeleteDefect,
   onDeleteLaunch,
-  onDeleteTestCase,
+  caseView,
+  caseFolders,
+  onCaseSaved,
+  onCaseViewChange,
   onToggleMuteResult,
   onUnlinkResultDefect
 }: {
@@ -142,7 +152,7 @@ export function WorkspaceSurface({
   launchRouteTab?: string | undefined;
   launchRouteResultId?: string | undefined;
   launchRouteResultTab?: string | undefined;
-  currentUserId?: string | undefined;
+  currentUser?: Pick<CurrentUser, "id" | "name" | "email"> | undefined;
   mode: WorkspaceMode;
   projectSelection?: ProjectSelection | undefined;
   settingsRouteTab?: string | undefined;
@@ -155,6 +165,9 @@ export function WorkspaceSurface({
   resultFilterPending?: boolean | undefined;
   resultQuery?: string | undefined;
   resultStatusFilter?: ResultStatus | undefined;
+  runsRoute?: string | undefined;
+  dashboardTab?: DashboardTab | undefined;
+  caseFromCoverage?: boolean | undefined;
   testCaseRouteId?: string | undefined;
   testCaseRouteTab?: string | undefined;
   workspace: M1Workspace;
@@ -172,7 +185,7 @@ export function WorkspaceSurface({
   onOpenDefect?: ((id: string) => void) | undefined;
   onOpenSettingsTab?: ((tab: string) => void) | undefined;
   onOpenTypographySettings?: (() => void) | undefined;
-  onOpenTestCase?: ((testCaseId: string) => void) | undefined;
+  onOpenTestCase?: ((testCaseId: string, view?: "archived") => void) | undefined;
   onOpenTestCaseTab?: ((tab: string) => void) | undefined;
   onRefreshWorkspace?: (() => void) | undefined;
   onListPageIndexChange?: ((index: number) => void) | undefined;
@@ -185,10 +198,14 @@ export function WorkspaceSurface({
   onSelect: (id: string) => void;
   onDeleteDefect?: ((id: string) => void) | undefined;
   onDeleteLaunch?: ((id: string) => void) | undefined;
-  onDeleteTestCase?: ((id: string) => void) | undefined;
+  caseView?: CaseView | undefined;
+  caseFolders?: import("./referenceScreens/CaseFolders.js").CaseFolderControl | undefined;
+  onCaseViewChange?: ((view: CaseView) => void) | undefined;
+  onCaseSaved?: import("./referenceScreens/CaseManagement.js").OnCaseSaved | undefined;
   onToggleMuteResult?: ((id: string) => void) | undefined;
   onUnlinkResultDefect?: ((resultId: string, defectId: string) => void) | undefined;
 }) {
+  const currentUserId = currentUser?.id;
   const workspace =
     projectSelection !== undefined &&
     (projectSelection.selectedProjectId === undefined ||
@@ -240,18 +257,28 @@ export function WorkspaceSurface({
     isReferenceWorkspaceMode(mode) && (denied === undefined || mode === "projects");
   const splitReferenceMode =
     referenceMode && (mode === "launch" || mode === "case" || mode === "defects");
+  const fullCasePage =
+    referenceMode &&
+    mode === "case" &&
+    Boolean(testCaseRouteId) &&
+    (!projectSelection ||
+      (projectSelection.status === "ready" && projectSelection.selectedProjectId !== undefined));
   const screenOwnsMain =
     (denied === undefined || mode === "projects") &&
     (mode === "projects" || mode === "dashboard" || mode === "settings");
 
   return (
-    <div className={`app-shell ${referenceMode ? "app-shell--reference" : ""}`}>
-      <WorkspaceNavigation
-        activeMode={mode}
-        onModeChange={onModeChange}
-        onOpenTypographySettings={onOpenTypographySettings}
-        selectedProjectName={selectedProject?.name ?? selectedProject?.key}
-      />
+    <div
+      className={`app-shell ${referenceMode ? "app-shell--reference" : ""}${fullCasePage ? " app-shell--case-detail" : ""}`}
+    >
+      {!fullCasePage && (
+        <WorkspaceNavigation
+          activeMode={mode}
+          onModeChange={onModeChange}
+          onOpenTypographySettings={onOpenTypographySettings}
+          selectedProjectName={selectedProject?.name ?? selectedProject?.key}
+        />
+      )}
 
       <section className={`workspace ${referenceMode ? "reference-workspace-shell" : ""}`}>
         {referenceMode ? null : (
@@ -307,6 +334,8 @@ export function WorkspaceSurface({
               />
             ) : mode === "dashboard" ? (
               <DashboardReferenceScreen
+                currentUserId={currentUserId}
+                tab={dashboardTab}
                 key={`${currentUserId ?? ""}:${projectSelection?.selectedProjectId ?? ""}`}
                 launchItems={workspace.launchItems}
                 projectId={projectSelection?.selectedProjectId ?? workspace.projectId}
@@ -390,8 +419,24 @@ export function WorkspaceSurface({
                 onToggleMuteResult={onToggleMuteResult}
                 onUnlinkResultDefect={onUnlinkResultDefect}
               />
+            ) : mode === "runs" ? (
+              <RunsScreen
+                key={projectSelection?.selectedProjectId}
+                projectId={projectSelection?.selectedProjectId ?? workspace.projectId ?? ""}
+                route={runsRoute}
+              />
             ) : mode === "case" ? (
               <TestCaseDetailReferenceScreen
+                currentUserName={currentUser?.name || currentUser?.email || currentUserId}
+                key={projectSelection?.selectedProjectId ?? workspace.projectId}
+                caseView={caseView}
+                caseFolders={caseFolders}
+                loading={workspaceLoading}
+                onCaseViewChange={onCaseViewChange}
+                projectName={selectedProject?.name ?? selectedProject?.key}
+                onRetry={onRefreshWorkspace}
+                onCaseSaved={onCaseSaved}
+                onOpenCase={onOpenTestCase}
                 integrationProviders={integrationProviders}
                 projectId={projectSelection?.selectedProjectId ?? workspace.projectId}
                 page={workspace.testCasePage}
@@ -401,8 +446,10 @@ export function WorkspaceSurface({
                 selectedDetail={workspace.selectedTestCaseDetail}
                 routeTab={testCaseRouteTab}
                 results={workspace.results}
-                selectedId={testCaseRouteId ?? selectedId}
+                selectedId={testCaseRouteId}
                 onSelect={onSelect}
+                runId={runsRoute}
+                fromCoverage={caseFromCoverage}
                 onOpenList={() => onModeChange("case")}
                 onPageIndexChange={onListPageIndexChange}
                 onPageSizeChange={onListPageSizeChange}
@@ -410,8 +457,6 @@ export function WorkspaceSurface({
                 onOpenResult={onOpenLaunchResult}
                 onOpenLaunchResultsByTag={onOpenLaunchResultsByTag}
                 onOpenTab={onOpenTestCaseTab}
-                onDeleteTestCase={onDeleteTestCase}
-                onToggleMuteResult={onToggleMuteResult}
                 onUnlinkResultDefect={onUnlinkResultDefect}
               />
             ) : mode === "defects" ? (

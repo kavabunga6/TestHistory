@@ -56,7 +56,11 @@ export function FieldsTab({
           </div>
         ) : null}
       </div>
-      <div className="project-settings__table project-settings__table--fields" role="table">
+      <div
+        className="project-settings__table project-settings__table--fields"
+        role="table"
+        aria-label="Маппинг кастомных полей"
+      >
         <div className="project-settings__table-head" role="row">
           <span role="columnheader">Поле</span>
           <span role="columnheader">Источник</span>
@@ -112,13 +116,14 @@ export function FieldsTab({
               {canEdit ? (
                 <label className="project-settings__checkbox-line">
                   <input
+                    aria-label={`Обязательное поле ${mapping.field}`}
                     checked={mapping.required}
                     type="checkbox"
                     onChange={(event) =>
                       updateMapping(mapping.id, { required: event.target.checked })
                     }
                   />
-                  <span>Да</span>
+                  <span>{mapping.required ? "Да" : "Нет"}</span>
                 </label>
               ) : mapping.required ? (
                 "Да"

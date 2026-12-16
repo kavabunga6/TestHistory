@@ -1,7 +1,9 @@
+const storageKey = "testhistory.dashboard.widgets.v1:" + encodeURIComponent("admin:project-1");
+
 export async function seedDashboardWidget(page) {
-  await page.evaluate(() => {
+  await page.evaluate((key) => {
     localStorage.setItem(
-      "testhistory.dashboard.widgets.v1",
+      key,
       JSON.stringify([
         {
           entity: "Результаты тестов",
@@ -10,17 +12,17 @@ export async function seedDashboardWidget(page) {
           kind: "metric",
           metric: "Успешность",
           thql: "from results where muted = false measure passRate()",
-          title: "Guard widget"
+          title: "Успешность без карантина"
         }
       ])
     );
-  });
+  }, storageKey);
 }
 
 export async function seedDashboardOwnerWidgets(page) {
-  await page.evaluate(() => {
+  await page.evaluate((key) => {
     localStorage.setItem(
-      "testhistory.dashboard.widgets.v1",
+      key,
       JSON.stringify([
         {
           entity: "Результаты тестов",
@@ -42,5 +44,5 @@ export async function seedDashboardOwnerWidgets(page) {
         }
       ])
     );
-  });
+  }, storageKey);
 }

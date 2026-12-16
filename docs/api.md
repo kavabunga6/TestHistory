@@ -43,7 +43,8 @@ Authorization: Bearer <session-or-personal-token>
 
 The OpenAPI contract declares `bearerAuth` globally. Public system/auth bootstrap operations
 (`health`, Swagger, capabilities, registration, login, and query validation) explicitly opt out with
-`security: []`; all other operations inherit bearer protection.
+`security: []`. [Personal dashboard preferences](#personal-dashboard-preferences) use the stricter
+`sessionBearer` scheme, which requires a signed-in user session.
 
 Default local test credentials are available for local development only:
 
@@ -115,8 +116,9 @@ documents a stricter bound.
 
 ## THQL Search
 
-THQL is the query language used by the test-case search UI and analytics preview API. The same
-string can be validated before execution:
+THQL supports different fields for different entities. For the case catalog, use the
+[case fields](thql.md#test-case-fields) and `POST /api/v1/projects/{projectId}/test-plans/preview`
+to check membership. This example validates a result query for analytics.
 
 ```json
 {
@@ -169,17 +171,18 @@ See `docs/thql.md` for the full field catalog and UI behavior.
 
 ## Main Resource Groups
 
-| Group                  | Representative paths                                                                            |
-| ---------------------- | ----------------------------------------------------------------------------------------------- |
-| Capabilities           | `GET /api/v1/capabilities`                                                                      |
-| Projects               | `GET /api/v1/projects`, `POST /api/v1/projects`                                                 |
-| Launches               | `GET /api/v1/projects/{projectId}/launches`, `GET /api/v1/launches/{launchId}`                  |
-| Results                | `GET /api/v1/launches/{launchId}/results`, `GET /api/v1/launches/{launchId}/results/{resultId}` |
-| Uploads                | JSON batch, chunked upload sessions, archive status reads                                       |
-| Test cases             | history, comparison, permission-audit reads                                                     |
-| Defects and quarantine | defect mute projection, mutation and replay read models                                         |
-| Project settings       | access, tokens, visibility, integrations, artifact retention, custom fields                     |
-| Operations evidence    | health, cleanup, retention schedule and security audit read models                              |
+| Group                  | Representative paths                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| Capabilities           | `GET /api/v1/capabilities`                                                                       |
+| Projects               | `GET /api/v1/projects`, `POST /api/v1/projects`                                                  |
+| Launches               | `GET /api/v1/projects/{projectId}/launches`, `GET /api/v1/launches/{launchId}`                   |
+| Results                | `GET /api/v1/launches/{launchId}/results`, `GET /api/v1/launches/{launchId}/results/{resultId}`  |
+| Uploads                | JSON batch, chunked upload sessions, archive status reads                                        |
+| Test cases             | manual scenarios, automation links, files, shared steps, templates, revisions and result history |
+| Test management        | project test plans, selector preview, manual runs, case verdicts and milestones                  |
+| Defects and quarantine | defect mute projection, mutation and replay read models                                          |
+| Project settings       | access, tokens, visibility, integrations, artifact retention, custom fields                      |
+| Operations evidence    | health, cleanup, retention schedule and security audit read models                               |
 
 ## Project Settings API
 
@@ -554,6 +557,216 @@ uses the same calls below; operators can reproduce them from Swagger, curl, or a
 - Artifact retention settings are policy data. They do not delete artifacts by themselves until the
   retention preview or execution endpoint is called by an authorized operator or scheduled worker.
 
+## Personal dashboard preferences
+
+Use `GET` and `PUT /api/v1/projects/{projectId}/dashboard-preferences` with
+`Authorization: Bearer <session-token>`. Any viewer with `dashboards:read` in the project can
+read and update their own preferences. The server derives the user from the session and the
+project from the path. Both operations reject query parameters and return
+`Cache-Control: private, no-store`. API tokens and actor headers cannot substitute for a user
+session.
+
+On the first read the server returns HTTP 200 with the default state.
+
+```json
+{ "projectId": "project-1", "userId": "viewer", "revision": 0, "settings": {}, "widgets": null }
+```
+
+Send a complete replacement with the latest `revision`, all built-in widget overrides in
+`settings`, and the ordered personal widget list in `widgets`. Omit `projectId` and `userId`.
+This example filters the coverage list to critical cases and keeps the default personal widgets.
+
+```json
+{
+  "revision": 0,
+  "settings": {
+    "coverage-cases": {
+      "title": "Critical cases",
+      "thql": "priority = \"critical\"",
+      "options": { "sort": "automationCount", "order": "desc" },
+      "columns": ["id", "section", "assignee"]
+    }
+  },
+  "widgets": null
+}
+```
+
+- `widgets: null` selects the default set. `widgets: []` saves an intentionally empty dashboard.
+  Supply up to 100 personal widgets with unique IDs. Each requires `id`, `kind` (`metric`, `bar`,
+  `donut`, `table` or `line`), a nonblank `title` of up to 200 characters, `entity`, `metric`,
+  `groupBy` (up to 120 characters each) and a nonblank `thql` query of up to 2,000 characters.
+- `settings` accepts up to 100 entries. Each requires a nonblank title of up to 120 characters,
+  a THQL filter of up to 4,000 characters (empty for no filter), an `options` map of up to 32
+  string values of up to 256 characters each, and a `columns` array of up to 64 distinct keys.
+  Widget IDs, setting and option keys, and column names start with an ASCII letter or digit.
+  They can include letters, digits, underscores, dots, colons and hyphens, up to 120 characters
+  in total. The names `constructor` and `prototype` are reserved.
+- A successful PUT returns HTTP 200 with the full preferences and increments `revision` by one.
+  A stale revision returns HTTP 409. Fetch the latest version and reconcile the edits before
+  submitting again. Import any legacy browser data only at revision zero and only for the same
+  user and project. A later revision takes precedence even if the saved list is empty.
+- Invalid preferences or query parameters return HTTP 400. A body larger than 1 MiB returns 413.
+  Missing or invalid sessions return 401, insufficient project access returns 403, and an
+  unknown project returns 404. If preference storage fails, the server returns 500 with a
+  redacted error. Keep any unsaved changes until the latest revision is available.
+
+## Manual cases and automated runs
+
+`POST /api/v1/test-cases` takes `projectId` and a nonblank `name`. It returns a manual draft with a
+server-assigned ID. Both POST and PATCH support `workflowStatus`, `description`, `scenario`,
+`expectedResult`, `members`, `tags`, `precondition`, `manualSteps` and `automationIds`. Writes require
+project test case write access. A project-scoped list exposes the current caller's `canWrite` flag.
+Pass `?projectId=…` on PATCH to ensure that the case belongs to the selected project.
+Include `expectedUpdatedAt` from the last read (`testCase.updatedAt`). HTTP 409 means the case
+changed in the meantime. Read it again and reconcile the edits before retrying.
+If another project has already stored metadata with the same automation identity, that identity
+is read-only in this project (`canEdit: false`). Its local results can still be linked to a manual case.
+
+`manualSteps` is an ordered array of `{action, expected}` string pairs. Saving steps also updates
+`scenario` with the actions joined by newlines. Sending `scenario` alone clears the structured
+steps for compatibility with text-only clients.
+
+Use `GET /api/v1/test-cases?projectId=…&view=automation-targets&q=…` to select an existing
+automated case. Send up to 50 distinct IDs from the same project in `automationIds`. The first
+ID is primary. Providing the array replaces the links and takes precedence over the older
+single-link field `automationId`. To unlink all targets send `{"automationIds":[]}`.
+
+A manual case retains its own ID and metadata. Its summary and history aggregate linked results.
+The detail response includes the available primary target in `automation`, the ordered target
+summaries in `automations` and reverse links on automated cases in `linkedCases`. Use `launchId`
+and `resultUuid` to open the exact attempt. Without results a case has `totalResults: 0`,
+`lastStatus: "unknown"` and an empty history.
+
+Use `view=current` for current cases or `view=manual` and `view=automated` to split them by the
+absence or presence of results. `view=archived` includes both archived and deprecated cases.
+These catalog views return compact metadata. Read the case detail for descriptions, instructions,
+expected results and history versions. Cases with authored metadata survive removal of their last launch.
+Omitting `view` includes every status unless you supply `thql`, which defaults to current cases.
+The list applies `thql` together with `q` and other filters before pagination. Use `view=archived`
+to search the archive. Archive with `{"workflowStatus":"archived"}` and restore by
+setting `workflowStatus` to the stored `previousWorkflowStatus` (`draft` or `active`). Neither
+operation removes launches or results. Fields explicitly
+edited on an imported case are retained when later launches close.
+
+### Automation coverage
+
+Use `GET /api/v1/projects/{projectId}/automation-coverage` with `test-cases:read` to see which
+manual cases have automated tests. The response counts each active or draft case once, including
+cases with multiple automation links. Coverage depends on saved links and is independent of test
+results. The catalog views above answer a different question about executed results.
+
+Use `thql` (1–4,000 characters) to scope the entire report. For example,
+`GET /api/v1/projects/{projectId}/automation-coverage?days=30&thql=priority%20%3D%20%22high%22&filter=unlinked&sort=section&order=asc&limit=20`
+returns totals and history for all high-priority cases and lists up to 20 without links, ordered
+by section. The API evaluates `priority = "high"` against each day's case revisions. A case
+promoted to high priority today enters the report today.
+
+Supported THQL fields include `id` (`testCaseId`), `projectId`, `name`, `allureId`, `suite`,
+`layer`, `owner`, `member` (`members`), `tag` (`tags`), `testKey`, `issue` (`defect`), `link`,
+`workflow` (`workflowStatus`), `caseType`, `priority`, `section`, `folder` (including descendants),
+`type`, `assignee`, `template`, `references`, `automationType`, `automationStatus`, `automationId`
+(any saved link), `linked` (boolean) and `customFields["key"]`. Unsupported fields such as
+`status`, `automated`, `muted` and `search`, malformed queries and invalid comparisons return HTTP 400.
+
+Use `filter=unlinked`, `linked` or `all` (default) to narrow the list. The case-insensitive
+search `q` matches a case name, case ID or linked automated test ID and accepts up to 2,048
+characters. Both parameters affect only `items` and `page`.
+
+The API sorts the list before pagination. Use `sort=name` (default), `id`, `priority`, `section`,
+`assignee` or `automationCount` (number of linked tests), with `order=asc` (default) or `desc`.
+Priorities ascend from low through medium and high to critical. Empty values come last.
+Ties use ascending name and then ID.
+`limit` defaults to 100 and accepts 1–500. Start at `offset=0` and add `page.returned` to
+`page.offset` while `page.hasMore` is true.
+
+- `total`, `linked` and `unlinked` count all cases in the THQL selection or the whole project
+  when `thql` is omitted. Coverage is `linked / total` when `total` is positive. For an empty
+  selection the rate is undefined.
+- `items` contains matching cases with `id`, `name`, `automationIds` and optional `section`,
+  `priority` and `assignee`. The filtered count is `page.total`.
+- `series` contains `date`, `total` and `linked` for 7, 30 (default) or 90 UTC days, oldest first.
+  Past points use case revisions at the end of the day. Today's point uses current links.
+  If `historyPartial` is true, check `partial: true` on individual days before comparing rates.
+  Those dates lack enough revisions to reconstruct every case.
+
+The same report is available through
+[`testhistory.automation-coverage.get`](tms-mcp.md#динамика-автоматизации).
+
+### Case properties
+
+POST and PATCH accept an optional `caseProperties` object. All keys are optional. PATCH replaces
+the entire object when supplied. Omit it to preserve the saved values or send `{"caseProperties":{}}`
+to clear them. POST and PATCH return the saved properties on the record. Lists and details return
+them under `testCase.caseProperties`, including in compact views. Cases without properties omit
+the object. List parameters `q` and `search` also match the section, assignee and references.
+
+| Key                      | Accepted values                                                  |
+| ------------------------ | ---------------------------------------------------------------- |
+| `section`, `assignee`    | Nonblank string of up to 200 characters                          |
+| `template`               | `steps`, `text`, `checklist`                                     |
+| `type`, `automationType` | Nonblank string of up to 100 characters                          |
+| `priority`               | `low`, `medium`, `high`, `critical`                              |
+| `estimate`               | Nonblank string of up to 60 characters                           |
+| `references`             | Up to 50 nonblank strings of up to 1000 characters each          |
+| `automationStatus`       | `evaluate`, `planned`, `in_progress`, `automated`, `not_planned` |
+
+These properties belong to one case and survive imports and archiving. Assigning a case leaves
+`members` unchanged. The automation type and status have no effect on `automationId` or run history.
+
+### Case files and custom fields
+
+POST and PATCH accept `customFields`, a map of up to 100 string values. Keys may contain up to
+120 characters and values up to 5000. Sending the map replaces it. Use `{}` to remove every field.
+
+Use `caseFiles` to send the entire ordered attachment set. New files have `name`, `mediaType` and
+`base64` fields. On PATCH, reference existing files by `id`. For both new and retained files include
+`stepIndex` for step attachments. It is the zero-based position in the submitted `manualSteps`.
+Omit the index to attach the file to the case itself. If a step with files changes, moves or
+disappears, include the full file list with updated indices. Omitting `caseFiles` otherwise keeps
+the existing files. An empty array removes them all.
+
+```json
+{
+  "customFields": { "Browser": "Chrome" },
+  "manualSteps": [{ "action": "Open the greeting", "expected": "Hello" }],
+  "caseFiles": [
+    { "name": "sample.txt", "mediaType": "text/plain", "base64": "SGVsbG8=", "stepIndex": 0 }
+  ]
+}
+```
+
+Attach up to 10 files per case. Each file must contain 1 byte to 5 MiB of data, with up to 10 MiB
+combined. Use plain file names of up to 255 characters without paths, media types without
+parameters, and canonical Base64 without a data URL prefix. The JSON body limit is 16 MiB.
+
+Case details include a top-level `caseFiles` array of `{id, name, mediaType, size, stepIndex?}`. To download a
+file, request `GET /api/v1/test-cases/{testCaseId}/files/{fileId}?projectId=…` with case read access.
+Archiving a case preserves its files. Linked cases and automated results have independent attachments.
+
+### Library and edit history
+
+Use `GET` and `POST /api/v1/projects/{projectId}/case-library` for reusable steps and templates.
+A `step` contains one action and expectation. A `template` can include several steps and metadata.
+Use `PATCH /api/v1/projects/{projectId}/case-library/{itemId}` to edit or archive an item.
+Inserting an item copies the content into the editor. Later library updates leave existing cases intact.
+
+`GET /api/v1/projects/{projectId}/test-cases/{testCaseId}/revisions` lists saved revisions.
+Append `/{revisionId}` to read a snapshot for comparison. File references preserve metadata
+without retaining copies of deleted bytes. The separate `/api/v1/test-cases/{testCaseId}/history`
+endpoint returns automation attempts.
+
+## Test runs and milestones
+
+Select cases before pagination with `GET /api/v1/test-cases?projectId=…&thql=…`. To preview a plan, send
+`{ "selector": { "thql": "totalResults = 0" } }` to `POST /api/v1/projects/{projectId}/test-plans/preview`.
+The same selector works on plans and runs. Send exactly one of `testPlanId` and `selector` when creating a run.
+Omit unused selector fields. Empty arrays, blank conditions and unknown selector keys are invalid.
+Each run records the selected IDs, titles and automation links. The manual verdict belongs to one
+case in one run. Reopen a closed run with a separate PATCH before grading a case.
+
+See [test runs and milestones](test-runs.md) for the UI, API examples and scope rules.
+See [TMS tools](tms-mcp.md) for MCP configuration.
+
 ## Endpoint Catalog
 
 The catalog below is generated from the committed OpenAPI tags and should stay in sync with
@@ -604,6 +817,8 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 - `DELETE /api/v1/dashboards/{dashboardId}/widgets/{widgetId}` - `deleteDashboardWidget`
 - `PATCH /api/v1/dashboards/{dashboardId}/widgets/{widgetId}` - `updateDashboardWidget`
 - `POST /api/v1/launches/{launchId}/dashboard/aggregate` - `aggregateLaunchDashboard`
+- `GET /api/v1/projects/{projectId}/dashboard-preferences` - `getDashboardPreferences`
+- `PUT /api/v1/projects/{projectId}/dashboard-preferences` - `updateDashboardPreferences`
 
 ### defects
 
@@ -650,6 +865,12 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 ### mcp
 
 - `GET /api/v1/mcp/manifest` - `getMcpManifest`
+
+### milestones
+
+- `GET /api/v1/projects/{projectId}/milestones` - `listMilestones`
+- `POST /api/v1/projects/{projectId}/milestones` - `createMilestone`
+- `PATCH /api/v1/projects/{projectId}/milestones/{milestoneId}` - `updateMilestone`
 
 ### projects
 
@@ -701,9 +922,17 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 
 ### test-cases
 
+- `GET /api/v1/projects/{projectId}/automation-coverage` - `getAutomationCoverage`
+- `GET /api/v1/projects/{projectId}/case-library` - `listCaseLibrary`
+- `POST /api/v1/projects/{projectId}/case-library` - `createCaseLibraryItem`
+- `PATCH /api/v1/projects/{projectId}/case-library/{itemId}` - `updateCaseLibraryItem`
+- `GET /api/v1/projects/{projectId}/test-cases/{testCaseId}/revisions` - `listTestCaseRevisions`
+- `GET /api/v1/projects/{projectId}/test-cases/{testCaseId}/revisions/{revisionId}` - `getTestCaseRevision`
 - `GET /api/v1/test-cases` - `listTestCases`
+- `POST /api/v1/test-cases` - `createTestCase`
 - `GET /api/v1/test-cases/{testCaseId}` - `getTestCase`
 - `PATCH /api/v1/test-cases/{testCaseId}` - `updateTestCaseMetadata`
+- `GET /api/v1/test-cases/{testCaseId}/files/{fileId}` - `downloadTestCaseFile`
 - `GET /api/v1/test-cases/{testCaseId}/history` - `getTestCaseHistory`
 - `GET /api/v1/test-cases/{testCaseId}/history/compare` - `compareTestCaseHistory`
 - `GET /api/v1/test-cases/{testCaseId}/history/compare/permission-audit` - `readTestCaseHistoryComparePermissionAudit`
@@ -717,6 +946,14 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 - `DELETE /api/v1/projects/{projectId}/test-plans/{planId}` - `archiveTestPlan`
 - `GET /api/v1/projects/{projectId}/test-plans/{planId}` - `getTestPlan`
 - `PATCH /api/v1/projects/{projectId}/test-plans/{planId}` - `updateTestPlan`
+- `POST /api/v1/projects/{projectId}/test-plans/preview` - `previewTestPlan`
+
+### test-runs
+
+- `GET /api/v1/projects/{projectId}/test-runs` - `listTestRuns`
+- `POST /api/v1/projects/{projectId}/test-runs` - `createTestRun`
+- `GET /api/v1/projects/{projectId}/test-runs/{runId}` - `getTestRun`
+- `PATCH /api/v1/projects/{projectId}/test-runs/{runId}` - `updateTestRun`
 
 ### uploads
 

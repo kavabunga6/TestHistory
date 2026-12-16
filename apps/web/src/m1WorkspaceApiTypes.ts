@@ -1,6 +1,10 @@
 import type {
   ArtifactPreviewDescriptor,
+  CaseAutomation,
+  CaseProperties,
   ResultStatus,
+  TestCaseFile,
+  TestCaseLink,
   TestCaseHistoryComparePage
 } from "./m1WorkspaceTypes.js";
 
@@ -291,6 +295,15 @@ export type ApiTestCaseHistoryPageReadModel = {
 export type ApiTestCaseMetadataReadModel = {
   id: string;
   projectId: string;
+  manual?: boolean;
+  automationId?: string;
+  automationIds?: string[];
+  precondition?: string;
+  caseProperties?: CaseProperties;
+  manualSteps?: Array<{ action: string; expected: string }>;
+  previousWorkflowStatus?: "draft" | "active";
+  scenario?: string;
+  expectedResult?: string;
   allureId?: string;
   name: string;
   fullName?: string;
@@ -307,7 +320,9 @@ export type ApiTestCaseMetadataReadModel = {
 };
 
 export type ApiTestCaseSummaryReadModel = {
+  caseFiles?: TestCaseFile[];
   id: string;
+  canEdit?: boolean;
   name: string;
   fullName?: string;
   historyIds?: string[];
@@ -320,11 +335,16 @@ export type ApiTestCaseSummaryReadModel = {
   firstSeenAt?: string;
   lastSeenAt?: string;
   testCase?: ApiTestCaseMetadataReadModel;
+  automation?: TestCaseLink;
+  automations?: CaseAutomation[];
+  linkedCases?: TestCaseLink[];
   history?: ApiTestCaseHistoryPointReadModel[];
 };
 
 export type ApiTestCaseListReadModel = {
   kind: "test-case-list";
+  folders?: Array<{ path: string; count: number }>;
+  canWrite?: boolean;
   projectId?: string;
   page?: ApiPageReadModel;
   items: ApiTestCaseSummaryReadModel[];
@@ -377,6 +397,8 @@ export type ApiTestCaseHistoryPointReadModel = {
   retry?: boolean;
   flaky?: boolean;
   attemptNumber?: number;
+  attemptKey?: string;
+  parameters?: ApiParameterReadModel[];
   identity?: {
     value?: string;
     source?: "testCaseId" | "fullName" | "historyId" | "name" | string;
@@ -420,6 +442,8 @@ export type ApiResultStepReadModel = {
 };
 
 export type ApiResultDetailsReadModel = ApiNormalizedResultReadModel & {
+  launchId?: string;
+  projectId?: string;
   steps?: ApiResultStepReadModel[];
   attachments?: ApiAttachmentReadModel[];
   labels: Record<string, string[]>;

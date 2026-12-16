@@ -11,7 +11,9 @@ import {
   mapApiLaunchListItem,
   mapApiTestCaseSummary
 } from "./m1WorkspaceMappers.js";
-import type { M1Workspace, WorkspaceListPage } from "./m1WorkspaceTypes.js";
+import type { M1Workspace, TestResult, WorkspaceListPage } from "./m1WorkspaceTypes.js";
+import type { LoadM1WorkspaceOptions } from "./m1Workspace.js";
+import { isLikelyThqlQuery } from "./thqlQueryDetection.js";
 
 export function listPageParameters(
   limit: number,
@@ -36,6 +38,27 @@ export function listPageParameters(
   return parameters.toString();
 }
 
+// The catalog and cross-page selection must apply identical project, view and
+// folder constraints. An empty folder means unfiled cases, not the whole tree.
+export function caseListUrl(projectId: string, limit: number, options: LoadM1WorkspaceOptions) {
+  const search = options.listQuery?.trim();
+  const thql = search && isLikelyThqlQuery(search) ? search : undefined;
+  const query = listPageParameters(
+    limit,
+    options.listPageCursor,
+    thql ? undefined : search,
+    projectId
+  );
+  return (
+    "/api/v1/test-cases?" +
+    query +
+    (options.caseView ? "&view=" + encodeURIComponent(options.caseView) : "") +
+    (thql ? "&thql=" + encodeURIComponent(thql) : "") +
+    (options.includeFolders ? "&includeFolders=true" : "") +
+    (options.caseFolder === undefined ? "" : "&folder=" + encodeURIComponent(options.caseFolder))
+  );
+}
+
 export function emptyLaunchDetails(projectId: string): ApiLaunchDetailsReadModel {
   return {
     id: "",
@@ -51,26 +74,30 @@ export function mapTestCaseSummariesToWorkspace({
   launchDetails,
   launches,
   testCases,
+  folders,
+  canWrite,
   page,
   selectedTestCase
 }: {
   launchDetails: ApiLaunchDetailsReadModel;
   launches: ApiLaunchReadModel[];
   testCases: ApiTestCaseSummaryReadModel[];
+  folders?: M1Workspace["caseFolders"];
+  canWrite?: boolean | undefined;
   page?: WorkspaceListPage | undefined;
-  selectedTestCase?: ApiTestCaseSummaryReadModel | undefined;
+  selectedTestCase?: TestResult | undefined;
 }): M1Workspace {
   return {
     projectId: launchDetails.projectId,
     launch: mapApiLaunch(launchDetails),
     launchItems: launches.map(mapApiLaunchListItem),
     results: testCases.map((testCase) =>
-      mapApiTestCaseSummary(testCase.id === selectedTestCase?.id ? selectedTestCase : testCase)
+      testCase.id === selectedTestCase?.id ? selectedTestCase : mapApiTestCaseSummary(testCase)
     ),
     ...(page !== undefined ? { testCasePage: page } : {}),
-    ...(selectedTestCase !== undefined
-      ? { selectedTestCaseDetail: mapApiTestCaseSummary(selectedTestCase) }
-      : {})
+    ...(folders !== undefined ? { caseFolders: folders } : {}),
+    ...(canWrite !== undefined ? { canWriteTestCases: canWrite } : {}),
+    ...(selectedTestCase !== undefined ? { selectedTestCaseDetail: selectedTestCase } : {})
   };
 }
 

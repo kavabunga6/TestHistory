@@ -676,16 +676,14 @@ describe("analytics and defects surface readiness", () => {
     expect(styles).toContain("min-width: 0");
   });
 
-  it("keeps selected test case detail readable as bounded list/detail rows", () => {
+  it("bounds the case overview and its steps independently of the catalog", () => {
     const styles = readFileSync(
       new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url),
       "utf8"
     );
 
-    expect(styles).toMatch(/--tc-detail-reference-list-width:\s*clamp\(\d+px,\s*27vw,\s*390px\)/);
-    expect(styles).toMatch(/minmax\(\d+px,\s*var\(--tc-detail-reference-list-width\)\)\s+9px/);
-    expect(styles).toContain(".tc-detail-reference-splitter");
-    expect(styles).toContain("cursor: col-resize");
+    expect(styles).not.toContain("--tc-detail-reference-list-width");
+    expect(styles).not.toContain("cursor: col-resize");
     expect(styles).toContain(".tc-detail-reference-overview-main section {\n  display: grid");
     expect(styles).toContain("grid-template-columns: minmax(0, 1fr)");
     expect(styles).toContain(".tc-detail-reference-overview-main section > h3");
@@ -720,9 +718,10 @@ describe("analytics and defects surface readiness", () => {
     const text = visibleText(markup);
     const searchField = markup.match(/<label class="thql-search__field">[\s\S]*?<\/label>/)?.[0];
 
-    expect(countMatches(markup, /<article class="tc-detail-reference-row /g)).toBeLessThanOrEqual(
-      25
-    );
+    expect(countMatches(markup, /class="tc-detail-reference-row-main"/g)).toBe(25);
+    expect(markup).toContain("case-list-page");
+    expect(markup).not.toContain("tc-detail-reference-details");
+    expect(markup).not.toContain("case-page-back");
     expect(text).toContain("Найдено 10 000 из 10 000 тест-кейсов");
     expect(text).toContain("1–25 из 10000");
     expect(text).not.toContain("25 shown of 10,000");
@@ -732,9 +731,18 @@ describe("analytics and defects surface readiness", () => {
     expect(markup).not.toContain("BASE_CHECK_IMAGE_");
     expect(markup).not.toContain("Не замьючены");
     expect(searchField).toContain('aria-label="THQL поиск тест-кейсов"');
-    expect(searchField).toContain("Название тест-кейса или THQL запрос");
+    expect(searchField).toContain('placeholder="Название, ID или THQL"');
     expect(searchField).toContain('value=""');
     expect(searchField).not.toContain("disabled");
+
+    const lastId = workspace.results.at(-1)!.id;
+    const detail = renderWorkspaceSurface("case", onlineApiState, workspace, undefined, 0, {
+      testCaseRouteId: lastId
+    });
+    expect(visibleText(detail)).toContain("Synthetic readiness case 9999");
+    expect(detail).toContain("case-detail-page");
+    expect(detail).not.toContain("tc-detail-reference-row-main");
+    expect(detail).not.toContain("thql-search");
   });
 
   it("keeps Analytics bounded for 10k workspaces while still showing aggregate metrics", () => {

@@ -1,0 +1,23 @@
+.launches-reference-history-table {
+  container: launch-history / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.launches-reference-history-table .launches-reference-history-copy :is(strong, small) {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+@container launch-history (max-width: 460px) {
+  .launches-reference-history-table .launches-reference-history-table-head {
+    display: none;
+  }
+
+  .launches-reference-history-table button {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    column-gap: 8px;
+    padding-inline: 0;
+  }
+}

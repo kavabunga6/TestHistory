@@ -182,6 +182,64 @@ describe("launch results navigation", () => {
     expect(onOpenTestCase).toHaveBeenCalledExactlyOnceWith("case-payment-1042");
   });
 
+  it.each([
+    ["overview", ".launches-reference-history-rail"],
+    ["history", ".launches-reference-history-table"]
+  ])("opens the historical attempt in its own launch from %s", async (tab, selector) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ kind: "thql-filter-list", items: [] })
+    } as Response);
+    const onOpenResult = vi.fn();
+    const launchId = demoM1Workspace.launchItems[0]!.id;
+    const historical = {
+      launchId: "older-launch",
+      launchName: "Nightly",
+      variant: "browser=Firefox",
+      resultUuid: "earlier-attempt",
+      status: "failed" as const,
+      startedAt: "2026-09-10T12:00:00Z",
+      duration: "220ms",
+      attempt: 1,
+      flaky: false,
+      retry: false
+    };
+    const result = {
+      ...demoM1Workspace.results[0]!,
+      launchId,
+      historyPoints: [
+        historical,
+        {
+          ...historical,
+          attempt: 2,
+          retry: true,
+          resultUuid: "exact-result",
+          status: "passed" as const
+        },
+        { ...historical, launchId: "", resultUuid: "no-launch" }
+      ]
+    };
+    await act(async () =>
+      root.render(
+        <LaunchesReferenceScreen
+          launchItems={demoM1Workspace.launchItems}
+          onOpenResult={onOpenResult}
+          projectId="project-sandbox"
+          results={[result]}
+          routeLaunchId={launchId}
+          routeResultId={result.id}
+          routeResultTab={tab}
+        />
+      )
+    );
+    const links = container.querySelectorAll<HTMLButtonElement>(`${selector} button`);
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute("aria-label")).toContain(historical.variant);
+    if (tab === "history") expect(links[0]!.textContent).toContain(historical.variant);
+    await act(async () => links[0]!.click());
+    expect(onOpenResult).toHaveBeenCalledExactlyOnceWith("exact-result", historical.launchId);
+  });
+
   it("opens all failed and broken results from the overview scope action", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
@@ -443,6 +501,40 @@ describe("launch results navigation", () => {
       )
     );
     expect(container.querySelector(".launches-reference-list-id")?.textContent).toBe("ID L-1289");
+  });
+
+  it("shows a real branch only when provided and summarizes completion without inventing a rate", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ kind: "thql-filter-list", items: [] })
+    } as Response);
+    const empty = {
+      id: "L-empty",
+      name: "New run",
+      state: "open",
+      members: 0,
+      defects: 0,
+      counters: { broken: 0, failed: 0, muted: 0, passed: 0, skipped: 0, unknown: 0 },
+      metadata: [],
+      createdAt: "2026-09-10T12:00:00Z"
+    };
+    const run = {
+      ...empty,
+      id: "L-closed",
+      state: "closed",
+      branch: "qa-nightly",
+      counters: { ...empty.counters, passed: 9, failed: 3 }
+    };
+    await act(async () =>
+      root.render(<LaunchesReferenceScreen launchItems={[empty, run]} results={[]} />)
+    );
+    const [first, second] = Array.from(container.querySelectorAll(".launches-reference-list-row"));
+    expect(first?.textContent).not.toContain("develop");
+    expect(first?.textContent).toContain("Результатов пока нет");
+    expect(first?.textContent).not.toContain("%");
+    expect(second?.textContent).toContain("qa-nightly");
+    expect(second?.textContent).toContain("75% успешно");
+    expect(second?.textContent).toContain("Результатов 12");
   });
 
   it("shows the complete UUID and opens each status filter directly from its segment", async () => {

@@ -17,39 +17,83 @@ export const screens = [
   {
     name: "dashboard-trend",
     hash: "#dashboard",
-    beforeNavigate: async (page) => {
-      await page.evaluate(() => {
-        sessionStorage.setItem("testhistory.dashboard.selectedLaunch:project-1", "L-1289");
-      });
-    },
     verify: async (page) => {
-      const points = page.locator(".project-launch-trend.is-compact .project-launch-trend__point");
+      const points = page.locator(".quality-hitboxes a");
       await points.first().waitFor();
-      if ((await points.count()) !== 5) {
-        throw new Error("Dashboard trend screenshot requires five launch points");
-      }
-      const labels = await points.locator(".project-launch-trend__name").allTextContents();
+      if ((await points.count()) !== 5) throw new Error("Missing launch trend points");
+      const labels = await points.evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("aria-label"))
+      );
       if (
         !labels[2]?.includes("восстановленный отчёт") ||
         !labels[0]?.includes("прервано (10 из 50)")
-      ) {
-        throw new Error("Dashboard trend screenshot is missing the long launch names");
-      }
-      const selectedId = await page
-        .locator(".dashboard-reference-launch-picker select")
-        .inputValue();
-      if (selectedId !== "L-1289") {
-        throw new Error(`Dashboard trend screenshot selected ${selectedId} instead of L-1289`);
-      }
-      const options = await page.locator(".dashboard-reference-launch-picker option").count();
-      if (options !== 5) {
-        throw new Error(`Dashboard trend screenshot requires five picker options, got ${options}`);
+      )
+        throw new Error("Missing long launch names");
+      await page.locator(".quality-change.loss").waitFor();
+    }
+  },
+  {
+    name: "dashboard-automation",
+    hash: "#dashboard/automation",
+    verify: async (page) => {
+      await page.locator(".coverage-plot input").waitFor({ state: "attached" });
+      await page.locator('.coverage-row[data-linked="true"]').first().waitFor();
+      await page.locator('.coverage-row[data-linked="false"]').first().waitFor();
+      if ((await page.locator(".coverage-row").count()) !== 18)
+        throw new Error("Missing manual cases in the coverage list");
+    }
+  },
+  {
+    name: "dialog-dashboard-widget-settings",
+    hash: "#dashboard/automation",
+    prepare: async (page) => {
+      await page.locator(".coverage-cases .board-widget-settings").click();
+      const dialog = page.getByRole("dialog");
+      await dialog.locator("textarea").fill('priority in ["critical", "high"] and linked = false');
+      await dialog.locator("select").first().selectOption("priority");
+      await dialog.locator("select").last().selectOption("desc");
+      await dialog.getByRole("button", { name: "Проверить запрос" }).click();
+      await dialog.getByText("Кейсов по запросу · 5").waitFor();
+      await dialog.locator(".board-edit-body").evaluate((body) => {
+        body.scrollTop = 0;
+      });
+    }
+  },
+  {
+    name: "dialog-dashboard-widget-conflict",
+    hash: "#dashboard/automation",
+    prepare: async (page) => {
+      await page.locator(".coverage-current .board-widget-settings").click();
+      const dialog = page.getByRole("dialog");
+      const title = "Покрытие важных кейсов";
+      await dialog.locator("[data-dialog-initial-focus]").fill(title);
+      await dialog.locator("textarea").fill('priority in ["critical", "high"]');
+      await dialog.getByRole("button", { name: "Сохранить", exact: true }).click();
+      await dialog.getByRole("alert").filter({ hasText: "другом устройстве" }).waitFor();
+      await page
+        .locator(".coverage-current h2")
+        .filter({ hasText: "Покрытие критичных кейсов" })
+        .waitFor();
+      if ((await dialog.locator("[data-dialog-initial-focus]").inputValue()) !== title) {
+        throw new Error("The conflicting widget draft was lost");
       }
     }
   },
   {
+    name: "dashboard-failures",
+    hash: "#dashboard/failures",
+    verify: async (page) => {
+      await page.locator(".triage-result").first().waitFor();
+      await page.locator(".triage-line").first().waitFor();
+      if (
+        (await page.locator(".dashboard-reference-launch-picker select").inputValue()) !== "L-1289"
+      )
+        throw new Error("Unexpected launch");
+    }
+  },
+  {
     name: "dashboard-owner-groups",
-    hash: "#dashboard",
+    hash: "#dashboard/widgets",
     beforeNavigate: seedDashboardOwnerWidgets,
     interact: async (page) => {
       if ((page.viewportSize()?.width ?? 1440) <= 600) {
@@ -78,9 +122,13 @@ export const screens = [
   },
   {
     name: "test-cases",
-    hash: "#case?list=1",
-    interact: async (page) => {
-      await page.getByRole("searchbox", { name: "THQL поиск тест-кейсов" }).fill("Оплата");
+    hash: "#case",
+    verify: async (page) => {
+      await page.locator('[data-case-id="TC-1042"]').waitFor();
+      await page.getByRole("navigation", { name: "Папки тест-кейсов" }).waitFor();
+      if ((await page.locator(".tc-detail-reference-row").count()) !== 25) {
+        throw new Error("Case catalog requires the first 25 records");
+      }
     }
   },
   { name: "launches", hash: "#launch" },
@@ -199,7 +247,38 @@ export const screens = [
     interact: showComparisonMatrix,
     verify: verifyComparisonMatrix
   },
-  { name: "selected-test-case", hash: "#case/PAY-1042/overview" },
+  {
+    name: "selected-test-case",
+    hash: "#case/TC-1042/overview",
+    verify: async (page) => {
+      await verifyVisibleCaseTab(page, "Обзор");
+      await page.locator(".case-specification li").first().waitFor();
+      const links = page.locator(".case-linked-automations button:enabled");
+      await links.filter({ hasText: "Результатов 12 · PAY-1042" }).waitFor();
+      await links.filter({ hasText: "Результатов 1 · MOB-0003" }).waitFor();
+      await page.getByText("Успешно 10 из 13", { exact: true }).waitFor({ state: "attached" });
+      await page
+        .getByText("Expected payment confirmation to be visible", { exact: true })
+        .first()
+        .waitFor();
+      const count = await page.locator(".tc-detail-reference-history-item:enabled").count();
+      if (count !== 7) throw new Error("Linked manual case requires seven navigable runs");
+    }
+  },
+  {
+    name: "test-case-editor",
+    hash: "#case/TC-1042/overview",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Изменить", exact: true }).first().click();
+      await page.locator('[name="stepAction"]').first().waitFor();
+      await page.evaluate(() => document.activeElement?.blur());
+    },
+    verify: async (page) => {
+      if ((await page.locator('[name="stepAction"]').count()) !== 4)
+        throw new Error("Case editor requires four steps");
+      await page.locator(".case-automation-list").waitFor();
+    }
+  },
   {
     name: "selected-test-case-scenario",
     hash: "#case/PAY-1042/overview",
@@ -226,12 +305,44 @@ export const screens = [
       }
     }
   },
-  { name: "selected-test-case-history", hash: "#case/PAY-1042/history" },
+  {
+    name: "selected-test-case-history",
+    hash: "#case/PAY-1042/history",
+    verify: async (page) => {
+      await verifyVisibleCaseTab(page, "История результатов");
+      await page.getByRole("heading", { name: "История результатов · 12" }).waitFor();
+    }
+  },
+  {
+    name: "selected-test-case-changes",
+    hash: "#case/TC-1042/changelog",
+    verify: async (page) => {
+      await verifyVisibleCaseTab(page, "Изменения");
+      await page.locator(".case-revisions__row mark", { hasText: "Товар доступен" }).waitFor();
+    }
+  },
   {
     name: "selected-test-case-defects",
     hash: "#case/PAY-1042/defects",
     verify: (page) => verifyVisibleCaseTab(page, "Дефекты")
   },
+  { name: "test-runs", hash: "#runs", verify: verifyRunList(7) },
+  {
+    name: "test-run",
+    hash: "#runs/run-48",
+    interact: async (page) => {
+      await page.getByRole("button", { name: "Комментарий", exact: true }).click();
+    },
+    verify: async (page) => {
+      await page.locator(".runs-case .runs-marks").first().waitFor();
+      const comment = await page.getByLabel("Комментарий к проверке").inputValue();
+      if (!comment.includes("PAY-337")) throw new Error("Missing failed case comment");
+      if ((await page.locator(".runs-case").count()) !== 9)
+        throw new Error("Run requires nine cases");
+    }
+  },
+  { name: "test-plans", hash: "#runs/plans", verify: verifyRunList(5) },
+  { name: "milestones", hash: "#runs/milestones", verify: verifyRunList(4) },
   { name: "defects-list", hash: "#defects" },
   { name: "defects", hash: "#defects/PAY-337" },
   { name: "automation", hash: "#automation" },
@@ -276,7 +387,7 @@ export const screens = [
   { name: "analytics", hash: "#analytics" },
   {
     name: "dialog-dashboard-widget-delete",
-    hash: "#dashboard",
+    hash: "#dashboard/widgets",
     beforeNavigate: async (page) => {
       await seedDashboardWidget(page);
     },
@@ -351,6 +462,15 @@ export const screens = [
     }
   }
 ];
+
+function verifyRunList(count) {
+  return async (page) => {
+    const items = page.locator(".runs-list > li");
+    await items.first().waitFor();
+    if ((await items.count()) !== count)
+      throw new Error("Expected " + count + " entries in " + page.url());
+  };
+}
 
 async function verifyVisibleCaseTab(page, label) {
   const tabs = page.getByRole("navigation", { name: "Вкладки тест-кейса" });

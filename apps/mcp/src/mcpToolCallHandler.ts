@@ -11,7 +11,8 @@ import { identityCorrectionAuditRead } from "./mcpIdentityCorrectionAudit.js";
 import { securityAuditRead } from "./mcpSecurityAudit.js";
 import { securityAuditExportEvaluateRead } from "./mcpSecurityAuditExportEvaluation.js";
 import { securityAuditExportLifecycleReplayInvariantRead } from "./mcpSecurityAuditExportLifecycle.js";
-import { summarizeHistoryRead, summarizeLaunchRead } from "./mcpLaunchResourceSummaries.js";
+import { summarizeLaunchRead } from "./mcpLaunchResourceSummaries.js";
+import { isTmsTool, callTmsTool } from "./mcpTmsHandler.js";
 import { defectMuteRead } from "./mcpDefectMuteStatus.js";
 import { defectMuteProjectionRead } from "./mcpDefectMuteProjection.js";
 import { defectMuteProjectionInvariantRead } from "./mcpDefectMuteProjectionInvariant.js";
@@ -27,13 +28,7 @@ import type { JsonRpcResponse } from "./mcpTypes.js";
 import { uploadPolicy } from "./mcpUploadPolicy.js";
 import { uploadSessionSchema } from "./mcpUploadSessionSchema.js";
 import { invalidParams } from "./mcpRpcUtils.js";
-import {
-  getRequiredString,
-  isRecord,
-  optionalString,
-  searchQueryArguments,
-  withQuery
-} from "./mcpValueUtils.js";
+import { getRequiredString, isRecord, searchQueryArguments, withQuery } from "./mcpValueUtils.js";
 
 export async function callTool(
   id: string | number | null,
@@ -41,6 +36,7 @@ export async function callTool(
 ): Promise<JsonRpcResponse> {
   const toolName = isRecord(params) && typeof params.name === "string" ? params.name : "";
   const argumentsValue = isRecord(params) && isRecord(params.arguments) ? params.arguments : {};
+  if (isTmsTool(toolName)) return callTmsTool(id, toolName, argumentsValue);
 
   if (toolName === "testhistory.health") {
     return {
@@ -153,35 +149,6 @@ export async function callTool(
     return jsonTextResult(id, await recentFailures(argumentsValue));
   }
 
-  if (toolName === "testhistory.test-cases.list" || toolName === "testhistory.test-cases.find") {
-    return textResult(
-      id,
-      await fetchApiJson(
-        argumentsValue.apiUrl,
-        withQuery("/api/v1/test-cases", {
-          projectId: optionalString(argumentsValue.projectId),
-          ...searchQueryArguments(argumentsValue)
-        })
-      )
-    );
-  }
-
-  if (toolName === "testhistory.test-case.history") {
-    const testCaseId = getRequiredString(argumentsValue, "testCaseId");
-    if (testCaseId.error !== undefined) {
-      return invalidParams(id, testCaseId.error);
-    }
-    const value = await fetchApiValue(
-      argumentsValue.apiUrl,
-      withQuery(`/api/v1/test-cases/${encodeURIComponent(testCaseId.value)}/history`, {
-        projectId: optionalString(argumentsValue.projectId),
-        limit: String(compactOptions(argumentsValue).limit),
-        cursor: optionalString(argumentsValue.cursor)
-      })
-    );
-    return jsonTextResult(id, summarizeHistoryRead(value, compactOptions(argumentsValue)));
-  }
-
   if (toolName === "testhistory.test-case.history.compare") {
     const payload = await historyCompareRead(argumentsValue);
     if (typeof payload === "string") {
@@ -217,22 +184,6 @@ export async function callTool(
       return invalidParams(id, payload);
     }
     return jsonTextResult(id, payload);
-  }
-
-  if (toolName === "testhistory.test-case.get") {
-    const testCaseId = getRequiredString(argumentsValue, "testCaseId");
-    if (testCaseId.error !== undefined) {
-      return invalidParams(id, testCaseId.error);
-    }
-    return textResult(
-      id,
-      await fetchApiJson(
-        argumentsValue.apiUrl,
-        withQuery(`/api/v1/test-cases/${encodeURIComponent(testCaseId.value)}`, {
-          projectId: optionalString(argumentsValue.projectId)
-        })
-      )
-    );
   }
 
   if (toolName === "testhistory.identity-corrections.audit") {

@@ -32,6 +32,7 @@
   TestCaseHistoryPoint,
   TestCaseIdentityAudit,
   TestCaseIdentityState,
+  TestCaseLink,
   TestResult,
   TestResultAttempt,
   WorkspaceListPage
@@ -56,6 +57,7 @@ import {
   workspaceInitialHistoryLimit
 } from "./m1WorkspaceHistoryReads.js";
 import {
+  caseListUrl,
   defectReadHeaders,
   emptyLaunchDetails,
   listPageParameters,
@@ -85,6 +87,7 @@ import {
 } from "./m1WorkspaceMappers.js";
 import {
   loadLatestTestCaseHistoryPage,
+  loadSelectedResultHistory,
   selectLatestTestCaseResultPoint
 } from "./m1WorkspaceTestCaseEvidence.js";
 
@@ -133,6 +136,9 @@ export type M1WorkspaceRouteScope =
   | "test-case-detail";
 
 export type LoadM1WorkspaceOptions = {
+  caseView?: "current" | "archived" | "manual" | "automated" | undefined;
+  caseFolder?: string | undefined;
+  includeFolders?: boolean;
   launchPageSize?: number | undefined;
   launchPageCursor?: string | undefined;
   listQuery?: string | undefined;
@@ -156,12 +162,18 @@ export async function loadM1Workspace(options: LoadM1WorkspaceOptions = {}): Pro
 
 export async function loadLaunchResultDetail(
   launchId: string,
-  resultId: string
+  resultId: string,
+  historyProjectId?: string
 ): Promise<TestResult> {
   const details = await getJson<ApiResultDetailsReadModel>(
     `/api/v1/launches/${encodeURIComponent(launchId)}/results/${encodeURIComponent(resultId)}`
   );
-  return { ...mapApiResult(details, details, undefined, undefined, undefined), launchId };
+  const result = { ...details, launchId };
+  const history =
+    historyProjectId === undefined
+      ? undefined
+      : await loadSelectedResultHistory(historyProjectId, result);
+  return { ...mapApiResult(result, result, undefined, undefined, history), launchId };
 }
 
 export async function resolveLaunchResultId(
@@ -171,6 +183,7 @@ export async function resolveLaunchResultId(
 ): Promise<string> {
   const normalizedTestCaseId = testCaseId?.trim();
   let cursor: string | undefined;
+  const candidates = new Set<string>();
   const visitedCursors = new Set<string>();
   do {
     const resultsPayload = await fetchLaunchResultPage(launchId, workspaceResultListLimit, cursor);
@@ -179,11 +192,10 @@ export async function resolveLaunchResultId(
       return exactResult.uuid;
     }
     if (normalizedTestCaseId !== undefined && normalizedTestCaseId !== "") {
-      const matchingTestCase = resultsPayload.items.find(
-        (result) => result.testCaseId === normalizedTestCaseId
-      );
-      if (matchingTestCase !== undefined) {
-        return matchingTestCase.uuid;
+      for (const result of resultsPayload.items) {
+        if (result.testCaseId === normalizedTestCaseId) {
+          candidates.add(result.uuid);
+        }
       }
     }
     cursor = resultsPayload.page?.nextCursor ?? undefined;
@@ -193,7 +205,8 @@ export async function resolveLaunchResultId(
     visitedCursors.add(cursor);
   } while (true);
 
-  return resultId;
+  // Only repair a stale link if it identifies a single unambiguous attempt.
+  return candidates.size === 1 ? [...candidates][0]! : resultId;
 }
 
 export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Promise<M1Workspace> {
@@ -311,74 +324,29 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
     });
   }
 
-  if (routeScope === "test-case-list") {
+  if (routeScope === "test-case-list" || routeScope === "test-case-detail") {
     const listPageSize = options.listPageSize ?? workspaceInitialTestCaseLimit;
-    const testCasesPayload = await getJson<ApiTestCaseListReadModel>(
-      `/api/v1/test-cases?${listPageParameters(listPageSize, listPageCursor, listQuery, project.id)}`
-    );
-
+    const listPath = caseListUrl(project.id, listPageSize, options);
+    const preferredTestCaseId =
+      routeScope === "test-case-detail" ? options.preferredTestCaseId : undefined;
+    if (routeScope === "test-case-detail" && !preferredTestCaseId?.trim()) {
+      throw new Error("No API test case selected");
+    }
+    const [testCasesPayload, selectedTestCase] = await Promise.all([
+      getJson<ApiTestCaseListReadModel>(listPath),
+      preferredTestCaseId === undefined
+        ? undefined
+        : loadTestCaseDetail(project.id, preferredTestCaseId)
+    ]);
     return mapTestCaseSummariesToWorkspace({
       launchDetails: catalogLaunchDetails,
       launches,
       testCases: testCasesPayload.items,
-      page: testCasesPayload.page
-    });
-  }
-
-  if (routeScope === "test-case-detail") {
-    const preferredTestCaseId = options.preferredTestCaseId;
-    if (preferredTestCaseId === undefined || preferredTestCaseId.trim().length === 0) {
-      throw new Error("No API test case selected");
-    }
-
-    const listPageSize = options.listPageSize ?? workspaceInitialTestCaseLimit;
-    const [testCasesPayload, testCase, history] = await Promise.all([
-      getJson<ApiTestCaseListReadModel>(
-        `/api/v1/test-cases?${listPageParameters(listPageSize, listPageCursor, listQuery, project.id)}`
-      ),
-      getJson<ApiTestCaseSummaryReadModel>(
-        `/api/v1/test-cases/${encodeURIComponent(
-          preferredTestCaseId
-        )}?projectId=${encodeURIComponent(project.id)}`
-      ),
-      getJson<ApiTestCaseHistoryPageReadModel>(
-        `/api/v1/test-cases/${encodeURIComponent(
-          preferredTestCaseId
-        )}/history?projectId=${encodeURIComponent(project.id)}&limit=${workspaceInitialHistoryLimit}`
-      )
-    ]);
-    const latestHistory = await loadLatestTestCaseHistoryPage(
-      project.id,
-      preferredTestCaseId,
-      history
-    );
-    const hydratedTestCase =
-      latestHistory.points.length > 0 ? { ...testCase, history: latestHistory.points } : testCase;
-    const latestPoint = selectLatestTestCaseResultPoint(hydratedTestCase.history ?? []);
-    const latestResult =
-      latestPoint === undefined
-        ? undefined
-        : await getJson<ApiResultDetailsReadModel>(
-            `/api/v1/launches/${encodeURIComponent(latestPoint.launchId)}/results/${encodeURIComponent(latestPoint.resultUuid)}`
-          ).catch(() => undefined);
-    const mappedWorkspace = mapTestCaseSummariesToWorkspace({
-      launchDetails: catalogLaunchDetails,
-      launches,
-      testCases: testCasesPayload.items,
+      folders: testCasesPayload.folders,
+      canWrite: testCasesPayload.canWrite,
       page: testCasesPayload.page,
-      selectedTestCase: hydratedTestCase
+      selectedTestCase
     });
-    const selectedTestCaseDetail = mapApiTestCaseSummary(
-      hydratedTestCase,
-      latestResult?.uuid === latestPoint?.resultUuid ? latestResult : undefined
-    );
-    return {
-      ...mappedWorkspace,
-      selectedTestCaseDetail,
-      results: mappedWorkspace.results.map((result) =>
-        result.id === selectedTestCaseDetail.id ? selectedTestCaseDetail : result
-      )
-    };
   }
 
   if (selectedLaunch === undefined) {
@@ -407,7 +375,10 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
       resultQuery,
       resultStatusFilter
     );
-    const listedResult = resultsPayload.items.find((result) => result.uuid === preferredResultId);
+    const selectedIndex = resultsPayload.items.findIndex(
+      (result) => result.uuid === preferredResultId
+    );
+    const listedResult = resultsPayload.items[selectedIndex];
     const selectedResultDetails = await loadSelectedResultDetails(
       selectedLaunch.id,
       preferredResultId,
@@ -422,9 +393,18 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
       resultsPayload.items.slice(0, workspaceInitialResultHydrationLimit),
       prefetchedDetails.slice(0, workspaceInitialResultHydrationLimit)
     );
-    const selectedIsHydrated = resultsPayload.items
-      .slice(0, workspaceInitialResultHydrationLimit)
-      .some((result) => result.uuid === selectedResultDetails?.uuid);
+    const selectedIsHydrated =
+      selectedIndex >= 0 && selectedIndex < workspaceInitialResultHydrationLimit;
+    const firstPage = hydrationReads.historyReads[selectedIndex];
+    const selectedHistory =
+      selectedResultDetails && (!selectedIsHydrated || firstPage)
+        ? await loadSelectedResultHistory(
+            project.id,
+            { ...selectedResultDetails, launchId: selectedLaunch.id },
+            firstPage
+          )
+        : undefined;
+    if (selectedIndex >= 0) hydrationReads.historyReads[selectedIndex] = selectedHistory;
 
     return mapLaunchDetailsToWorkspace({
       ...hydrationReads,
@@ -441,9 +421,9 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
               ...mapApiResult(
                 selectedResultDetails,
                 selectedResultDetails,
-                undefined,
-                undefined,
-                undefined
+                hydrationReads.permissionAuditReads[selectedIndex],
+                hydrationReads.permissionAuditInvariantReads[selectedIndex],
+                selectedHistory
               ),
               launchId: selectedLaunch.id
             }
@@ -477,6 +457,35 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
     launches,
     resultPage
   });
+}
+
+async function loadTestCaseDetail(projectId: string, testCaseId: string): Promise<TestResult> {
+  const path = `/api/v1/test-cases/${encodeURIComponent(testCaseId)}`;
+  const scope = `projectId=${encodeURIComponent(projectId)}`;
+  const summary = await getJson<ApiTestCaseSummaryReadModel>(`${path}?${scope}`);
+  // Current API embeds all attempts. Only older responses require a separate paged read.
+  if (summary.history === undefined && summary.totalResults !== 0) {
+    const page = await getJson<ApiTestCaseHistoryPageReadModel>(
+      `${path}/history?${scope}&limit=${workspaceInitialHistoryLimit}`
+    );
+    summary.history = (await loadLatestTestCaseHistoryPage(projectId, testCaseId, page)).points;
+  }
+  const latest = selectLatestTestCaseResultPoint(summary.history ?? [], summary.lastSeenAt);
+  const result =
+    latest === undefined
+      ? undefined
+      : await getJson<ApiResultDetailsReadModel>(
+          `/api/v1/launches/${encodeURIComponent(latest.launchId)}/results/${encodeURIComponent(latest.resultUuid)}`
+        ).catch(() => undefined);
+  return mapApiTestCaseSummary(
+    summary,
+    result?.uuid === latest?.resultUuid &&
+      (!result?.launchId || result.launchId === latest?.launchId) &&
+      (!result?.projectId || result.projectId === projectId)
+      ? result
+      : undefined,
+    latest
+  );
 }
 
 async function fetchLaunchResultPage(

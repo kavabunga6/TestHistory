@@ -21,7 +21,6 @@ import { useWorkspaceRoute } from "./useWorkspaceRoute.js";
 import {
   deleteLaunchFromApi,
   deleteDefectFromApi,
-  deprecateTestCaseFromApi,
   quarantineResultFromApi,
   removeResultFromQuarantineApi,
   unlinkResultFromDefectApi
@@ -29,6 +28,7 @@ import {
 import {
   findLaunchIdForResult,
   getResultIdsForLaunch,
+  routeAfterCaseSave,
   type WorkspaceMode
 } from "./workspaceRouting.js";
 import {
@@ -85,6 +85,7 @@ function App() {
   const projectSelection = useProjectSelection(currentUser?.id);
   const canDeleteEntities = useProjectDeleteAccess(currentUser, projectSelection.selectedProjectId);
   const {
+    caseFolders,
     listPageIndex,
     listPageSize,
     listQuery,
@@ -162,9 +163,11 @@ function App() {
         setWorkspace(emptyM1Workspace);
         setSelectedId("");
       }
-      setRoute({ mode: nextMode });
+      setRoute(
+        nextMode === "case" ? { mode: nextMode, caseView: route.caseView } : { mode: nextMode }
+      );
     },
-    [route.mode, setRoute, setSelectedId, setWorkspace]
+    [route.mode, route.caseView, setRoute, setSelectedId, setWorkspace]
   );
   const requireCurrentUser = (action: () => void) => {
     if (currentUser !== undefined) {
@@ -219,36 +222,6 @@ function App() {
         confirmLabel: "Удалить",
         title: "Удалить запуск?",
         onConfirm: () => void performDeleteLaunch(launchId)
-      });
-    });
-  };
-  const performDeleteTestCase = async (resultId: string) => {
-    try {
-      const receipt = await deprecateTestCaseFromApi(resultId);
-      setWorkspace((currentWorkspace) =>
-        updateWorkspaceResults(currentWorkspace, (result) =>
-          result.id === resultId
-            ? {
-                ...result,
-                deletedAt: receipt.updatedAt,
-                deletedReason: "Тест-кейс переведён в архивный статус",
-                workflow: "Deprecated"
-              }
-            : result
-        )
-      );
-    } catch (error) {
-      setApiState(toApiErrorState(error));
-    }
-  };
-  const deleteTestCase = (resultId: string) => {
-    requireCurrentUser(() => {
-      const result = findWorkspaceResult(workspace, resultId);
-      setConfirmDeleteRequest({
-        body: `Тест-кейс${result?.name ? ` "${result.name}"` : ""} будет помечен как удаленный и исключен из активного списка.`,
-        confirmLabel: "Удалить тест-кейс",
-        title: "Удалить тест-кейс?",
-        onConfirm: () => void performDeleteTestCase(resultId)
       });
     });
   };
@@ -498,7 +471,7 @@ function App() {
       >
         <WorkspaceSurface
           apiState={apiState}
-          currentUserId={currentUser.id}
+          currentUser={currentUser}
           defectRouteId={route.defectId}
           launchRouteId={route.launchId}
           launchRouteQuery={route.launchQuery}
@@ -508,6 +481,29 @@ function App() {
           mode={route.mode}
           projectSelection={projectSelection}
           settingsRouteTab={route.settingsTab}
+          dashboardTab={route.dashboardTab}
+          caseFromCoverage={route.caseFromCoverage}
+          caseView={route.caseView ?? "current"}
+          caseFolders={caseFolders}
+          onCaseViewChange={(caseView) => {
+            if (route.caseView === caseView) return;
+            setRoute({ mode: "case", caseView });
+          }}
+          onCaseSaved={
+            workspace.canWriteTestCases
+              ? (id, action) => {
+                  const next = routeAfterCaseSave(route, id, action);
+                  if (!next) return void refreshWorkspace();
+                  if (action === "archive") setWorkspace(emptyM1Workspace);
+                  else {
+                    setListQuery("");
+                    setListPageIndex(0);
+                  }
+                  setRoute(next, action === "archive");
+                }
+              : undefined
+          }
+          runsRoute={route.runsRoute}
           testCaseRouteId={route.testCaseId}
           testCaseRouteTab={route.testCaseTab}
           selectedId={route.mode === "case" ? (route.testCaseId ?? "") : selectedId}
@@ -539,6 +535,7 @@ function App() {
             if (route.mode === "case") {
               setRoute({
                 mode: "case",
+                caseView: route.caseView,
                 testCaseId: id,
                 testCaseTab: route.testCaseTab ?? "overview"
               });
@@ -587,7 +584,7 @@ function App() {
                 resultTab: "overview"
               });
             };
-            if (targetTestCaseId === undefined) {
+            if (route.mode === "case" || targetTestCaseId === undefined) {
               openResult(id);
               return;
             }
@@ -597,7 +594,9 @@ function App() {
           }}
           onOpenLaunchResultsByTag={(tag, resultId) => {
             const launchId =
-              findLaunchIdForResult(workspace.results, resultId) ?? workspace.launchItems[0]?.id;
+              workspace.selectedTestCaseDetail?.id === resultId
+                ? workspace.selectedTestCaseDetail.historyPoints?.[0]?.launchId
+                : findLaunchIdForResult(workspace.results, resultId);
             if (launchId === undefined || launchId === "") {
               return;
             }
@@ -636,14 +635,18 @@ function App() {
             setTypographyDialogOpen(true);
           }}
           onOpenTestCaseTab={(tab) =>
-            setRoute({ mode: "case", testCaseId: route.testCaseId ?? selectedId, testCaseTab: tab })
+            setRoute({
+              ...route,
+              mode: "case",
+              testCaseId: route.testCaseId ?? selectedId,
+              testCaseTab: tab
+            })
           }
-          onOpenTestCase={(id) =>
-            setRoute({ mode: "case", testCaseId: id, testCaseTab: "overview" })
+          onOpenTestCase={(id, caseView) =>
+            setRoute({ mode: "case", caseView: caseView ?? route.caseView, testCaseId: id })
           }
           onDeleteDefect={canDeleteEntities ? deleteDefect : undefined}
           onDeleteLaunch={canDeleteEntities ? deleteLaunch : undefined}
-          onDeleteTestCase={canDeleteEntities ? deleteTestCase : undefined}
           onToggleMuteResult={toggleMuteResult}
           onUnlinkResultDefect={canDeleteEntities ? unlinkResultDefect : undefined}
         />

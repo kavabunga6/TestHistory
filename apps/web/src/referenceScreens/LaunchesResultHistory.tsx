@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import type { TestCaseHistoryPoint, TestResult } from "../m1Workspace.js";
 import { getCurrentRunAttempts } from "../resultHistory.js";
 import {
@@ -5,18 +6,39 @@ import {
   formatHistoryRailLabel,
   formatStatus
 } from "./LaunchesReferenceFormatters.js";
-import { getHistoryPoints, resolveHistoryResultId } from "./LaunchesReferenceModel.js";
+import { getHistoryPoints } from "./LaunchesReferenceModel.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
-export function ResultHistoryTab({
-  onSelectResult,
-  result,
-  results
-}: {
-  onSelectResult: ((id: string) => void) | undefined;
+
+export type OpenHistoricalResult = (resultUuid: string, launchId: string) => void;
+type HistoryProps = {
+  onSelectResult: OpenHistoricalResult | undefined;
   result: TestResult;
-  results: TestResult[];
-}) {
+};
+
+function historyButtonProps(
+  point: TestCaseHistoryPoint,
+  onSelect: OpenHistoricalResult | undefined
+) {
+  const label = [
+    point.launchName,
+    point.variant,
+    formatStatus(point.status),
+    formatHistoryDate(point.startedAt),
+    formatResultDuration(point.duration),
+    point.flaky ? "нестабилен" : ""
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    "aria-label": label,
+    title: onSelect ? label : "Навигация к результату недоступна в этом контексте",
+    disabled: onSelect === undefined,
+    onClick: () => onSelect?.(point.resultUuid, point.launchId)
+  };
+}
+
+export function ResultHistoryTab({ onSelectResult, result }: HistoryProps) {
   const historyPoints = getHistoryPoints(result);
 
   return (
@@ -24,14 +46,9 @@ export function ResultHistoryTab({
       <section>
         <h4>История результатов</h4>
         <p className="launches-reference-history-note">
-          Здесь показан один итоговый результат теста для каждого запуска.
+          В каждом запуске показана последняя попытка для каждого набора параметров.
         </p>
-        <HistoryList
-          result={result}
-          results={results}
-          points={historyPoints}
-          onSelectResult={onSelectResult}
-        />
+        <HistoryList result={result} points={historyPoints} onSelectResult={onSelectResult} />
       </section>
     </div>
   );
@@ -51,43 +68,35 @@ export function ResultRetriesTab({ result }: { result: TestResult }) {
   );
 }
 
-export function HistoryRail({
-  onSelectResult,
-  result,
-  results
-}: {
-  onSelectResult: ((id: string) => void) | undefined;
-  result: TestResult;
-  results: TestResult[];
-}) {
+export function HistoryRail({ onSelectResult, result }: HistoryProps) {
   const points = getHistoryPoints(result).slice(0, 7);
 
   if (points.length === 0) {
-    return <p className="launches-reference-muted">История пока пустая.</p>;
+    return (
+      <h4>
+        <span className="launches-reference-muted">История результатов</span>
+      </h4>
+    );
   }
 
   return (
-    <div className="launches-reference-history-rail" aria-label="Последние запуски теста">
-      {points.map((point, index) => (
-        <button
-          key={`${point.resultUuid}-${index}`}
-          type="button"
-          disabled={onSelectResult === undefined}
-          aria-label={`${formatStatus(point.status)}, ${point.launchName}, ${formatHistoryRailLabel(point)}, ${formatResultDuration(point.duration)}`}
-          title={
-            onSelectResult === undefined
-              ? "Навигация к результату недоступна в этом контексте"
-              : point.launchName
-          }
-          onClick={() => onSelectResult?.(resolveHistoryResultId(results, result, point))}
-        >
-          <span className={`launches-reference-history-status ${point.status}`}>
-            {formatStatus(point.status)}
-          </span>
-          <span className="launches-reference-history-date">{formatHistoryRailLabel(point)}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      <h4>История результатов</h4>
+      <div className="launches-reference-history-rail" aria-label="Последние запуски теста">
+        {points.map((point, index) => (
+          <button
+            key={`${point.resultUuid}-${index}`}
+            type="button"
+            {...historyButtonProps(point, onSelectResult)}
+          >
+            <span className={`launches-reference-history-status ${point.status}`}>
+              {formatStatus(point.status)}
+            </span>
+            <span className="launches-reference-history-date">{formatHistoryRailLabel(point)}</span>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -129,13 +138,9 @@ function RetryAttemptsSection({ result }: { result: TestResult }) {
 function HistoryList({
   onSelectResult,
   points,
-  result,
-  results
-}: {
-  onSelectResult: ((id: string) => void) | undefined;
+  result
+}: HistoryProps & {
   points: TestCaseHistoryPoint[];
-  result: TestResult;
-  results: TestResult[];
 }) {
   if (points.length === 0) {
     return <p className="launches-reference-muted">История пока пустая.</p>;
@@ -143,22 +148,16 @@ function HistoryList({
 
   return (
     <div className="launches-reference-history-table" aria-label="История запусков теста">
-      <div className="launches-reference-history-table-head" aria-hidden="true">
-        <span>Статус</span>
-        <span>Запуск</span>
-        <span>Длительность</span>
-      </div>
       {points.map((point, index) => (
         <button
           key={`${point.resultUuid}-${index}`}
           type="button"
-          disabled={onSelectResult === undefined}
-          title={
-            onSelectResult === undefined
-              ? "Навигация к результату недоступна в этом контексте"
+          aria-current={
+            point.launchId === result.launchId && point.resultUuid === result.id
+              ? "true"
               : undefined
           }
-          onClick={() => onSelectResult?.(resolveHistoryResultId(results, result, point))}
+          {...historyButtonProps(point, onSelectResult)}
         >
           <span className={`launches-reference-status-mark ${point.status}`}>
             <StatusIcon status={point.status} />
@@ -170,8 +169,10 @@ function HistoryList({
               {point.startedAt ? ` · ${formatHistoryDate(point.startedAt)}` : ""}
               {point.flaky ? " · нестабилен" : ""}
             </small>
+            {point.variant && <small>{point.variant}</small>}
           </span>
           <em>{formatResultDuration(point.duration)}</em>
+          {onSelectResult && <ChevronRight size={16} aria-hidden="true" />}
         </button>
       ))}
     </div>

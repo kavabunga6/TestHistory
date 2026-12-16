@@ -25,7 +25,8 @@ describe("test case navigation", () => {
     );
 
     expect(markup).toContain("Case 50");
-    expect(markup).toContain('class="tc-detail-reference-row selected');
+    expect(markup).toContain("case-detail-page");
+    expect(markup).not.toContain("tc-detail-reference-list-panel");
     expect(markup).not.toContain("Case 49");
   });
 
@@ -245,8 +246,15 @@ describe("test case navigation", () => {
       />
     );
 
-    expect(markup).toContain("1–1 из 100");
-    expect(markup).toContain("Выбранный кейс вне текущей страницы");
+    const catalog = renderToStaticMarkup(
+      <TestCaseDetailReferenceScreen
+        results={[result]}
+        page={{ limit: 25, offset: 0, returned: 1, total: 100 }}
+      />
+    );
+    expect(catalog).toContain("1–1 из 100");
+    expect(markup).not.toContain("case-pager");
+    expect(markup).not.toContain("tc-detail-reference-list-panel");
     expect(markup).toContain("ID тест-кейса: case-later");
   });
 });

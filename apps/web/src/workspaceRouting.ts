@@ -3,6 +3,7 @@ import type { M1Workspace, ResultStatus, TestResult } from "./m1Workspace.js";
 export type WorkspaceMode =
   | "projects"
   | "dashboard"
+  | "runs"
   | "case"
   | "launch"
   | "defects"
@@ -11,7 +12,14 @@ export type WorkspaceMode =
   | "analytics"
   | "settings";
 
+export type CaseView = "current" | "manual" | "automated" | "archived";
+export type DashboardTab = "quality" | "automation" | "failures" | "widgets";
+
 export type WorkspaceRoute = {
+  dashboardTab?: DashboardTab | undefined;
+  caseFromCoverage?: boolean | undefined;
+  runsRoute?: string | undefined;
+  caseView?: CaseView | undefined;
   defectId?: string | undefined;
   launchId?: string | undefined;
   launchQuery?: string | undefined;
@@ -24,10 +32,30 @@ export type WorkspaceRoute = {
   testCaseTab?: string | undefined;
 };
 
+export type CaseSaveAction = "create" | "edit" | "archive" | "restore" | "quick";
+
+// An unchanged selection should refresh in place, keeping the query, tab and scroll position.
+export function routeAfterCaseSave(
+  route: WorkspaceRoute,
+  id: string,
+  action: CaseSaveAction
+): WorkspaceRoute | undefined {
+  if (action === "edit" || action === "quick") return undefined;
+  if (action === "archive") return { mode: "case", caseView: route.caseView };
+  if (
+    action === "restore" &&
+    route.testCaseId === id &&
+    (route.caseView ?? "current") === "current"
+  )
+    return undefined;
+  return { mode: "case", testCaseId: id, testCaseTab: "overview" };
+}
+
 export const modeLabels: Record<WorkspaceMode, string> = {
   projects: "Проекты",
   dashboard: "Дашборды",
   case: "Тест-кейсы",
+  runs: "Тест-раны",
   launch: "Запуски",
   defects: "Дефекты",
   jobs: "Задачи",
@@ -40,6 +68,7 @@ export const readyWorkspaceModes: WorkspaceMode[] = [
   "projects",
   "dashboard",
   "case",
+  "runs",
   "launch",
   "defects",
   "automation",
@@ -52,6 +81,7 @@ const referenceWorkspaceModes: WorkspaceMode[] = [
   "dashboard",
   "launch",
   "case",
+  "runs",
   "defects",
   "automation",
   "analytics",
@@ -135,16 +165,31 @@ export function getRouteFromHash(hash: string): WorkspaceRoute {
   const normalized = modeSegment === "jobs" ? "launch" : modeSegment;
   if (normalized in modeLabels) {
     const mode = normalized as WorkspaceMode;
+    if (
+      mode === "dashboard" &&
+      (firstSegment === "automation" || firstSegment === "failures" || firstSegment === "widgets")
+    ) {
+      return { mode, dashboardTab: firstSegment };
+    }
+    if (mode === "runs") return { mode, runsRoute: firstSegment || undefined };
     if (mode === "settings") {
       return { mode, settingsTab: firstSegment || undefined };
     }
     if (mode === "case") {
-      if (isTestCaseTabSegment(firstSegment)) {
-        return { mode, testCaseTab: firstSegment };
+      const view = new URLSearchParams(search).get("view");
+      const caseView: CaseView | undefined =
+        view === "archived" || view === "manual" || view === "automated" ? view : undefined;
+      if (secondSegment === undefined && isTestCaseTabSegment(firstSegment)) {
+        return { mode, caseView, testCaseTab: firstSegment };
       }
 
       return {
         mode,
+        caseView,
+        runsRoute: new URLSearchParams(search).get("run") || undefined,
+        ...(firstSegment && new URLSearchParams(search).get("from") === "coverage"
+          ? { caseFromCoverage: true }
+          : {}),
         testCaseId: firstSegment || undefined,
         testCaseTab: secondSegment || undefined
       };
@@ -189,6 +234,9 @@ export function getRouteFromHash(hash: string): WorkspaceRoute {
 }
 
 export function getHashFromRoute(route: WorkspaceRoute): string {
+  if (route.mode === "dashboard" && route.dashboardTab && route.dashboardTab !== "quality") {
+    return "#dashboard/" + route.dashboardTab;
+  }
   if (route.mode === "launch" && route.launchId !== undefined && route.launchId !== "") {
     const launchPath = `#launch/${encodeURIComponent(route.launchId)}`;
     const withQuery = (path: string) => {
@@ -218,16 +266,17 @@ export function getHashFromRoute(route: WorkspaceRoute): string {
     return `#settings/${encodeURIComponent(route.settingsTab)}`;
   }
 
-  if (route.mode === "case" && route.testCaseTab !== undefined && route.testCaseTab !== "") {
-    if (route.testCaseId !== undefined && route.testCaseId !== "") {
-      return `#case/${encodeURIComponent(route.testCaseId)}/${encodeURIComponent(route.testCaseTab)}`;
-    }
-
-    return `#case/${encodeURIComponent(route.testCaseTab)}`;
-  }
-
-  if (route.mode === "case" && route.testCaseId !== undefined && route.testCaseId !== "") {
-    return `#case/${encodeURIComponent(route.testCaseId)}`;
+  if (route.mode === "runs" && route.runsRoute)
+    return "#runs/" + encodeURIComponent(route.runsRoute);
+  if (route.mode === "case") {
+    const id = route.testCaseId ? "/" + encodeURIComponent(route.testCaseId) : "";
+    const tab = route.testCaseTab || (isTestCaseTabSegment(route.testCaseId) ? "overview" : "");
+    const params = new URLSearchParams();
+    if (route.caseView && route.caseView !== "current") params.set("view", route.caseView);
+    if (route.runsRoute) params.set("run", route.runsRoute);
+    else if (route.caseFromCoverage && route.testCaseId) params.set("from", "coverage");
+    const view = params.size ? "?" + params.toString() : "";
+    return "#case" + id + (tab ? "/" + encodeURIComponent(tab) : "") + view;
   }
 
   if (route.mode === "defects" && route.defectId !== undefined && route.defectId !== "") {

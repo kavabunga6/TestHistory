@@ -12,14 +12,18 @@ import {
 } from "@testhistory/domain";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppStore } from "../store.js";
+import { serializeWrites } from "../serializeWrites.js";
 import {
   actorIdHeader,
   authorizeProjectMutation,
   authorizeProjectVisibilityRead
 } from "./project-auth.js";
 import { appendStoreSecurityAuditEvents } from "./projectSettings.js";
+import { validateCaseThql } from "./caseSelector.js";
+import { registerTestRunRoutes } from "./testRuns.js";
+import { planningWriteDenial } from "./testPlanningAccess.js";
+import { projectParams, selectorSchema, validateSelectorInput } from "./testPlanningSchemas.js";
 
-const planWriteRoles: readonly ProjectRole[] = ["owner", "maintainer", "editor"];
 const jobWriteRoles: readonly ProjectRole[] = ["owner", "maintainer", "editor", "ci"];
 
 type TestPlanBody = {
@@ -48,6 +52,7 @@ type AutomationJobPatch = Partial<
 >;
 
 export async function registerAutomationRoutes(app: FastifyInstance, store: AppStore) {
+  registerTestRunRoutes(app, store);
   app.get<{
     Params: { projectId: string };
     Querystring: { status?: TestPlanStatus; limit?: number; cursor?: string };
@@ -60,27 +65,29 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
       const denied = authorizeProjectVisibilityRead(request, project, "test-cases:read");
       if (denied) return reply.code(403).send(denied);
       const page = await store.repositories.testPlans.listByProject(project.id, request.query);
-      return { kind: "test-plan-list", ...page };
+      return { kind: "test-plan-list", ...page, canWrite: !planningWriteDenial(request, project) };
     }
   );
 
   app.post<{ Params: { projectId: string }; Body: TestPlanBody }>(
     "/api/v1/projects/:projectId/test-plans",
-    { schema: { ...planMutationSchema, body: testPlanBodySchema(["name", "selector"]) } },
+    {
+      schema: { ...planMutationSchema, body: testPlanBodySchema(["name", "selector"]) },
+      preValidation: validateSelectorInput
+    },
     async (request, reply) => {
       const project = store.projects.get(request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeProjectMutation(
+      const denied = planningWriteDenial(
         request,
         project,
-        "test-cases:write",
-        planWriteRoles,
         "Actor role is not allowed to manage test plans"
       );
       if (denied) return reply.code(403).send(denied);
       let selector: AutomatedTestSelector;
       try {
         selector = normalizeAutomatedTestSelector(request.body.selector);
+        validateCaseThql(selector.thql);
       } catch (error) {
         return reply.code(400).send({ message: (error as Error).message });
       }
@@ -120,42 +127,51 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
 
   app.patch<{ Params: { projectId: string; planId: string }; Body: TestPlanPatch }>(
     "/api/v1/projects/:projectId/test-plans/:planId",
-    { schema: { ...planItemSchema, body: testPlanBodySchema([]) } },
+    {
+      schema: { ...planItemSchema, body: testPlanBodySchema([]) },
+      preValidation: validateSelectorInput
+    },
     async (request, reply) => {
       const project = store.projects.get(request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeProjectMutation(
+      const denied = planningWriteDenial(
         request,
         project,
-        "test-cases:write",
-        planWriteRoles,
         "Actor role is not allowed to manage test plans"
       );
       if (denied) return reply.code(403).send(denied);
-      const plan = await store.repositories.testPlans.findById(project.id, request.params.planId);
-      if (!plan) return reply.code(404).send({ message: "Test plan not found" });
-      if (request.body.selector !== undefined) {
-        try {
-          plan.selector = normalizeAutomatedTestSelector(request.body.selector);
-        } catch (error) {
-          return reply.code(400).send({ message: (error as Error).message });
+      return serializeWrites(store.testPlans, [request.params.planId], async () => {
+        const current = await store.repositories.testPlans.findById(
+          project.id,
+          request.params.planId
+        );
+        if (!current) return reply.code(404).send({ message: "Test plan not found" });
+        const plan = { ...current };
+        if (request.body.selector !== undefined) {
+          try {
+            const selector = normalizeAutomatedTestSelector(request.body.selector);
+            validateCaseThql(selector.thql);
+            plan.selector = selector;
+          } catch (error) {
+            return reply.code(400).send({ message: (error as Error).message });
+          }
         }
-      }
-      if (request.body.name !== undefined) plan.name = request.body.name.trim();
-      if (request.body.status !== undefined) plan.status = request.body.status;
-      assignOptionalText(plan, "description", request.body.description);
-      assignOptionalText(plan, "launchNameTemplate", request.body.launchNameTemplate);
-      plan.updatedAt = new Date().toISOString();
-      plan.version += 1;
-      await store.repositories.testPlans.save(plan);
-      store.testPlans.set(plan.id, plan);
-      await auditAutomationMutation(
-        store,
-        request,
-        plan,
-        plan.status === "archived" ? "test-plan.archived" : "test-plan.updated"
-      );
-      return plan;
+        if (request.body.name !== undefined) plan.name = request.body.name.trim();
+        if (request.body.status !== undefined) plan.status = request.body.status;
+        assignOptionalText(plan, "description", request.body.description);
+        assignOptionalText(plan, "launchNameTemplate", request.body.launchNameTemplate);
+        plan.updatedAt = new Date().toISOString();
+        plan.version += 1;
+        await store.repositories.testPlans.save(plan);
+        store.testPlans.set(plan.id, plan);
+        await auditAutomationMutation(
+          store,
+          request,
+          plan,
+          plan.status === "archived" ? "test-plan.archived" : "test-plan.updated"
+        );
+        return plan;
+      });
     }
   );
 
@@ -165,23 +181,26 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
     async (request, reply) => {
       const project = store.projects.get(request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeProjectMutation(
+      const denied = planningWriteDenial(
         request,
         project,
-        "test-cases:write",
-        planWriteRoles,
         "Actor role is not allowed to archive test plans"
       );
       if (denied) return reply.code(403).send(denied);
-      const plan = await store.repositories.testPlans.findById(project.id, request.params.planId);
-      if (!plan) return reply.code(404).send({ message: "Test plan not found" });
-      plan.status = "archived";
-      plan.updatedAt = new Date().toISOString();
-      plan.version += 1;
-      await store.repositories.testPlans.save(plan);
-      store.testPlans.set(plan.id, plan);
-      await auditAutomationMutation(store, request, plan, "test-plan.archived");
-      return reply.code(204).send();
+      return serializeWrites(store.testPlans, [request.params.planId], async () => {
+        const current = await store.repositories.testPlans.findById(
+          project.id,
+          request.params.planId
+        );
+        if (!current) return reply.code(404).send({ message: "Test plan not found" });
+        const plan: TestPlan = { ...current, status: "archived" };
+        plan.updatedAt = new Date().toISOString();
+        plan.version += 1;
+        await store.repositories.testPlans.save(plan);
+        store.testPlans.set(plan.id, plan);
+        await auditAutomationMutation(store, request, plan, "test-plan.archived");
+        return reply.code(204).send();
+      });
     }
   );
 
@@ -360,11 +379,6 @@ function jobOptionalFields(source: {
   };
 }
 
-const projectParams = {
-  type: "object",
-  required: ["projectId"],
-  properties: { projectId: { type: "string", minLength: 1 } }
-} as const;
 const planParams = {
   type: "object",
   required: ["projectId", "planId"],
@@ -381,19 +395,6 @@ const jobParams = {
     jobId: { type: "string", minLength: 1 }
   }
 } as const;
-const selectorSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    thql: { type: "string", minLength: 1, maxLength: 4000 },
-    testCaseIds: {
-      type: "array",
-      maxItems: 10000,
-      items: { type: "string", minLength: 1, maxLength: 200 }
-    },
-    tags: { type: "array", maxItems: 200, items: { type: "string", minLength: 1, maxLength: 100 } }
-  }
-} as const;
 const planStatusSchema = { type: "string", enum: ["active", "disabled", "archived"] } as const;
 function testPlanBodySchema(required: string[]) {
   return {
@@ -401,7 +402,7 @@ function testPlanBodySchema(required: string[]) {
     additionalProperties: false,
     required,
     properties: {
-      name: { type: "string", minLength: 1, maxLength: 200 },
+      name: { type: "string", pattern: "\\S", minLength: 1, maxLength: 200 },
       description: { type: "string", maxLength: 4000 },
       selector: selectorSchema,
       launchNameTemplate: { type: "string", maxLength: 300 },

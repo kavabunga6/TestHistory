@@ -19,21 +19,15 @@ export async function deleteLaunchFromApi(launchId: string): Promise<LaunchDelet
   });
 }
 
-export type DeprecatedTestCaseReceipt = {
-  id: string;
-  updatedAt: string;
-  workflowStatus: "deprecated";
-};
-
-export async function deprecateTestCaseFromApi(
-  testCaseId: string
-): Promise<DeprecatedTestCaseReceipt> {
-  return requestJson<DeprecatedTestCaseReceipt>(
-    `/api/v1/test-cases/${encodeURIComponent(testCaseId)}`,
+export function writeCase(projectId: string, fields: Record<string, unknown>, id?: string) {
+  return requestJson<{ id: string }>(
+    id === undefined
+      ? "/api/v1/test-cases"
+      : `/api/v1/test-cases/${encodeURIComponent(id)}?projectId=${encodeURIComponent(projectId)}`,
     {
-      body: JSON.stringify({ workflowStatus: "deprecated" }),
+      method: id === undefined ? "POST" : "PATCH",
       headers: { "content-type": "application/json" },
-      method: "PATCH"
+      body: JSON.stringify(id === undefined ? { ...fields, projectId } : fields)
     }
   );
 }

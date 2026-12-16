@@ -12,7 +12,6 @@ import { collapseHistoryToFinalRunResults, getCurrentRunRetryCount } from "../re
 import { isLikelyThqlQuery } from "../thqlQueryDetection.js";
 import {
   formatHistoryDate,
-  formatHistoryLaunchName,
   formatLaunchId,
   formatOptionalCount,
   formatStatus,
@@ -107,63 +106,9 @@ export function parseResultReportTab(value: string | undefined): ResultReportTab
 }
 
 export function getHistoryPoints(result: TestResult): TestCaseHistoryPoint[] {
-  if (result.historyPoints !== undefined && result.historyPoints.length > 0) {
-    return collapseHistoryToFinalRunResults(result.historyPoints);
-  }
-
-  const comparedPoints =
-    result.historyCompare !== undefined
-      ? [result.historyCompare.to, result.historyCompare.from].map((point, index) => ({
-          launchId: point.launchId,
-          launchName: point.launchName,
-          resultUuid: index === 0 ? result.id : `${result.id}-${point.launchId}`,
-          startedAt: point.startedAt,
-          status: point.status,
-          duration: point.duration,
-          retry: point.retry > 0,
-          flaky: point.flaky,
-          attempt: point.retry + 1
-        }))
-      : [];
-  const remainingStatuses = result.history.slice(comparedPoints.length);
-  const baseStatuses =
-    comparedPoints.length === 0 ? [result.status, ...result.history.slice(1)] : remainingStatuses;
-  const syntheticPoints = baseStatuses.map((status, index) => ({
-    launchId: "",
-    launchName:
-      comparedPoints.length === 0 && index === 0
-        ? "Текущий запуск"
-        : formatHistoryLaunchName(comparedPoints.length + index),
-    resultUuid: `${result.id}-history-${comparedPoints.length + index}`,
-    startedAt: "",
-    status,
-    duration: result.duration,
-    retry: false,
-    flaky: false,
-    attempt: comparedPoints.length + index + 1
-  }));
-
-  return collapseHistoryToFinalRunResults([...comparedPoints, ...syntheticPoints]);
-}
-
-export function resolveHistoryResultId(
-  results: TestResult[],
-  currentResult: TestResult,
-  point: TestCaseHistoryPoint
-): string {
-  const directMatch = results.find((result) => result.id === point.resultUuid);
-  if (directMatch !== undefined) {
-    return directMatch.id;
-  }
-
-  const launchMatch = results.find(
-    (result) =>
-      result.historyCompare?.to.launchId === point.launchId ||
-      result.historyCompare?.from.launchId === point.launchId ||
-      result.historyPoints?.some((candidate) => candidate.resultUuid === point.resultUuid)
+  return collapseHistoryToFinalRunResults(
+    (result.historyPoints ?? []).filter((point) => point.launchId.trim() && point.resultUuid.trim())
   );
-
-  return launchMatch?.id ?? currentResult.id;
 }
 
 export function getDefectValues(result: TestResult): string[] {

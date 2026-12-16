@@ -308,6 +308,12 @@ export function LaunchProgressBar({
 
   return (
     <div className="launches-reference-progress-wrap">
+      {total > 0 && (
+        <div className="launches-reference-progress-summary">
+          <strong>{Math.round((counters.passed / total) * 100)}% успешно</strong>
+          <span>Результатов {total.toLocaleString("ru-RU")}</span>
+        </div>
+      )}
       <div className="launches-reference-progress">
         {visibleStatuses.map((status) => {
           const value = counters[status];

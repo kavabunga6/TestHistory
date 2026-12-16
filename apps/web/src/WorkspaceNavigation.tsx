@@ -4,11 +4,14 @@ import {
   BarChart3,
   BookOpen,
   Bug,
-  ChevronRight,
+  ChevronsUpDown,
   FolderKanban,
   LayoutDashboard,
+  ClipboardCheck,
   ListChecks,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Workflow,
   X
@@ -16,6 +19,33 @@ import {
 
 import { AuthPanel } from "./AuthPanel.js";
 import { modeLabels, type WorkspaceMode } from "./workspaceRouting.js";
+import "./WorkspaceNavigation.css";
+
+const compactNavigationKey = "testhistory.navigation.compact";
+function compactPreference() {
+  try {
+    return globalThis.localStorage?.getItem(compactNavigationKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function ProductMark() {
+  return (
+    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none">
+      <rect x="1" y="1" width="34" height="34" rx="11" fill="#466CF6" />
+      <path d="M9 10.5H22" stroke="#9EE4FF" strokeWidth="3" strokeLinecap="round" />
+      <path d="M9 18H15" stroke="#9EE4FF" strokeWidth="3" strokeLinecap="round" />
+      <path
+        d="M12 23L16.5 27L27 14"
+        stroke="white"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 type NavItem = {
   mode: WorkspaceMode;
@@ -26,6 +56,7 @@ type NavItem = {
 const testingNav: NavItem[] = [
   { mode: "dashboard", label: "Дашборды", icon: <LayoutDashboard size={18} /> },
   { mode: "case", label: "Тест-кейсы", icon: <ListChecks size={18} /> },
+  { mode: "runs", label: "Тест-раны", icon: <ClipboardCheck size={18} /> },
   { mode: "launch", label: "Запуски", icon: <Activity size={18} /> },
   { mode: "defects", label: "Дефекты", icon: <Bug size={18} /> },
   { mode: "automation", label: "Автоматизация", icon: <Workflow size={18} /> }
@@ -157,7 +188,7 @@ export function WorkspaceNavigation({
           onClick={() => onModeChange("dashboard")}
         >
           <span className="mobile-shell-brand__mark" aria-hidden="true">
-            TH
+            <ProductMark />
           </span>
           <strong>TestHistory</strong>
         </button>
@@ -199,9 +230,19 @@ function Sidebar({
   selectedProjectName?: string | undefined;
   sidebarRef: React.RefObject<HTMLElement | null>;
 }) {
+  const [compact, setCompact] = React.useState(compactPreference);
+  const toggleLabel = compact ? "Развернуть меню" : "Свернуть меню";
+  function toggleCompact() {
+    setCompact(!compact);
+    try {
+      globalThis.localStorage.setItem(compactNavigationKey, String(!compact));
+    } catch {
+      // Session-only layout when browser storage is unavailable.
+    }
+  }
   return (
     <aside
-      className={`sidebar ${mobileMenuOpen ? "sidebar--mobile-open" : ""}`}
+      className={`sidebar ${mobileMenuOpen ? "sidebar--mobile-open" : ""} ${compact ? "sidebar--compact" : ""}`}
       id="workspace-navigation"
       role={mobileMenuOpen ? "dialog" : undefined}
       aria-modal={mobileMenuOpen ? true : undefined}
@@ -216,8 +257,18 @@ function Sidebar({
           title="Перейти на дашборды"
           onClick={() => onModeChange("dashboard")}
         >
-          <span aria-hidden="true">TH</span>
+          <ProductMark />
           <strong>TestHistory</strong>
+        </button>
+        <button
+          type="button"
+          className="sidebar-resize"
+          aria-expanded={!compact}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={toggleCompact}
+        >
+          {compact ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
         </button>
         <button
           className="sidebar-mobile-close"
@@ -232,7 +283,6 @@ function Sidebar({
       <div className="sidebar-navigation">
         {selectedProjectName !== undefined ? (
           <div className="sidebar-project-context">
-            <span className="nav-caption">Текущий проект</span>
             <button
               className="sidebar-current-project"
               type="button"
@@ -242,8 +292,11 @@ function Sidebar({
               <span className="sidebar-current-project__icon" aria-hidden="true">
                 <FolderKanban size={17} />
               </span>
-              <strong>{selectedProjectName}</strong>
-              <ChevronRight aria-hidden="true" size={16} />
+              <span className="sidebar-project-name">
+                <small>Текущий проект</small>
+                <strong>{selectedProjectName}</strong>
+              </span>
+              <ChevronsUpDown aria-hidden="true" size={15} />
             </button>
           </div>
         ) : null}
@@ -292,6 +345,7 @@ function NavButton({
   return (
     <button
       className={`nav-link ${active ? "active" : ""}`}
+      title={item.label}
       type="button"
       aria-current={active ? "page" : undefined}
       onClick={() => onClick(item.mode)}

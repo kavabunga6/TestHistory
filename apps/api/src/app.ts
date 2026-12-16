@@ -9,6 +9,8 @@ export async function createApiApp(store: AppStore = createAppStore()) {
   const artifactPolicy = defaultArtifactPolicy();
   const app = Fastify({
     logger: process.env.NODE_ENV !== "test",
+    // Imported cases may use an entire qualified test name as their route ID.
+    routerOptions: { maxParamLength: 2048 },
     bodyLimit: Math.max(1_048_576, artifactPolicy.chunkBytes * 2)
   });
 
@@ -39,6 +41,8 @@ export async function createApiApp(store: AppStore = createAppStore()) {
         { name: "artifacts" },
         { name: "test-cases" },
         { name: "test-plans" },
+        { name: "test-runs" },
+        { name: "milestones" },
         { name: "automation-jobs" },
         { name: "integrations" },
         { name: "quality-gates" },

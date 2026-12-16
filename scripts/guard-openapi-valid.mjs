@@ -29,10 +29,12 @@ assertObject(document.paths, "OpenAPI paths");
 assertObject(document.components, "OpenAPI components");
 assertObject(document.components.securitySchemes, "OpenAPI components.securitySchemes");
 
-const bearerAuth = document.components.securitySchemes.bearerAuth;
-assertObject(bearerAuth, "OpenAPI bearerAuth security scheme");
-if (bearerAuth.type !== "http" || bearerAuth.scheme !== "bearer") {
-  throw new Error("OpenAPI bearerAuth must be an HTTP bearer security scheme");
+for (const name of ["bearerAuth", "sessionBearer"]) {
+  const scheme = document.components.securitySchemes[name];
+  assertObject(scheme, `OpenAPI ${name} security scheme`);
+  if (scheme.type !== "http" || scheme.scheme !== "bearer") {
+    throw new Error(`OpenAPI ${name} must be an HTTP bearer security scheme`);
+  }
 }
 
 if (!hasBearerSecurity(document.security)) {
@@ -115,6 +117,17 @@ for (const [routePath, pathItem] of Object.entries(document.paths)) {
         throw new Error(
           `${method.toUpperCase()} ${routePath} is public and must explicitly declare security: []`
         );
+      }
+    } else if (routePath === "/api/v1/projects/{projectId}/dashboard-preferences") {
+      const security = operation.security;
+      if (
+        !Array.isArray(security) ||
+        security.length !== 1 ||
+        !Array.isArray(security[0]?.sessionBearer) ||
+        security[0].sessionBearer.length !== 0 ||
+        Object.keys(security[0]).length !== 1
+      ) {
+        throw new Error(`${method.toUpperCase()} ${routePath} requires sessionBearer only`);
       }
     } else if (Array.isArray(operation.security) && operation.security.length === 0) {
       throw new Error(

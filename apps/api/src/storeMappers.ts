@@ -266,6 +266,17 @@ export function toPersistentTestCase(testCase: TestCaseRecord): PersistentTestCa
   return {
     id: testCase.id,
     projectId: testCase.projectId,
+    ...(testCase.manual ? { manual: true } : {}),
+    ...(testCase.automationId !== undefined ? { automationId: testCase.automationId } : {}),
+    ...(testCase.automationIds ? { automationIds: testCase.automationIds } : {}),
+    ...(testCase.editedFields !== undefined ? { editedFields: testCase.editedFields } : {}),
+    ...(testCase.previousWorkflowStatus !== undefined
+      ? { previousWorkflowStatus: testCase.previousWorkflowStatus }
+      : {}),
+    ...(testCase.precondition !== undefined ? { precondition: testCase.precondition } : {}),
+    ...(testCase.manualSteps !== undefined ? { manualSteps: testCase.manualSteps } : {}),
+    ...(testCase.caseProperties !== undefined ? { caseProperties: testCase.caseProperties } : {}),
+    ...(testCase.caseFiles !== undefined ? { caseFiles: testCase.caseFiles } : {}),
     ...(testCase.allureId !== undefined ? { allureId: testCase.allureId } : {}),
     name: testCase.name,
     ...(testCase.fullName !== undefined ? { fullName: testCase.fullName } : {}),

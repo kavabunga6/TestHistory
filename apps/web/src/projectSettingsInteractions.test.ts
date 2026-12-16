@@ -198,21 +198,14 @@ describe("settings table readability contracts", () => {
       new URL("./referenceScreens/LaunchesReferenceOverview.css", import.meta.url),
       "utf8"
     );
-    const sharedStyles = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url),
-      "utf8"
-    );
-
     const overviewBlock = extractCssBlockContaining(
       overviewStyles,
       ".launches-reference-overview",
       "gap:"
     );
-    expect(overviewBlock).toContain("grid-template-columns: minmax(0, 980px) minmax(360px, 1fr)");
-    expect(overviewBlock).toContain('"summary defects"');
-    expect(overviewBlock).toContain('"problems variables"');
-    expect(overviewBlock).toContain("gap: 18px");
-    expect(overviewBlock).toContain("padding: 24px");
+    expect(overviewBlock).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(overviewBlock).toContain("gap: var(--run-space)");
+    expect(overviewBlock).toContain("container-type: inline-size");
     expect(overviewBlock).toContain("overflow-y: auto");
 
     const contentBlock = extractExactCssBlock(overviewStyles, ".launches-reference-overview > *");
@@ -223,17 +216,16 @@ describe("settings table readability contracts", () => {
       overviewStyles,
       ".launches-reference-overview-content"
     );
-    expect(detailColumnsBlock).toContain("display: contents");
-    expect(overviewStyles).toContain("@media (max-width: 1350px)");
-
-    const cardBlock = extractCssBlockContaining(
-      sharedStyles,
-      ".launches-reference-card",
-      "padding:"
+    expect(detailColumnsBlock).toContain("display: grid");
+    expect(detailColumnsBlock).toContain(
+      "grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr)"
     );
-    expect(cardBlock).toContain("padding: 0");
-    expect(cardBlock).toContain("border-radius: 8px");
-    expect(cardBlock).toContain("border: 1px solid #d7e1ee");
+    expect(overviewStyles).toContain("@container (max-width: 860px)");
+    const diagnostics = extractExactCssBlock(overviewStyles, ".launch-overview-diagnostics");
+    expect(diagnostics).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+    expect(overviewStyles).toContain("grid-template-rows: subgrid");
+    expect(overviewStyles).toContain("border-radius: var(--run-radius)");
+    expect(overviewStyles).toContain("border: 1px solid var(--overview-border)");
   });
 
   it("keeps selected test case detail as list sections instead of nested cards", () => {
@@ -273,7 +265,7 @@ describe("settings table readability contracts", () => {
 
     expect(overviewMainBlock).toContain("border-top: 0");
     expect(baseSectionBlock).toContain("border: 0");
-    expect(baseSectionBlock).toContain("border-bottom: 1px solid #e8edf4");
+    expect(baseSectionBlock).toContain("border-bottom: none");
     expect(baseSectionBlock).not.toContain("border: 1px solid #e2e8f0");
     expect(sectionGridBlock).toContain("padding: 10px 0 12px");
     expect(sectionGridBlock).toContain("grid-template-columns: minmax(0, 1fr)");
@@ -287,8 +279,8 @@ describe("settings table readability contracts", () => {
     expect(sectionCopyBlock).toContain("border: 0");
     expect(sectionCopyBlock).not.toContain("border-top: 1px solid #edf0f5");
     expect(sectionCopyBlock).not.toContain("border-bottom: 1px solid #edf0f5");
-    expect(stepLineBlock).toContain("min-height: 38px");
-    expect(stepLineBlock).toContain("border-bottom: 1px solid #edf0f5");
+    expect(stepLineBlock).toContain("min-height: 42px");
+    expect(stepLineBlock).toContain("border-radius: 10px");
   });
 
   it("keeps defect detail as a readable table-like list", () => {
@@ -350,7 +342,16 @@ describe("settings table readability contracts", () => {
     expect(splitterBlock).toContain("align-self: stretch");
   });
 
-  it("keeps selected test-case detail as Russian list-detail sections", () => {
+  it("retains keyboard resizing and saved widths on screens that still use a splitter", () => {
+    const resizeHook = readFileSync(
+      new URL("./referenceScreens/useResizableListWidth.ts", import.meta.url),
+      "utf8"
+    );
+    expect(resizeHook).toContain('event.key !== "ArrowLeft" && event.key !== "ArrowRight"');
+    expect(resizeHook).toContain("window.localStorage.setItem(storageKey");
+  });
+
+  it("gives the case catalog and full case page a single column with Russian detail sections", () => {
     const source = readFileSync(
       new URL("./referenceScreens/TestCaseDetailReferenceScreen.tsx", import.meta.url),
       "utf8"
@@ -361,10 +362,6 @@ describe("settings table readability contracts", () => {
     );
     const styles = readFileSync(
       new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url),
-      "utf8"
-    );
-    const resizeHook = readFileSync(
-      new URL("./referenceScreens/useResizableListWidth.ts", import.meta.url),
       "utf8"
     );
     const sectionBlock = extractCssBlockContaining(
@@ -384,11 +381,6 @@ describe("settings table readability contracts", () => {
       "top: 0"
     );
     const screenBlock = extractExactCssBlock(styles, ".tc-detail-reference-screen");
-    const splitterBlock = extractExactCssBlock(styles, ".tc-detail-reference-splitter");
-    const splitterStateBlock = extractExactCssBlock(
-      styles,
-      ".tc-detail-reference-splitter:hover,\n.tc-detail-reference-splitter:focus-visible,\n.tc-detail-reference-screen.is-resizing .tc-detail-reference-splitter"
-    );
     const tabButtonBlock = extractCssBlockContaining(
       styles,
       ".tc-detail-reference-tabs button",
@@ -427,16 +419,15 @@ describe("settings table readability contracts", () => {
     );
 
     expect(metadataSource).toContain('title="Ключи теста"');
-    expect(source).toContain("Длительность: <strong>");
+    expect(source).toContain("<CaseFacts result={result}");
     expect(source).not.toContain("tc-detail-reference-duration-card");
     expect(source).not.toContain('title="Ожидаемая длительность"');
-    expect(source).toContain("TEST_CASE_LIST_WIDTH_KEY");
-    expect(source).toContain("useResizableListWidth");
-    expect(source).toContain('role="separator"');
-    expect(source).toContain('aria-label="Изменить ширину списка тест-кейсов"');
-    expect(source).toContain("onKeyDown={onSeparatorKeyDown}");
-    expect(resizeHook).toContain('event.key !== "ArrowLeft" && event.key !== "ArrowRight"');
-    expect(resizeHook).toContain("window.localStorage.setItem(storageKey");
+    expect(source).not.toContain("useResizableListWidth");
+    expect(source).not.toContain("TEST_CASE_LIST_WIDTH_KEY");
+    expect(source).not.toContain('role="separator"');
+    expect(source).toContain("case-list-page");
+    expect(source).toContain("case-detail-page");
+    expect(source).toContain('aria-label="К списку тест-кейсов"');
     expect(metadataSource).toContain(
       "result.linkDetails?.length ? result.linkDetails : result.links"
     );
@@ -446,19 +437,23 @@ describe("settings table readability contracts", () => {
     expect(metadataSource).toContain('aria-label="Ключи теста"');
     expect(metadataSource).toContain('aria-label="Ссылки"');
     expect(metadataSource).toContain('aria-label="Дефекты и задачи"');
-    expect(source).toContain("tc-detail-reference-history-item ${point.status}");
-    expect(source).not.toContain(
+    const historySource = readFileSync(
+      new URL("./referenceScreens/CaseRunHistory.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(source).toContain("<HistoryRail");
+    expect(historySource).toContain("tc-detail-reference-history-item ${point.status}");
+    expect(historySource).not.toContain(
       "<span className={point.status}>{formatStatus(point.status)}</span>"
     );
     expect(source).not.toContain('empty="Нет ключей теста"');
     expect(source).not.toContain('title="Test keys"');
     expect(source).not.toContain("Нет test keys");
-    expect(sectionBlock).toContain("border-bottom: 1px solid #e8edf4");
-    expect(sectionBlock).toContain("border-radius: 0");
-    expect(screenBlock).toContain("minmax(320px, var(--tc-detail-reference-list-width)) 9px");
-    expect(splitterBlock).toContain("cursor: col-resize");
-    expect(splitterBlock).toContain("border-right: 1px solid #d9dee8");
-    expect(splitterStateBlock).toContain("background: #f4f8ff");
+    expect(sectionBlock).toContain("border-bottom: none");
+    expect(screenBlock).toContain("grid-template-columns: minmax(0, 1fr);");
+    expect(screenBlock).toContain("height: 100%");
+    expect(screenBlock).toContain("min-height: 0");
+    expect(styles).not.toContain(".tc-detail-reference-splitter");
     expect(tabsBlock).toContain("padding: 0 24px");
     expect(narrowTabsBlock).toContain("position: sticky");
     expect(narrowTabsBlock).toContain("top: 0");
@@ -470,9 +465,9 @@ describe("settings table readability contracts", () => {
     expect(railBlock).toContain("overflow-y: auto");
     expect(railBlock).toContain("overscroll-behavior: contain");
     expect(railBlock).not.toContain("max-height: calc(100vh - 154px)");
-    expect(railBlock).toContain("border-left: 1px solid #e2e7ef");
+    expect(railBlock).toContain("background: transparent");
     expect(railHeadingBlock).toContain("text-transform: none");
-    expect(source).toContain('"is-empty"');
+    expect(historySource).toContain('"is-empty"');
     expect(railValuesBlock).toContain("display: grid");
     expect(railValuesBlock).toContain("gap: 0");
     expect(railValueRowBlock).toContain("min-height: 30px");
@@ -560,11 +555,19 @@ describe("settings table readability contracts", () => {
     expect(analyticsSource).not.toContain(">Suite<");
     expect(analyticsSource).not.toContain(">Owner<");
     expect(dashboardContractSource).toContain('metric: "Успешность"');
-    expect(dashboardContractSource).toContain('aggregate.totalResults.toLocaleString("ru-RU")');
+    expect(dashboardSummarySource).toContain("filtered?.filteredCount : aggregate.totalResults");
+    expect(dashboardSummarySource).toContain('total.toLocaleString("ru-RU")');
     expect(dashboardContractSource).not.toContain('metric: "Pass rate"');
     expect(dashboardContractSource).not.toContain("mute и истории");
     expect(analyticsSummaryBlock).toContain("grid-template-columns: repeat(4, minmax(0, 1fr))");
-    expect(analyticsSummaryBlock).toContain("border: 1px solid #d7e1ee");
+    expect(analyticsSummaryBlock).toContain("gap: 12px");
+    const analyticsMetric = extractCssBlockContaining(
+      analyticsStyles,
+      ".analytics-reference-metric,",
+      "border:"
+    );
+    expect(analyticsMetric).toContain("border: 1px solid var(--management-line)");
+    expect(analyticsMetric).toContain("border-radius: 16px");
     expect(analyticsPanelTitleBlock).toContain("min-height: 50px");
     expect(analyticsPanelTitleBlock).toContain("border-bottom: 1px solid #e8edf3");
     expect(analyticsSignalBlock).toContain("border-bottom: 1px solid #e8edf3");
@@ -658,7 +661,7 @@ describe("settings table readability contracts", () => {
     expect(screenDefinitions).toContain('name: "defects-list", hash: "#defects"');
     expect(screenDefinitions).toContain("#launch/L-1289/result/PAY-1042/history");
     expect(screenDefinitions).toContain("#launch/L-1289/result/PAY-1042/defects");
-    expect(screenDefinitions).not.toContain('hash: "#case"');
+    expect(screenDefinitions).toMatch(/name: "test-cases",\s*hash: "#case(?:\?list=1)?"/);
   });
 
   it("keeps settings dialogs visually aligned with global modal rules", () => {
@@ -779,16 +782,15 @@ describe("settings table readability contracts", () => {
         "min-height: calc(44px + var(--th-font-heading-delta))",
         "background: #2563eb",
         "scrollbar-width: none"
-      ],
-      [
-        testCaseStyles,
-        ".tc-detail-reference-tabs",
-        ".tc-detail-reference-tabs button.active::after",
-        "min-height: calc(44px + var(--th-font-heading-delta))",
-        "background: #2563eb",
-        "scrollbar-width: none"
       ]
     ] as const;
+    const caseTabs = extractExactCssBlock(testCaseStyles, ".tc-detail-reference-tabs");
+    expect(caseTabs).toContain("overflow-x: auto");
+    expect(caseTabs).toContain("scrollbar-width: none");
+    expect(caseTabs).toContain("min-height: calc(44px + var(--th-font-heading-delta))");
+    expect(
+      extractExactCssBlock(testCaseStyles, ".tc-detail-reference-tabs button.active")
+    ).toContain("background: #eaf0ff");
 
     for (const [
       styles,

@@ -21,6 +21,8 @@ import {
   createProjectLaunchTrend
 } from "./ui-api-fixture-analytics.mjs";
 import { createAutomationFixtureResponse } from "./ui-api-fixture-automation.mjs";
+import { createCoverageFixture, withCoverageAssignee } from "./ui-api-fixture-coverage.mjs";
+import { createTmsFixtureResponse } from "./ui-api-fixtures-tms.mjs";
 import {
   baselineLaunch,
   earlierLaunch,
@@ -28,29 +30,39 @@ import {
 } from "./ui-api-fixtures-comparison.mjs";
 
 const dashboardTrendLaunches = [
-  { id: "L-1285", name: "Сменка · UI · Jenkins #13 · прервано (10 из 50)", rate: 0.8 },
-  { id: "L-1286", name: "Сменка · UI · Jenkins #14", rate: 0.9 },
+  {
+    id: "L-1285",
+    name: "Сменка · UI · Jenkins #13 · прервано (10 из 50)",
+    passed: 8,
+    unknown: 2,
+    p95: 3250
+  },
+  { id: "L-1286", name: "Сменка · UI · Jenkins #14", passed: 90, failed: 10, p95: 6320 },
   {
     id: "L-1287",
     name: "Сменка · UI · Jenkins #13 · восстановленный отчёт · прервано (10 из 50)",
-    rate: 0.8
+    passed: 8,
+    unknown: 2,
+    p95: 3700
   },
-  { id: "L-1288", name: "Сменка · UI · Jenkins #15", rate: 0.9 },
-  { id: launch.id, name: "Сменка · UI · Jenkins #16", rate: 0.62 }
+  { id: "L-1288", name: "Сменка · UI · Jenkins #15", passed: 90, failed: 10, p95: 8530 },
+  { id: launch.id, name: "Сменка · UI · Jenkins #16" }
 ].map((item, index) => ({
   ...launch,
   id: item.id,
   name: item.name,
+  p95: item.p95,
+  branch: index === 1 ? "release/2.1" : launch.branch,
   createdAt: `2026-06-0${index + 1}T09:41:00.000Z`,
   counters:
     item.id === launch.id
       ? { ...launch.counters }
       : {
           broken: 0,
-          failed: 0,
-          passed: Math.round(item.rate * 100),
+          failed: item.failed ?? 0,
+          passed: item.passed,
           skipped: 0,
-          unknown: 100 - Math.round(item.rate * 100)
+          unknown: item.unknown ?? 0
         }
 }));
 
@@ -62,32 +74,101 @@ function createDashboardTrendFixture() {
       dashboardTrendLaunches.reduce((sum, item) => sum + item.counters[status], 0)
     ])
   );
+  const total = Object.values(statusCounters).reduce((sum, value) => sum + value, 0);
   return {
     ...base,
     result: {
       ...base.result,
       metrics: {
         ...base.result.metrics,
-        count: dashboardTrendLaunches.length * results.length,
+        count: total,
         statusCounters,
-        passRate: statusCounters.passed / (dashboardTrendLaunches.length * results.length)
+        passRate: statusCounters.passed / total
       },
-      series: dashboardTrendLaunches.map((item) => ({
-        id: item.id,
-        name: item.name,
-        createdAt: item.createdAt,
-        metrics: {
-          ...base.result.metrics,
-          count: results.length,
-          statusCounters: item.counters,
-          passRate: item.counters.passed / results.length
-        }
-      }))
+      series: dashboardTrendLaunches.map((item) => {
+        const count = Object.values(item.counters).reduce((sum, value) => sum + value, 0);
+        return {
+          id: item.id,
+          name: item.name,
+          createdAt: item.createdAt,
+          branch: item.branch,
+          metrics: {
+            ...base.result.metrics,
+            count,
+            p95DurationMs: item.p95 ?? base.result.metrics.p95DurationMs,
+            statusCounters: item.counters,
+            passRate: item.counters.passed / count
+          }
+        };
+      })
     }
   };
 }
 
-export function createUiFixtureApiResponse(
+// A browser page can capture multiple independent screens. Preserve writes across reloads
+// of the same screen without sharing one user's saved layout with the next screenshot.
+export function createUiFixtureSession(userId = "admin") {
+  const preferences = new Map();
+  return (pathname, method = "GET", requestBody = null, search = "", screenName = "") => {
+    if (pathname !== `/api/v1/projects/${project.id}/dashboard-preferences`) {
+      return fixtureResponse(pathname, method, requestBody, search, screenName);
+    }
+    const invalid = { statusCode: 400, message: "Invalid dashboard preferences", redacted: true };
+    if (new URLSearchParams(search).size) return invalid;
+    let current = preferences.get(screenName) ?? {
+      projectId: project.id,
+      userId,
+      revision: 0,
+      settings: {},
+      widgets: null
+    };
+    if (method === "GET") return structuredClone(current);
+    if (method !== "PUT") return undefined;
+    let update;
+    try {
+      update = JSON.parse(requestBody);
+    } catch {
+      return invalid;
+    }
+    if (
+      !update ||
+      Object.keys(update).length !== 3 ||
+      !Number.isInteger(update.revision) ||
+      update.revision < 0 ||
+      !update.settings ||
+      typeof update.settings !== "object" ||
+      Array.isArray(update.settings) ||
+      (update.widgets !== null && !Array.isArray(update.widgets))
+    )
+      return invalid;
+    if (screenName === "dialog-dashboard-widget-conflict" && current.revision === 0) {
+      // Another device saved this card after the editor loaded revision zero.
+      current = {
+        ...current,
+        revision: 1,
+        settings: {
+          "coverage-current": {
+            title: "Покрытие критичных кейсов",
+            thql: 'priority = "critical"',
+            options: { metric: "linked" },
+            columns: []
+          }
+        }
+      };
+      preferences.set(screenName, current);
+    }
+    if (update.revision !== current.revision) {
+      return { statusCode: 409, message: "Dashboard preferences changed", redacted: true };
+    }
+    const next = { ...current, ...update, revision: current.revision + 1 };
+    preferences.set(screenName, next);
+    return structuredClone(next);
+  };
+}
+
+export const createUiFixtureApiResponse = createUiFixtureSession();
+
+function fixtureResponse(
   pathname,
   method = "GET",
   requestBody = null,
@@ -112,6 +193,18 @@ export function createUiFixtureApiResponse(
   if (method !== "GET") {
     return undefined;
   }
+  if (pathname === `/api/v1/projects/${project.id}/automation-coverage`) {
+    return createCoverageFixture(search, paged, paginate);
+  }
+  const tmsScreen = screenName === "dashboard-automation" ? "test-cases" : screenName;
+  const management = createTmsFixtureResponse(pathname, search, tmsScreen, paged);
+  if (screenName === "dashboard-automation" && management) {
+    if (management.kind === "test-case-list") {
+      return { ...management, items: management.items.map(withCoverageAssignee) };
+    }
+    return withCoverageAssignee(management);
+  }
+  if (management !== undefined) return management;
   const automation = createAutomationFixtureResponse(pathname, screenName);
   if (automation !== undefined) {
     return automation;
@@ -205,15 +298,28 @@ export function createUiFixtureApiResponse(
     const launchItems =
       screenName === "dashboard-trend"
         ? dashboardTrendLaunches.slice().reverse()
-        : screenName === "launch-comparison-matrix"
-          ? [launch, baselineLaunch, earlierLaunch]
-          : screenName === "launch-comparison"
-            ? [launch, baselineLaunch]
-            : [launch];
+        : screenName === "launch-detail"
+          ? [
+              launch,
+              ...[baselineLaunch, earlierLaunch].map((item) => ({ ...item, branch: launch.branch }))
+            ]
+          : screenName === "launch-comparison-matrix"
+            ? [launch, baselineLaunch, earlierLaunch]
+            : screenName === "launch-comparison"
+              ? [launch, baselineLaunch]
+              : [launch];
     return paged("launch-list", launchItems, { projectId: project.id }, search);
   }
   if (pathname === `/api/v1/launches/${launch.id}/results/${result.uuid}`) {
     return resultDetails;
+  }
+  if (pathname === `/api/v1/launches/${launch.id}/linked-issues`) {
+    return paged(
+      "launch-linked-issues",
+      [{ id: "PAY-337", resultUuid: result.uuid, resultName: result.name }],
+      { launchId: launch.id },
+      search
+    );
   }
   if (pathname === `/api/v1/launches/${launch.id}/errors/summary`) {
     return createLaunchErrorSummaryFixture(launch, project, results);
@@ -401,6 +507,13 @@ function paged(kind, items, extra = {}, search = "") {
 }
 
 function matchesResultFixtureQuery(item, query) {
+  const terms = query.split(/\s+and\s+/i);
+  if (terms.length > 1) return terms.every((term) => matchesResultFixtureQuery(item, term));
+  const exact = /^(owner|tag|status)\s*=\s*"([^"]+)"$/i.exec(query);
+  if (exact)
+    return (exact[1] === "status" ? [item.status] : (item.labels[exact[1]] ?? [])).some(
+      (value) => value.toLowerCase() === exact[2]
+    );
   const statusSet = /^status\s+in\s+\[([^\]]+)\]$/i.exec(query);
   if (statusSet !== null) {
     const statuses = statusSet[1].split(",").map((value) =>
@@ -421,12 +534,12 @@ function matchesResultFixtureQuery(item, query) {
     .includes(query);
 }
 
-function paginate(items, search = "") {
+function paginate(items, search = "", maxLimit = 250) {
   const parameters = new URLSearchParams(search);
   const requestedLimit = Number(parameters.get("limit"));
   const limit =
     Number.isInteger(requestedLimit) && requestedLimit > 0
-      ? Math.min(requestedLimit, 250)
+      ? Math.min(requestedLimit, maxLimit)
       : Math.max(10, items.length);
   const requestedOffset = Number(parameters.get("cursor") ?? parameters.get("offset") ?? 0);
   const offset = Number.isInteger(requestedOffset) && requestedOffset >= 0 ? requestedOffset : 0;

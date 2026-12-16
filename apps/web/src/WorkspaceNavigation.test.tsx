@@ -25,6 +25,19 @@ describe("WorkspaceNavigation", () => {
     window.localStorage.clear();
   });
 
+  it("remembers a collapsed sidebar and keeps active section names accessible", () => {
+    act(() => root.render(<NavigationHarness initialMode="case" />));
+    const toggle = () => container.querySelector<HTMLButtonElement>(".sidebar-resize")!;
+    act(() => toggle().click());
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    act(() => root.render(null));
+    act(() => root.render(<NavigationHarness initialMode="case" />));
+    expect(container.querySelector(".sidebar--compact")).toBeTruthy();
+    expect(container.querySelector(".nav-link.active")?.getAttribute("title")).toBe("Тест-кейсы");
+    act(() => toggle().click());
+    expect(container.querySelector(".sidebar--compact")).toBeNull();
+  });
+
   it("opens the mobile drawer, changes the active section and closes with Escape", () => {
     act(() => root.render(<NavigationHarness />));
 

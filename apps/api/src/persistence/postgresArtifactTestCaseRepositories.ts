@@ -137,7 +137,55 @@ export function createTestCaseRepository(
   queryable: PostgresQueryable,
   config: PostgresPersistenceConfig
 ): TestCaseRepository {
+  const fileTable = table(config, "test_case_files");
   return {
+    files: {
+      async read(projectId, testCaseId, fileId) {
+        const result = await queryable.query<{ content: Buffer }>(
+          `SELECT content FROM ${fileTable}
+           WHERE project_id = $1 AND test_case_id = $2 AND id = $3`,
+          [projectId, testCaseId, fileId]
+        );
+        return result.rows[0]?.content;
+      },
+      async replace(projectId, testCaseId, files, bodies) {
+        // All operations share the parent case's transaction. Retained files only
+        // change position and step, never the bytes of a known ID.
+        await queryable.query(
+          `DELETE FROM ${fileTable}
+           WHERE project_id = $1 AND test_case_id = $2 AND NOT (id = ANY($3::uuid[]))`,
+          [projectId, testCaseId, files.map((file) => file.id)]
+        );
+        for (const [position, file] of files.entries()) {
+          const bytes = bodies.get(file.id);
+          const result =
+            bytes === undefined
+              ? await queryable.query(
+                  `UPDATE ${fileTable} SET position = $4, step_index = $5
+                 WHERE project_id = $1 AND test_case_id = $2 AND id = $3`,
+                  [projectId, testCaseId, file.id, position, file.stepIndex ?? null]
+                )
+              : await queryable.query(
+                  `INSERT INTO ${fileTable}
+                   (project_id, test_case_id, id, position, name, media_type, content, step_index)
+                 SELECT project_id, id, $3, $4, $5, $6, $7, $8
+                 FROM ${table(config, "test_cases")}
+                 WHERE project_id = $1 AND id = $2 AND deleted_at IS NULL`,
+                  [
+                    projectId,
+                    testCaseId,
+                    file.id,
+                    position,
+                    file.name,
+                    file.mediaType,
+                    bytes,
+                    file.stepIndex ?? null
+                  ]
+                );
+          if (result.rowCount !== 1) throw new Error("Cannot persist test case file");
+        }
+      }
+    },
     async listByProject(projectId, query) {
       const params: unknown[] = [projectId];
       appendPaginationParams(params, query);
@@ -163,18 +211,20 @@ export function createTestCaseRepository(
       return mapOptional(result.rows[0], toPersistentTestCase);
     },
     async save(testCase) {
-      await queryable.query(
+      const saved = await queryable.query(
         `
           INSERT INTO ${table(config, "test_cases")} AS existing
             (
               id, project_id, allure_id, name, full_name, workflow_status, tags, layer,
               description, custom_fields, members, links, issues, test_keys, relations,
-              scenario, expected_result, created_at, updated_at, deleted_at, version
+              scenario, expected_result, created_at, updated_at, deleted_at, version,
+              manual, automation_id, edited_fields, previous_workflow_status, precondition, manual_steps,
+              case_properties, automation_ids
             )
           VALUES (
               $1, $2, $3, $4, $5, $6, $7::text[], $8,
               $9, $10::jsonb, $11::text[], $12::jsonb, $13::text[], $14::text[], $15::text[],
-              $16, $17, $18, $19, $20, $21
+              $16, $17, $18, $19, $20, $21, $22, $23, $24::text[], $25, $26, $27::jsonb, $28::jsonb, $29::text[]
           )
           ON CONFLICT (id) DO UPDATE SET
             project_id = EXCLUDED.project_id,
@@ -193,10 +243,18 @@ export function createTestCaseRepository(
             relations = EXCLUDED.relations,
             scenario = EXCLUDED.scenario,
             expected_result = EXCLUDED.expected_result,
+            manual = EXCLUDED.manual,
+            automation_id = EXCLUDED.automation_id,
+            edited_fields = EXCLUDED.edited_fields,
+            previous_workflow_status = EXCLUDED.previous_workflow_status,
+            precondition = EXCLUDED.precondition,
+            manual_steps = EXCLUDED.manual_steps,
+            case_properties = EXCLUDED.case_properties,
+            automation_ids = EXCLUDED.automation_ids,
             updated_at = EXCLUDED.updated_at,
             deleted_at = EXCLUDED.deleted_at,
             version = EXCLUDED.version
-          WHERE existing.project_id = EXCLUDED.project_id
+          WHERE existing.project_id = EXCLUDED.project_id AND existing.manual = EXCLUDED.manual
         `,
         [
           testCase.id,
@@ -219,9 +277,20 @@ export function createTestCaseRepository(
           testCase.createdAt,
           testCase.updatedAt,
           testCase.deletedAt ?? null,
-          testCase.version
+          testCase.version,
+          testCase.manual ?? false,
+          testCase.automationId ?? null,
+          testCase.editedFields ?? [],
+          testCase.previousWorkflowStatus ?? null,
+          testCase.precondition ?? null,
+          stringifyJson(testCase.manualSteps),
+          stringifyJson(testCase.caseProperties),
+          testCase.automationIds ?? (testCase.automationId ? [testCase.automationId] : [])
         ]
       );
+      // ON CONFLICT ... WHERE reports success with zero rows if the ID belongs
+      // to another project or case type. Abort before saving files or revisions.
+      if (saved.rowCount === 0) throw new Error("Conflicting test case identity");
     }
   };
 }

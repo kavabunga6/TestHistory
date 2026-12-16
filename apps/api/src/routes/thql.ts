@@ -264,8 +264,11 @@ function readQuotedString(query: string, startIndex: number, quote: string) {
 
 class ThqlParser {
   private index = 0;
+  private readonly tokens: ThqlToken[];
 
-  constructor(private readonly tokens: ThqlToken[]) {}
+  constructor(tokens: ThqlToken[]) {
+    this.tokens = tokens;
+  }
 
   parseExpression(): ThqlExpression {
     return this.parseOr();

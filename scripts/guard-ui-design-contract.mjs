@@ -263,12 +263,9 @@ for (const snippet of [
   ".launches-reference-overview > *",
   "width: 100%;",
   ".launches-reference-overview-content",
-  "grid-template-columns: minmax(0, 980px) minmax(360px, 1fr);",
-  '"summary defects"',
-  '"problems variables"',
   ".launches-reference-overview-side",
-  "display: contents;",
-  "@media (max-width: 1350px)"
+  ".launch-overview-diagnostics",
+  "@container (max-width: 860px)"
 ]) {
   expectSnippet("apps/web/src/referenceScreens/LaunchesReferenceOverview.css", snippet);
 }
@@ -279,8 +276,6 @@ for (const snippet of [
   ".launches-reference-overview-distribution button",
   ".launches-reference-overview-distribution button.is-narrow span",
   ".launches-reference-overview-legend-item",
-  "grid-template-columns: minmax(0, 250px) minmax(0, 1fr);",
-  "max-width: 840px;",
   "@container (max-width: 700px)",
   "@container (max-width: 480px)",
   "@media (prefers-reduced-motion: reduce)"

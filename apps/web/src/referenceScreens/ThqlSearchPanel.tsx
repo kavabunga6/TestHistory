@@ -38,11 +38,12 @@ const searchPlaceholders: Record<ThqlFilterEntity, string> = {
   defects: "Название дефекта или THQL запрос",
   launchResults: "Название теста или THQL запрос",
   launches: "Название запуска или THQL запрос",
-  testCases: "Название тест-кейса или THQL запрос"
+  testCases: "Название, ID или THQL"
 };
 
 export function ThqlSearchPanel({
   actorId,
+  currentUserName,
   activeFilterId,
   entity,
   onActiveFilterChange,
@@ -52,6 +53,7 @@ export function ThqlSearchPanel({
   trailingFilters
 }: {
   actorId: string;
+  currentUserName?: string | undefined;
   activeFilterId?: string | undefined;
   entity: ThqlFilterEntity;
   onActiveFilterChange: (id: string | undefined) => void;
@@ -84,8 +86,15 @@ export function ThqlSearchPanel({
   }, [actorId, entity, projectId, revision]);
 
   const allFilters = useMemo(
-    () => getAvailableThqlFilters({ actorId, entity, filters: serverFilters, projectId }),
-    [actorId, entity, projectId, revision, serverFilters]
+    () =>
+      getAvailableThqlFilters({
+        actorId,
+        currentUserName,
+        entity,
+        filters: serverFilters,
+        projectId
+      }),
+    [actorId, currentUserName, entity, projectId, revision, serverFilters]
   );
   const visibleFilters = useMemo(
     () => getVisibleThqlFilters({ actorId, filters: allFilters }),

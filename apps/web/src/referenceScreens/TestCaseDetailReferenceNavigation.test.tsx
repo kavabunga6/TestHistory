@@ -104,7 +104,12 @@ it("opens a collapsed failure branch and focuses its failed step", () => {
   }
 });
 
-it("hides the stacked properties rail and allows it to be restored", () => {
+it.each([
+  [390, "Скрыть свойства"],
+  [1440, "Развернуть сценарий"]
+] as const)("hides and restores the properties rail at %i px", (width, label) => {
+  const initialWidth = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   const result = demoM1Workspace.results[0]!;
   const container = document.createElement("div");
   document.body.append(container);
@@ -114,9 +119,10 @@ it("hides the stacked properties rail and allows it to be restored", () => {
     act(() =>
       root.render(<TestCaseDetailReferenceScreen results={[result]} selectedId={result.id} />)
     );
-    const toggle = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
-      (button) => button.textContent?.includes("Скрыть свойства")
+    const toggle = container.querySelector<HTMLButtonElement>(
+      'button[aria-controls="tc-detail-reference-side-rail"]'
     );
+    expect(toggle?.textContent).toBe(label);
     const rail = container.querySelector<HTMLElement>("#tc-detail-reference-side-rail");
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     act(() => toggle?.click());
@@ -127,6 +133,7 @@ it("hides the stacked properties rail and allows it to be restored", () => {
     act(() => toggle?.click());
     expect(rail?.hidden).toBe(false);
   } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: initialWidth });
     act(() => root.unmount());
     container.remove();
   }

@@ -146,12 +146,17 @@ export function AuthPanel({
         </div>
         <div className="auth-panel__actions">
           {onOpenTypographySettings !== undefined ? (
-            <button className="auth-panel__button" type="button" onClick={onOpenTypographySettings}>
+            <button
+              className="auth-panel__button"
+              type="button"
+              title="Шрифт"
+              onClick={onOpenTypographySettings}
+            >
               <span aria-hidden="true">Aa</span>
               <span>Шрифт</span>
             </button>
           ) : null}
-          <button className="auth-panel__button" type="button" onClick={logout}>
+          <button className="auth-panel__button" type="button" title="Выйти" onClick={logout}>
             <LogOut size={14} />
             <span>Выйти</span>
           </button>

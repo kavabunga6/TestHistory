@@ -65,12 +65,11 @@ export const defaultThqlFilters: ThqlSavedFilter[] = [
     scope: "project"
   },
   {
-    description: "Мои результаты по owner/member.",
+    description: "Кейсы, где я исполнитель или участник.",
     entity: "testCases",
     id: "personal-my-results",
     name: "Мои",
-    ownerId: "admin",
-    query: 'owner = "Platform QA" or member = "Platform QA"',
+    query: "",
     scope: "personal"
   },
   {
@@ -126,12 +125,22 @@ export const defaultThqlFilters: ThqlSavedFilter[] = [
 
 export function getAvailableThqlFilters(input: {
   actorId: string;
+  currentUserName?: string | undefined;
   entity?: ThqlFilterEntity;
   filters?: ThqlSavedFilter[];
   projectId: string;
 }): ThqlSavedFilter[] {
+  const identity = JSON.stringify(input.currentUserName || input.actorId);
   return uniqueFilters([
-    ...defaultThqlFilters,
+    ...defaultThqlFilters.map((item) =>
+      item.id === "personal-my-results"
+        ? {
+            ...item,
+            ownerId: input.actorId,
+            query: `assignee = ${identity} or member = ${identity}`
+          }
+        : item
+    ),
     ...loadSharedThqlFilters(),
     ...loadPersonalThqlFilters(input.actorId),
     ...(input.filters ?? [])

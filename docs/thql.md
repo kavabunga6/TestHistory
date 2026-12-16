@@ -44,6 +44,31 @@ Rules:
 - Parentheses control priority.
 - `~=` means case-insensitive contains.
 
+## Test Case Fields
+
+Use `GET /api/v1/test-cases?projectId=…&thql=…` for case search and
+`POST /api/v1/projects/{projectId}/test-plans/preview` for plan membership.
+The catalog applies text search, view, folder and THQL together before pagination.
+Set `view=archived` on the catalog request to search archived cases. Plans always exclude them.
+
+| Field                                                    | Meaning                                           | Example                                                  |
+| -------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------- |
+| `caseType`                                               | Origin of the case, independent of linked results | `caseType = "manual"`                                    |
+| `view`, `automated`                                      | Result availability in the current catalog        | `view = "manual"` or `automated = false`                 |
+| `workflow`, `workflowStatus`                             | Case lifecycle                                    | `workflowStatus = "draft"`                               |
+| `status`, `lastStatus`, `muted`                          | Latest automation outcome and quarantine          | `status in ["failed", "broken"] and muted = false`       |
+| `totalResults`, `passRate`, `flakyScore`                 | Numeric execution metrics                         | `totalResults > 0 and passRate < 90`                     |
+| `section`, `folder`                                      | Exact section or folder with all descendants      | `folder = "Оплата" and section != "Оплата"`              |
+| `priority`, `type`, `template`, `assignee`, `references` | Case properties                                   | `priority in ["high", "critical"]`                       |
+| `automationId`, `automationType`, `automationStatus`     | Any linked ID and case automation properties      | `automationId = "AT-106"`                                |
+| `member`, `tag`, `customFields["key"]`                   | Case metadata                                     | `tag = "smoke" and customFields["Команда"] = "Checkout"` |
+
+Case expressions accept up to 4,000 characters. For a selector with several conditions, the
+server intersects explicit IDs, the THQL expression and any match from the tag list.
+Use `tag = "android" and tag = "smoke"` when both tags are required.
+A dynamic plan stores its own query and reevaluates it at the start of each new run.
+See the [planning guide](test-runs.md) and [full field list](openapi/openapi.yaml) in `CaseThql`.
+
 ## Test Result Fields
 
 | Field               | Type         | Example                               |

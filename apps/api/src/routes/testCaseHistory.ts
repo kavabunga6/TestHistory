@@ -1,4 +1,5 @@
 import {
+  compareTestCaseResults,
   getTestCaseIdentity,
   getTestCaseIdentityReadModel,
   type Launch,
@@ -67,14 +68,18 @@ type HistoryCompareEnrichment = {
 
 type HistoryCompareEnrichmentField = HistoryCompareEnrichment["fields"][string];
 
-export function buildHistoryPoints(launches: Launch[], testCaseId: string): HistoryPoint[] {
+export function buildHistoryPoints(
+  launches: Launch[],
+  testCaseId: string | Set<string>
+): HistoryPoint[] {
+  const ids = typeof testCaseId === "string" ? new Set([testCaseId]) : testCaseId;
   const candidates = launches
     .flatMap((launch) =>
       launch.results
-        .filter((result) => getTestCaseIdentity(result) === testCaseId)
+        .filter((result) => ids.has(getTestCaseIdentity(result)))
         .map((result) => ({ launch, result }))
     )
-    .sort((left, right) => compareHistoryCandidates(left, right));
+    .sort(compareTestCaseResults);
 
   const attemptIndexes = new Map<Launch["results"][number], number>();
   const groups = new Map<string, Array<(typeof candidates)[number]>>();
@@ -89,7 +94,7 @@ export function buildHistoryPoints(launches: Launch[], testCaseId: string): Hist
   }
 
   for (const group of groups.values()) {
-    group.sort((left, right) => compareHistoryCandidates(left, right));
+    group.sort(compareTestCaseResults);
     group.forEach((candidate, index) => attemptIndexes.set(candidate.result, index));
   }
 
@@ -107,7 +112,7 @@ export function buildHistoryPoints(launches: Launch[], testCaseId: string): Hist
       launchName: launch.name,
       launchCreatedAt: launch.createdAt,
       resultUuid: result.uuid,
-      ...(result.testCaseId !== undefined ? { testCaseId: result.testCaseId } : {}),
+      ...(result.testCaseId !== undefined || ids.size > 1 ? { testCaseId: identity.value } : {}),
       ...(result.fullName !== undefined ? { fullName: result.fullName } : {}),
       status: result.status,
       ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
@@ -292,30 +297,6 @@ export function toHistoryCompareSnapshot(launch: Launch, result: Launch["results
     result,
     ...(launchWithExecutor.executor !== undefined ? { executor: launchWithExecutor.executor } : {})
   };
-}
-
-function compareHistoryCandidates(
-  left: { launch: Launch; result: Launch["results"][number] },
-  right: { launch: Launch; result: Launch["results"][number] }
-): number {
-  const launchOrder = left.launch.createdAt.localeCompare(right.launch.createdAt);
-  if (launchOrder !== 0) {
-    return launchOrder;
-  }
-
-  const leftStarted = left.result.raw.start;
-  const rightStarted = right.result.raw.start;
-  if (typeof leftStarted === "number" && typeof rightStarted === "number") {
-    return leftStarted - rightStarted;
-  }
-  if (typeof leftStarted === "number") {
-    return -1;
-  }
-  if (typeof rightStarted === "number") {
-    return 1;
-  }
-
-  return left.result.uuid.localeCompare(right.result.uuid);
 }
 
 function sanitizeHistoryParameters(parameters: HistoryParameter[]): HistoryParameter[] {

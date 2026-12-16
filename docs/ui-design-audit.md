@@ -4,7 +4,40 @@ This audit captures the current TestHistory UI review direction. It is based on 
 `docs/screenshots/final/*` evidence and the Allure TestOps reference target: dense operational
 screens, clear list/detail hierarchy, restrained cards, and readable tables.
 
-## Review Update · 2026-09-29
+## Review update · 2026-12-16
+
+- [Widget settings](screenshots/final/dialog-dashboard-widget-settings.png) apply to one
+  widget for the signed-in user and selected project across devices. The settings button highlights
+  overrides. Use Reset followed by Save to restore the original settings. Cancel or
+  Escape discards the draft. Project quality uses result filters on project analytics,
+  launch widgets use the selected launch, and coverage widgets use manual case fields.
+  The query check counts matches before the dashboard's branch, time window, page
+  and quick search constraints. The case list also supports sorting and optional columns.
+  The coverage chart evaluates the selected fields against each day's case revisions.
+  Personal widgets support full aggregate expressions in their existing editor.
+
+- [Project quality](screenshots/final/dashboard-trend.png) uses the project analytics
+  series. The branch filter runs before the window of 5, 10 or 20 launches. The pass rate
+  divides successful results by all results in that window. Skipped and unknown results
+  remain visible. The p95 card is for the latest launch, and the graph shows each
+  launch's own value. A missing measurement appears as a gap.
+- [Automation coverage](screenshots/final/dashboard-automation.png) counts active and draft
+  manual cases once each, including cases with several linked tests. A link counts even
+  when the run history has expired. The chart reconstructs end-of-day UTC totals from case
+  revisions and leaves gaps for incomplete dates and empty populations. The final point
+  uses current data. Search and link filters apply only to the case list. Open a row to
+  review or edit the links, then return to the same selection in the browser tab.
+- [Failure triage](screenshots/final/dashboard-failures.png) uses the selected launch.
+  It excludes muted results and links owner and tag groups to matching results. The
+  longest ten failed or broken checks link to the individual reports. A single check
+  can have several tags. The personal widgets tab retains saved THQL and launch selection.
+- [Automated launches](screenshots/final/launch-detail.png) and
+  [manual runs](screenshots/final/test-run.png) use separate measures. Manual progress
+  counts cases with a verdict, including skipped and blocked cases. Choose a verdict
+  to filter the list and choose it again to clear the filter.
+- Projects, analytics and the six settings tabs share the same header and control layout.
+
+## Earlier review · 2026-09-29
 
 The current pass builds on earlier ordinary-user and UI/UX reviews, uses 40 synthetic 1440×1000
 screenshots for visual checks, and was checked against the official [TestOps 26.3 release notes](https://docs.qameta.io/reference/release-notes/),
@@ -37,10 +70,9 @@ test-plan cards now open an edit form. The search field now has one clear action
 columns show their units. When a project has only one launch, the dashboard shows a compact
 explanation instead of repeating the same success rate above its widgets.
 
-The screenshot fixture contains one actual project launch, so the trend's multi-launch shape is
-covered by component tests rather than the static dashboard screenshot. For very large projects,
-the trend query should eventually use a dedicated aggregate instead of materializing all
-results through the general analytics query.
+The screenshot fixtures cover both single-launch and multi-launch histories. For very large
+projects, consider a dedicated aggregate to reduce the server-side cost of the general
+analytics query.
 
 The follow-up pass tightened the remaining screens at desktop and 390px widths. Test cases and
 defects now keep selected detail reachable on mobile; the selected defect stays fully visible in
@@ -76,10 +108,10 @@ its nested failed step shows the exception beside the step, including in the mob
 - Keep UI copy Russian except project names, logins, suite/test identifiers, raw metadata keys, and
   external service names.
 - Keep buttons compact and icon-led, with text clipping guarded by shared button overflow rules.
-- Use the same modal contract everywhere: backdrop, header, scrollable body, footer actions, 8px
-  radius, and aligned controls.
-- Use the same tab contract everywhere: 42-44px height, active underline, optional count badge,
-  horizontal overflow, and stable widths.
+- Use the same modal contract everywhere with a backdrop, header, scrollable body,
+  footer actions and aligned controls.
+- Use the same tab contract everywhere with a visible active state, keyboard focus,
+  stable dimensions and narrow-screen access to every tab.
 
 ## Current Review Outcomes
 
@@ -109,6 +141,8 @@ Run `npm run screenshots:capture` locally when Playwright Chromium is available,
 - `auth-login`
 - `auth-register`
 - `dashboard`
+- `dashboard-trend`
+- `dashboard-failures`
 - `dashboard-owner-groups`
 - `launches`
 - `launch-detail`
@@ -128,3 +162,31 @@ Run `npm run screenshots:capture` locally when Playwright Chromium is available,
 - `analytics`
 - all `settings-*`
 - all `dialog-*`
+
+## Dashboard preferences
+
+The dashboard reads `GET /api/v1/projects/{projectId}/dashboard-preferences` when
+opened and checks for a newer revision when the browser tab becomes visible again.
+The server identifies the owner from the sign-in session. Each project member with
+dashboard access can change their own view. Editing a card does not modify the
+project's shared dashboards.
+
+**Save** persists the title, THQL, columns, sort order and other widget options
+through the matching `PUT`. The same revision also covers creation, editing and
+deletion in **My widgets**. An intentionally empty list stays empty. The selected
+launch, quick search and paging remain local navigation state.
+
+On first use, open the dashboard in the browser that has the desired settings.
+If no version exists on the server, the app imports only the local keys for the
+signed-in user and selected project. It removes those keys after a successful
+write. An older copy on a different device cannot overwrite a saved version.
+
+A write includes the revision that was loaded. If another device changed a
+different card, the app keeps both changes and retries once. On a conflict
+within one card, the [editor keeps the draft open](screenshots/final/dialog-dashboard-widget-conflict.png). Cancel keeps the current
+server version. Repeat the action to apply the draft. The app skips background
+refresh while an editor is open. If a save fails, the dialog remains open for retry.
+
+Use durable file storage for a single instance or apply the PostgreSQL migration
+`202612160009_dashboard_preferences` before updating the API. The in-memory
+development store lasts only for the lifetime of the API process.

@@ -419,7 +419,16 @@ describe("PostgreSQL persistence boundary", () => {
   it("upserts manual test cases with stable parameterized SQL", async () => {
     const client = createRecordingClient();
     const repositories = createPostgresRepositories(client, testConfig());
-    const testCase = testCaseFixture();
+    const testCase = {
+      ...testCaseFixture(),
+      manual: true,
+      automationId: "login",
+      automationIds: ["login", "refresh"],
+      precondition: "User created",
+      manualSteps: [{ action: "Log in", expected: "Dashboard" }],
+      caseProperties: { section: "Checkout" },
+      editedFields: []
+    };
 
     await repositories.testCases.save(testCase);
     const firstSave = client.queries.map((query) => ({
@@ -438,6 +447,8 @@ describe("PostgreSQL persistence boundary", () => {
     expect(firstSave[0]?.sql).toContain("AS existing");
     expect(firstSave[0]?.sql).toContain("ON CONFLICT (id) DO UPDATE");
     expect(firstSave[0]?.sql).toContain("WHERE existing.project_id = EXCLUDED.project_id");
+    expect(firstSave[0]?.sql).toContain("existing.manual = EXCLUDED.manual");
+    expect(firstSave[0]?.sql).toContain("case_properties = EXCLUDED.case_properties");
     expect(firstSave[0]?.params).toEqual([
       testCase.id,
       testCase.projectId,
@@ -459,18 +470,49 @@ describe("PostgreSQL persistence boundary", () => {
       testCase.createdAt,
       testCase.updatedAt,
       null,
-      testCase.version
+      testCase.version,
+      true,
+      "login",
+      [],
+      null,
+      testCase.precondition,
+      JSON.stringify(testCase.manualSteps),
+      JSON.stringify(testCase.caseProperties),
+      testCase.automationIds
     ]);
     expect(JSON.stringify(firstSave)).not.toContain("supersecret");
     expect(JSON.stringify(firstSave)).not.toContain("never-store-me");
   });
 
+  it("rejects an upsert that skipped a conflicting project or manual identity", async () => {
+    const client = {
+      query: vi.fn(async () => ({ rows: [], rowCount: 0 }))
+    } as unknown as PostgresQueryable;
+    const repositories = createPostgresRepositories(client, testConfig());
+    await expect(repositories.testCases.save(testCaseFixture())).rejects.toThrow(
+      "Conflicting test case identity"
+    );
+  });
+
   it("reads paged project test cases and preserves optional manual fields", async () => {
     const testCase = testCaseFixture();
+    const caseFiles = [
+      {
+        id: "40000000-0000-4000-8000-000000000001",
+        name: "notes.txt",
+        mediaType: "text/plain",
+        size: 12
+      }
+    ];
     const client = {
       query: vi.fn(async (sql: string, params: unknown[] = []) => {
         const normalized = normalizeSql(sql);
         if (normalized.includes('FROM "testhistory"."test_cases"')) {
+          expect(normalized).toContain('FROM "testhistory"."test_case_files" AS file');
+          expect(normalized).toContain("case_properties");
+          expect(normalized).toContain("automation_ids");
+          expect(normalized).toContain("octet_length(file.content)");
+          expect(normalized).toContain("file.project_id = test_cases.project_id");
           expect(normalized).toContain("project_id = $1");
           expect(normalized).toContain("LIMIT $2 OFFSET $3");
           expect(params).toEqual([testCase.projectId, 3, 5]);
@@ -494,6 +536,14 @@ describe("PostgreSQL persistence boundary", () => {
                 relations: testCase.relations,
                 scenario: testCase.scenario,
                 expected_result: testCase.expectedResult,
+                manual: true,
+                automation_id: "login",
+                precondition: "User created",
+                manual_steps: [{ action: "Log in", expected: "Dashboard" }],
+                case_properties: { section: "Checkout" },
+                automation_ids: ["login", "refresh"],
+                case_files: caseFiles,
+                edited_fields: [],
                 created_at: testCase.createdAt,
                 updated_at: testCase.updatedAt,
                 deleted_at: null,
@@ -561,6 +611,13 @@ describe("PostgreSQL persistence boundary", () => {
         expect.objectContaining({
           id: testCase.id,
           allureId: testCase.allureId,
+          manual: true,
+          automationId: "login",
+          precondition: "User created",
+          manualSteps: [{ action: "Log in", expected: "Dashboard" }],
+          caseProperties: { section: "Checkout" },
+          automationIds: ["login", "refresh"],
+          caseFiles,
           scenario: testCase.scenario,
           expectedResult: testCase.expectedResult
         }),

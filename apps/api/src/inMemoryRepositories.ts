@@ -6,7 +6,9 @@ import {
   canDispatchIntegrationDelivery,
   type ArtifactRepository,
   type AutomationJobRepository,
+  type CaseCoverageChange,
   type CleanupRuleRepository,
+  type DashboardPreferencesRepository,
   type DefectMuteAuditEvent,
   type DefectMuteAuditRepository,
   type DefectDispositionEvent,
@@ -15,6 +17,7 @@ import {
   type Launch as DomainLaunch,
   type LaunchRepository,
   type LaunchResultRepository,
+  type MilestoneRepository,
   type PersistentDefectMuteAuditEvent,
   type PersistentDefectDispositionEvent,
   type PersistentSecurityAuditEvent,
@@ -24,6 +27,7 @@ import {
   type TestCaseHistoryRepository,
   type TestCaseRepository,
   type TestPlanRepository,
+  type TestRunRepository,
   type TestHistoryRepositories,
   type UploadJobRepository,
   type UploadSessionRepository
@@ -45,6 +49,33 @@ import {
   toUploadSession
 } from "./storeMappers.js";
 import type { AppStore, Launch } from "./store.js";
+
+export function createMemoryDashboardPreferences(
+  records: AppStore["dashboardPreferences"],
+  flush?: () => void
+): DashboardPreferencesRepository {
+  return {
+    async find(projectId, userId) {
+      return structuredClone(records.get(JSON.stringify([projectId, userId])));
+    },
+    async compareAndSet(projectId, userId, { revision, settings, widgets }) {
+      // No awaits between checking the revision and committing the snapshot.
+      const key = JSON.stringify([projectId, userId]);
+      const previous = records.get(key);
+      if ((previous?.revision ?? 0) !== revision) return undefined;
+      const saved = { projectId, userId, revision: revision + 1, settings, widgets };
+      records.set(key, structuredClone(saved));
+      try {
+        flush?.();
+      } catch (error) {
+        if (previous) records.set(key, previous);
+        else records.delete(key);
+        throw error;
+      }
+      return saved;
+    }
+  };
+}
 
 export function createInMemoryRepositories(
   store: Omit<AppStore, "repositories" | "health" | "transaction">
@@ -343,6 +374,40 @@ export function createInMemoryRepositories(
     }
   };
 
+  const testRuns: TestRunRepository = {
+    async listByProject(projectId, milestoneId) {
+      return Array.from(store.testRuns.values())
+        .filter((run) => run.projectId === projectId)
+        .filter((run) => milestoneId === undefined || run.milestoneId === milestoneId)
+        .sort(newestFirst);
+    },
+    async findById(projectId, id) {
+      const run = store.testRuns.get(id);
+      return run?.projectId === projectId ? run : undefined;
+    },
+    async create(run) {
+      store.testRuns.set(run.id, run);
+    },
+    async update(run) {
+      store.testRuns.set(run.id, run);
+    }
+  };
+
+  const milestones: MilestoneRepository = {
+    async listByProject(projectId) {
+      return Array.from(store.milestones.values())
+        .filter((milestone) => milestone.projectId === projectId)
+        .sort(newestFirst);
+    },
+    async findById(projectId, id) {
+      const milestone = store.milestones.get(id);
+      return milestone?.projectId === projectId ? milestone : undefined;
+    },
+    async save(milestone) {
+      store.milestones.set(milestone.id, milestone);
+    }
+  };
+
   const automationJobs: AutomationJobRepository = {
     async listByProject(projectId, query) {
       return page(
@@ -476,10 +541,79 @@ export function createInMemoryRepositories(
     securityAudit,
     cleanupRules,
     testPlans,
+    testRuns,
+    milestones,
+    dashboardPreferences: createMemoryDashboardPreferences(store.dashboardPreferences),
+    caseAuthoring: {
+      async listLibrary(projectId) {
+        return [...store.caseLibrary.values()]
+          .filter((item) => item.projectId === projectId)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      },
+      async saveLibrary(item) {
+        store.caseLibrary.set(item.id, item);
+      },
+      async hasRevisions(projectId, caseId) {
+        for (const item of store.caseRevisions.values()) {
+          if (item.projectId === projectId && item.testCaseId === caseId) return true;
+        }
+        return false;
+      },
+      async listCoverageChanges(projectId, since, fields = []) {
+        const latest = new Map<string, CaseCoverageChange>();
+        for (const {
+          projectId: scope,
+          testCaseId,
+          createdAt,
+          snapshot
+        } of store.caseRevisions.values()) {
+          if (scope !== projectId) continue;
+          const record = store.testCases.get(testCaseId);
+          if (!record?.manual || record.projectId !== projectId) continue;
+          const date = createdAt < since ? since : createdAt.slice(0, 10);
+          latest.set(date + testCaseId, {
+            testCaseId,
+            date,
+            ...(fields.length
+              ? {
+                  metadata: Object.fromEntries(
+                    fields
+                      .filter((key) => Object.hasOwn(snapshot, key))
+                      .map((key) => [key, snapshot[key]])
+                  )
+                }
+              : {}),
+            current:
+              snapshot.workflowStatus !== "archived" && snapshot.workflowStatus !== "deprecated",
+            linked: Array.isArray(snapshot.automationIds)
+              ? snapshot.automationIds.length > 0
+              : Boolean(snapshot.automationId)
+          });
+        }
+        return [...latest.values()].sort((a, b) => a.date.localeCompare(b.date));
+      },
+      async listRevisions(projectId, caseId) {
+        return [...store.caseRevisions.values()]
+          .filter((item) => item.projectId === projectId && item.testCaseId === caseId)
+          .reverse()
+          .map(({ snapshot: _snapshot, ...meta }) => meta);
+      },
+      async getRevision(projectId, caseId, id) {
+        const item = store.caseRevisions.get(id);
+        return item?.projectId === projectId && item.testCaseId === caseId ? item : undefined;
+      },
+      async appendRevisions(items) {
+        for (const item of items) store.caseRevisions.set(item.id, item);
+      }
+    },
     automationJobs,
     integrationDeliveries
   };
 }
+function newestFirst(a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) {
+  return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
+}
+
 function toPersistentDefectMuteAuditEvent(
   event: DefectMuteAuditEvent
 ): PersistentDefectMuteAuditEvent {

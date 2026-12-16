@@ -26,6 +26,12 @@ import {
   createTestPlanRepository
 } from "./postgresAutomationRepositories.js";
 import { createIntegrationDeliveryRepository } from "./postgresIntegrationDeliveryRepository.js";
+import {
+  createMilestoneRepository,
+  createTestRunRepository
+} from "./postgresTestRunRepositories.js";
+import { createCaseAuthoringRepository } from "./postgresCaseAuthoring.js";
+import { createPostgresDashboardPreferences } from "./postgresDashboardPreferences.js";
 
 export function createPostgresRepositories(
   queryable: PostgresQueryable,
@@ -39,6 +45,8 @@ export function createPostgresRepositories(
     uploadSessions: createUploadSessionRepository(queryable, config),
     artifacts: createArtifactRepository(queryable, config),
     testCases: createTestCaseRepository(queryable, config),
+    caseAuthoring: createCaseAuthoringRepository(queryable, config),
+    dashboardPreferences: createPostgresDashboardPreferences(queryable, config),
     testCaseHistory: createTestCaseHistoryRepository(queryable, config),
     identityCorrectionAudit: createIdentityCorrectionAuditRepository(queryable, config),
     defectMuteAudit: createDefectMuteAuditRepository(queryable, config),
@@ -46,6 +54,8 @@ export function createPostgresRepositories(
     securityAudit: createSecurityAuditRepository(queryable, config),
     cleanupRules: createCleanupRuleRepository(queryable, config),
     testPlans: createTestPlanRepository(queryable, config),
+    testRuns: createTestRunRepository(queryable, config),
+    milestones: createMilestoneRepository(queryable, config),
     automationJobs: createAutomationJobRepository(queryable, config),
     integrationDeliveries: createIntegrationDeliveryRepository(queryable, config)
   };

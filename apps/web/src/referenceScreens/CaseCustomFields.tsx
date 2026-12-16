@@ -1,0 +1,216 @@
+import { Plus, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import "./CaseCustomFields.css";
+
+type Fields = Record<string, string>;
+type Row = { id: number; label: string; value: string };
+export type FieldError = { field: "customKey" | "customValue"; index: number; message: string };
+
+export function readCustomFields(
+  form: FormData,
+  initial?: Fields
+): { customFields?: Fields } | FieldError {
+  const values = form.getAll("customValue");
+  const rows = form
+    .getAll("customKey")
+    .map((label, index) => ({
+      label: String(label),
+      value: String(values[index] ?? ""),
+      index
+    }))
+    .filter(({ label, value }) => label.trim() || value.trim());
+
+  // Don't rewrite imported attributes when only the scenario changed.
+  const existing = Object.entries(initial ?? {});
+  if (
+    rows.length === existing.length &&
+    rows.every(
+      ({ label, value }, i) =>
+        label === existing[i]?.[0] && value === existing[i]?.[1].replace(/\r\n?/g, "\n")
+    )
+  ) {
+    return initial ? { customFields: initial } : {};
+  }
+  const names = new Set<string>();
+  const entries: [string, string][] = [];
+  for (const { label, value, index } of rows) {
+    const name = label.trim();
+    const key = name.normalize().toLowerCase();
+    if (!name) return { field: "customKey", index, message: "Укажите название поля." };
+    if (names.has(key))
+      return {
+        field: "customKey",
+        index,
+        message: "Такое поле уже есть. Укажите другое название."
+      };
+    if (
+      name.length > 120 ||
+      /[\p{Cc}\p{Cs}]/u.test(name) ||
+      ["__proto__", "prototype", "constructor"].includes(name)
+    ) {
+      return { field: "customKey", index, message: "Выберите другое название до 120 символов." };
+    }
+    if (value.length > 5000 || /\0|\p{Cs}/u.test(value)) {
+      return {
+        field: "customValue",
+        index,
+        message: "Проверьте значение. Допускается до 5 000 символов."
+      };
+    }
+    names.add(key);
+    entries.push([name, value]);
+  }
+  return { customFields: Object.fromEntries(entries) };
+}
+
+export function CaseCustomFields({
+  initial,
+  initialRows,
+  error,
+  onChange
+}: {
+  initial: Fields | undefined;
+  initialRows?: [string, string][] | undefined;
+  error: FieldError | undefined;
+  onChange: () => void;
+}) {
+  const [rows, setRows] = useState<Row[]>(() =>
+    (initialRows ?? Object.entries(initial ?? {})).map(([label, value], id) => ({
+      id,
+      label,
+      value
+    }))
+  );
+  const [removed, setRemoved] = useState<{ row: Row; index: number }[]>([]);
+  const nextId = useRef(rows.length);
+  const target = useRef<number | null>(null);
+  const group = useRef<HTMLElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const last = removed.at(-1);
+  const full = rows.length >= 100;
+
+  useEffect(() => {
+    if (target.current === null) return;
+    const inputs = group.current?.querySelectorAll<HTMLInputElement>('[name="customKey"]');
+    (inputs?.[target.current] ?? addButton.current)?.focus();
+    target.current = null;
+  }, [rows]);
+
+  function insert(item?: typeof last) {
+    if (full) return;
+    const index = item?.index ?? rows.length;
+    target.current = index;
+    const row = item?.row ?? { id: nextId.current++, label: "", value: "" };
+    if (item) setRemoved(removed.slice(0, -1));
+    setRows([...rows.slice(0, index), row, ...rows.slice(index)]);
+    onChange();
+  }
+
+  return (
+    <section
+      className="case-fields"
+      ref={group}
+      aria-labelledby="case-fields-heading"
+      onInput={onChange}
+    >
+      <div className="case-fields__tools">
+        <h3 id="case-fields-heading">Дополнительные поля</h3>
+        {last && (
+          <button type="button" disabled={full} onClick={() => insert(last)}>
+            <Undo2 size={16} aria-hidden="true" />
+            Вернуть поле
+          </button>
+        )}
+        <button
+          ref={addButton}
+          type="button"
+          className="case-fields__add"
+          disabled={full}
+          onClick={() => insert()}
+        >
+          <Plus size={16} aria-hidden="true" />
+          Добавить поле
+        </button>
+      </div>
+      {full && <small role="status">Максимум 100 полей.</small>}
+      {rows.length > 0 && (
+        <datalist id="case-field-names">
+          {["Окружение", "Тестовые данные", "Платформа", "Версия", "Компонент"].map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      )}
+      {rows.map(({ id, label, value }, index) => {
+        const problem = index === error?.index ? error : undefined;
+        const number = index + 1;
+        const message = "case-field-error-" + id;
+        return (
+          <div key={id} role="group" aria-label={"Поле " + number} className="case-fields__row">
+            <input
+              aria-label={"Название поля " + number}
+              name="customKey"
+              maxLength={120}
+              list="case-field-names"
+              aria-invalid={problem?.field === "customKey"}
+              aria-describedby={problem?.field === "customKey" ? message : undefined}
+              autoComplete="off"
+              defaultValue={label}
+              placeholder="Название поля"
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.currentTarget.parentElement?.querySelector("textarea")?.focus();
+                }
+              }}
+            />
+            <textarea
+              name="customValue"
+              rows={1}
+              aria-label={"Значение поля " + number}
+              defaultValue={value}
+              placeholder="Значение"
+              maxLength={5000}
+              aria-invalid={problem?.field === "customValue"}
+              aria-describedby={problem?.field === "customValue" ? message : undefined}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  (event.ctrlKey || event.metaKey) &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  if (!event.repeat) insert();
+                }
+              }}
+            />
+            <button
+              type="button"
+              aria-label={"Удалить поле " + number}
+              title="Удалить поле"
+              onClick={(event) => {
+                const parent = event.currentTarget.parentElement;
+                const row = {
+                  id,
+                  label: parent?.querySelector("input")?.value ?? label,
+                  value: parent?.querySelector("textarea")?.value ?? value
+                };
+                setRemoved([...removed, { index, row }]);
+                target.current = Math.min(index, rows.length - 2);
+                setRows(rows.filter((item) => item.id !== id));
+                onChange();
+              }}
+            >
+              <Trash2 size={16} aria-hidden="true" />
+            </button>
+            {problem && (
+              <small id={message} role="alert">
+                {problem.message}
+              </small>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

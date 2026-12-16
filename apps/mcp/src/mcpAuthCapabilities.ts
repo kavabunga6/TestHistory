@@ -1,8 +1,11 @@
+import { tmsMcpCapabilities } from "@testhistory/contracts";
+
 export const authCapabilities = {
   version: "2026-05-30",
   tokenTransport: "rest-authorization-header",
   noSecretsInManifest: true,
   capabilities: [
+    ...tmsMcpCapabilities,
     {
       name: "testhistory.discovery",
       access: "anonymous",
@@ -435,7 +438,9 @@ export const authCapabilities = {
       projectScoped: true,
       restParity: { method: "PATCH", path: "/api/v1/test-cases/{testCaseId}" },
       denialShape: "PermissionDeniedError",
-      notes: ["Mutation schemas are planning aids only; no MCP mutation tool is advertised."]
+      notes: [
+        "Use the scoped test-case.create and test-case.update tools instead of generic mutation."
+      ]
     },
     {
       name: "testhistory.identity-corrections.correct",

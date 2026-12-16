@@ -119,6 +119,28 @@ it("keeps the no-project guidance without rendering arbitrary exception details"
   expect(container.textContent).not.toContain("500");
 });
 
+it("keeps the active token summary in sync with expired and revoked rows", async () => {
+  const settings = settingsFor("project-b", "Project Beta");
+  const token = { ...demoProjectSettings.apiTokens[0]!, expiresAt: "2099-12-01T00:00:00Z" };
+  vi.mocked(loadProjectSettingsFromApi).mockResolvedValue({
+    ...settings,
+    apiTokens: [
+      token,
+      { ...token, id: "expired", expiresAt: "2001-12-01T00:00:00Z" },
+      { ...token, id: "revoked", status: "revoked" }
+    ]
+  });
+  await act(async () =>
+    root.render(<ProjectSettingsReferenceScreen projectId="project-b" routeTab="tokens" />)
+  );
+  expect(container.querySelector(".project-settings__api-status--ready")).not.toBeNull();
+  expect(container.querySelector(".project-settings__summary")?.textContent).toContain("1Токены");
+  expect(container.querySelector('[aria-label="API токены проекта"]')?.textContent).toContain(
+    "Истёк"
+  );
+  expect(container.querySelector("nav [aria-current=page]")?.textContent).toContain("API токены");
+});
+
 it("enables saving visibility only after the user changes a policy", async () => {
   vi.mocked(loadProjectSettingsFromApi).mockResolvedValue(settingsFor("project-b", "Project Beta"));
   await act(async () =>
@@ -133,6 +155,8 @@ it("enables saving visibility only after the user changes a policy", async () =>
   );
   expect(save?.disabled).toBe(true);
   expect(visibility).not.toBeNull();
+  const policyControls = container.querySelectorAll(".project-settings__policy select[aria-label]");
+  expect(policyControls.length).toBe(demoProjectSettings.visibilityPolicies.length);
 
   await act(async () => {
     if (visibility !== null) {

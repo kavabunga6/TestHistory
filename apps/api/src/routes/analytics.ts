@@ -335,6 +335,7 @@ function queryCapabilities() {
 }
 
 function runQueryPreview(store: AppStore, query: QuerySpec): Array<Record<string, unknown>> {
+  const expression = parseThql(query.thql ?? "");
   if (query.entity === "results") {
     return Array.from(store.launches.values())
       .map((launch) => launch as Launch)
@@ -357,7 +358,7 @@ function runQueryPreview(store: AppStore, query: QuerySpec): Array<Record<string
         }))
       )
       .filter((row) => matchesFilters(row, query.filters))
-      .filter((row) => matchesThql(row, query.thql));
+      .filter((row) => evaluateThql(row, expression));
   }
 
   if (query.entity === "testCases") {
@@ -373,7 +374,7 @@ function runQueryPreview(store: AppStore, query: QuerySpec): Array<Record<string
         updatedAt: testCase.updatedAt
       }))
       .filter((row) => matchesFilters(row, query.filters))
-      .filter((row) => matchesThql(row, query.thql));
+      .filter((row) => evaluateThql(row, expression));
   }
 
   return Array.from(store.launches.values())
@@ -390,7 +391,7 @@ function runQueryPreview(store: AppStore, query: QuerySpec): Array<Record<string
       createdAt: launch.createdAt
     }))
     .filter((row) => matchesFilters(row, query.filters))
-    .filter((row) => matchesThql(row, query.thql));
+    .filter((row) => evaluateThql(row, expression));
 }
 
 function isQueryEntity(value: string): value is (typeof queryEntities)[number] {
@@ -535,13 +536,6 @@ function matchesFilters(row: Record<string, unknown>, filters: QuerySpec["filter
     }
     return actual === expected;
   });
-}
-
-function matchesThql(row: Record<string, unknown>, thql: string | undefined): boolean {
-  if (thql === undefined || thql.trim().length === 0) {
-    return true;
-  }
-  return evaluateThql(row, parseThql(thql));
 }
 
 function matchesField(actual: string | undefined, expected: string | undefined) {

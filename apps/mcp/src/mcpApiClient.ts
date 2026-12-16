@@ -1,6 +1,6 @@
 import { isRecord, toMcpSafeValue } from "./mcpValueUtils.js";
 
-type FetchApiOptions = Pick<RequestInit, "method" | "headers" | "body">;
+type FetchApiOptions = Pick<RequestInit, "method" | "headers" | "body" | "redirect">;
 
 export async function fetchApiJson(
   apiUrl: unknown,

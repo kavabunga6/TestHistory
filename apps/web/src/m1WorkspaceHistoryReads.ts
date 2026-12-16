@@ -8,12 +8,17 @@ import type {
 
 export const workspaceInitialHistoryLimit = 50;
 
+// Keep all result links and history reads on the same identity as getTestCaseIdentity.
+export function resultCaseId(result: ApiNormalizedResultReadModel): string {
+  return result.testCaseId ?? result.fullName ?? result.historyId ?? result.name;
+}
+
 export async function loadTestCaseHistoryRead(
   projectId: string,
   result: ApiNormalizedResultReadModel
 ): Promise<ApiTestCaseHistoryPageReadModel | undefined> {
-  const testCaseId = stableHistoryLookupId(result);
-  if (testCaseId === undefined) {
+  const testCaseId = resultCaseId(result);
+  if (!testCaseId.trim()) {
     return undefined;
   }
 
@@ -24,25 +29,11 @@ export async function loadTestCaseHistoryRead(
   );
 }
 
-function stableHistoryLookupId(result: ApiNormalizedResultReadModel): string | undefined {
-  const testCaseId = result.testCaseId?.trim();
-  if (testCaseId !== undefined && testCaseId.length > 0) {
-    return testCaseId;
-  }
-
-  const historyId = result.historyId?.trim();
-  if (historyId !== undefined && historyId.length > 0) {
-    return historyId;
-  }
-
-  return undefined;
-}
-
 export async function loadHistoryComparePermissionAuditRead(
   projectId: string,
   result: ApiNormalizedResultReadModel
 ): Promise<ApiHistoryComparePermissionAuditReadModel | undefined> {
-  const testCaseId = result.testCaseId ?? result.historyId ?? result.uuid;
+  const testCaseId = resultCaseId(result);
   if (testCaseId.trim().length === 0) {
     return undefined;
   }
@@ -65,7 +56,7 @@ export async function loadHistoryComparePermissionAuditInvariantRead(
   projectId: string,
   result: ApiNormalizedResultReadModel
 ): Promise<ApiHistoryComparePermissionAuditInvariantReadModel | undefined> {
-  const testCaseId = result.testCaseId ?? result.historyId ?? result.uuid;
+  const testCaseId = resultCaseId(result);
   if (testCaseId.trim().length === 0) {
     return undefined;
   }

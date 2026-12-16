@@ -79,7 +79,15 @@ export function testCaseSelect(config: PostgresPersistenceConfig): string {
     SELECT
       id, project_id, allure_id, name, full_name, workflow_status, tags, layer,
       description, custom_fields, members, links, issues, test_keys, relations,
-      scenario, expected_result, created_at, updated_at, deleted_at, version
+      scenario, expected_result, created_at, updated_at, deleted_at, version,
+      manual, automation_id, edited_fields, previous_workflow_status, precondition, manual_steps,
+      case_properties, automation_ids,
+      (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+        'id', file.id, 'name', file.name, 'mediaType', file.media_type,
+        'size', octet_length(file.content), 'stepIndex', file.step_index
+      )) ORDER BY file.position)
+      FROM ${table(config, "test_case_files")} AS file
+      WHERE file.test_case_id = test_cases.id AND file.project_id = test_cases.project_id) AS case_files
     FROM ${table(config, "test_cases")}
   `;
 }
@@ -380,6 +388,15 @@ export function toPersistentTestCase(row: TestCaseRow): PersistentTestCase {
     version: row.version
   };
   assignOptional(testCase, "allureId", optionalString(row.allure_id));
+  if (row.manual) testCase.manual = true;
+  assignOptional(testCase, "automationId", optionalString(row.automation_id));
+  if (row.automation_ids?.length) testCase.automationIds = row.automation_ids;
+  if (row.edited_fields?.length) testCase.editedFields = row.edited_fields;
+  if (row.previous_workflow_status) testCase.previousWorkflowStatus = row.previous_workflow_status;
+  assignOptional(testCase, "precondition", optionalString(row.precondition));
+  if (row.manual_steps) testCase.manualSteps = row.manual_steps;
+  if (row.case_properties) testCase.caseProperties = row.case_properties;
+  if (row.case_files) testCase.caseFiles = row.case_files;
   assignOptional(testCase, "fullName", optionalString(row.full_name));
   assignOptional(testCase, "layer", optionalString(row.layer));
   assignOptional(testCase, "description", optionalString(row.description));

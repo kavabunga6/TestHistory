@@ -144,7 +144,16 @@ Review TestHistory against the expected component responsibilities, even when th
 - [ ] Default workflow behavior is documented for manual and automated cases.
 - [ ] Test-case run history includes result status, launch, duration, date, executor/user when known, and parameters.
 - [ ] History ordering is deterministic and timezone-safe.
-- [ ] Version history, if implemented, saves/restores/compares test-case metadata and scenario content without losing auditability.
+- [ ] Compare two saved revisions. Confirm changed steps, expectations and file references without exposing deleted file contents.
+- [ ] Restore a draft after reload in the same project and browser profile. Check another identity cannot pick up that draft.
+- [ ] Reorder steps with pointer and keyboard, switch formats and back, and verify attachments follow their step.
+- [ ] Link two automated tests, change the primary, filter history to each target and open the exact attempt.
+- [ ] Archive and restore a case. Reject a stale edit with HTTP 409. Verify a partially stopped bulk operation reports the remaining selection.
+- [ ] Preview a dynamic plan, start a run and change the matching cases. A second run reflects the new selection and the first keeps its original membership.
+- [ ] Save two manual grades, filter the list with a pending comment and return. Closing the run must prevent further grading until reopened.
+- [ ] Verify a closed milestone refuses new runs and a read-only project cannot mutate cases, files, plans, the library or runs.
+- [ ] Confirm dialogs keep the same bounds and action positions for loading, many, one and zero search results at desktop and mobile widths.
+- [ ] Follow the [test management upgrade](operations.md#test-management-upgrade) before deploying the database changes.
 - [ ] Identity matching uses `testCaseId`, `historyId`, `fullName`, and label-derived fallback rules conservatively.
 - [ ] Parameterized tests do not collapse unrelated cases into one misleading history.
 - [ ] Merge/split or identity repair operations are auditable when manual repair exists.

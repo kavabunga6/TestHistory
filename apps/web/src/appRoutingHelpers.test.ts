@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { getWorkspaceRouteScope } from "./appRoutingHelpers.js";
 
 describe("workspace route scope", () => {
-  it("hydrates launch results for dashboard and analytics screens", () => {
-    expect(getWorkspaceRouteScope({ mode: "dashboard" })).toBe("launch-detail");
+  it("leaves dashboard aggregation to the server without hydrating individual results", () => {
+    expect(getWorkspaceRouteScope({ mode: "dashboard" })).toBe("launch-list");
     expect(getWorkspaceRouteScope({ mode: "analytics" })).toBe("launch-detail");
   });
 

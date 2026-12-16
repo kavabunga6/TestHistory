@@ -8,9 +8,23 @@ import type {
 
 export type TestCaseWorkflowStatus = "draft" | "active" | "deprecated" | "archived";
 
+export type TestCaseProperties = {
+  section?: string;
+  template?: "steps" | "text" | "checklist";
+  type?: string;
+  priority?: "low" | "medium" | "high" | "critical";
+  assignee?: string;
+  estimate?: string;
+  references?: string[];
+  automationType?: string;
+  automationStatus?: "evaluate" | "planned" | "in_progress" | "automated" | "not_planned";
+};
+
 export type TestCaseMetadataReadModel = {
   id: string;
   projectId: string;
+  automationId?: string;
+  automationIds?: string[];
   allureId?: string;
   name: string;
   fullName?: string;
@@ -19,6 +33,7 @@ export type TestCaseMetadataReadModel = {
   layer?: string;
   description?: string;
   customFields: Record<string, string>;
+  caseProperties?: TestCaseProperties;
   members: string[];
   links: AllureLink[];
   issues: string[];
@@ -62,6 +77,26 @@ export type TestCaseListReadModel = {
   projectId?: string;
   page: PageMetadataReadModel;
   items: TestCaseSummaryReadModel[];
+};
+
+export type AutomationCoverageReadModel = {
+  kind: "automation-coverage";
+  projectId: string;
+  days: number;
+  total: number;
+  linked: number;
+  unlinked: number;
+  historyPartial: boolean;
+  series: Array<{ date: string; total: number; linked: number; partial?: true }>;
+  page: PageMetadataReadModel;
+  items: Array<{
+    id: string;
+    name: string;
+    automationIds: string[];
+    section?: string;
+    priority?: string;
+    assignee?: string;
+  }>;
 };
 
 export type TestCaseHistoryPageReadModel = {
@@ -200,12 +235,15 @@ export type IdentityCorrectionAuditPageReadModel = {
 export type TestCasePatchRequest = Partial<
   Pick<
     TestCaseMetadataReadModel,
+    | "automationId"
+    | "automationIds"
     | "allureId"
     | "workflowStatus"
     | "tags"
     | "layer"
     | "description"
     | "customFields"
+    | "caseProperties"
     | "members"
     | "links"
     | "issues"

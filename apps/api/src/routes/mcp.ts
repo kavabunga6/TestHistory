@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { McpAuthCapabilityMetadata } from "@testhistory/contracts";
+import { tmsMcpCapabilities, type McpAuthCapabilityMetadata } from "@testhistory/contracts";
 
 export const mcpToolCatalog = [
   { name: "testhistory.health", mode: "static" },
@@ -17,6 +17,7 @@ export const mcpToolCatalog = [
   { name: "testhistory.test-cases.find", mode: "live-api" },
   { name: "testhistory.test-case.get", mode: "live-api" },
   { name: "testhistory.test-case.history", mode: "live-api" },
+  ...tmsMcpCapabilities.map(({ name }) => ({ name, mode: "live-api" as const })),
   { name: "testhistory.test-results.find", mode: "live-api" },
   { name: "testhistory.test-result.get", mode: "live-api" }
 ] as const;
@@ -28,6 +29,7 @@ export const mcpAuthCapabilities: McpAuthCapabilityMetadata = {
   tokenTransport: "rest-authorization-header",
   noSecretsInManifest: true,
   capabilities: [
+    ...tmsMcpCapabilities,
     {
       name: "testhistory.discovery",
       access: "anonymous",
@@ -130,7 +132,9 @@ export const mcpAuthCapabilities: McpAuthCapabilityMetadata = {
       projectScoped: true,
       restParity: { method: "PATCH", path: "/api/v1/test-cases/{testCaseId}" },
       denialShape: "PermissionDeniedError",
-      notes: ["Mutation schemas are planning aids only; no MCP mutation tool is advertised."]
+      notes: [
+        "Use the scoped test-case.create and test-case.update tools instead of generic mutation."
+      ]
     }
   ]
 };
@@ -153,8 +157,8 @@ export async function registerMcpRoutes(app: FastifyInstance) {
       toolCatalog: mcpToolCatalog,
       auth: mcpAuthCapabilities,
       plannedStatic: {
-        schemaNames: ["test-case.mutation", "shared-step.mutation", "mute.mutation"],
-        note: "Mutation schemas are static planning aids; no MCP mutation tools are advertised without REST/API parity."
+        schemaNames: ["shared-step.mutation", "mute.mutation"],
+        note: "Shared-step and mute mutations remain static schemas. Use tools/list for the supported TMS operations."
       }
     })
   );

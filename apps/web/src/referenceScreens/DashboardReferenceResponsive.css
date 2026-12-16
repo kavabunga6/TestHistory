@@ -141,5 +141,7 @@
   .dashboard-reference-footer-actions > button,
   .dashboard-reference-composer-footer > button {
     flex: 1 1 0;
+    white-space: normal;
+    padding-block: 6px;
   }
 }

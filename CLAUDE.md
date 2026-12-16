@@ -61,12 +61,12 @@ Four processes (a modular monolith split into deployables) over five shared pack
 
 - `api` — Fastify 5 REST API + Swagger. `app.ts` builds the app and registers route modules from `routes/index.ts`; `server.ts` is the entrypoint. Routes are thin; they call into `store.ts`, which adapts the `domain` repositories to HTTP. **The default store is in-memory (`createAppStore()` → `driver: "memory"`).** Postgres persistence exists in `src/persistence/` (pool, migrations, repository implementations) but is the production path, not the default wired into the running API.
 - `worker` — background process (no HTTP server). Drives ingestion/close/sync/analytics/cleanup queues. Readiness validates dependency env vars + `WORKER_HEARTBEAT_MS`; health is reported via `worker.heartbeat` structured logs, not an HTTP probe.
-- `web` — React 19 + Vite. UI is currently built as static "reference screens" under `src/referenceScreens/` that mirror TestOps-like layouts; `api.ts` is the API client.
+- `web` — React 19 + Vite. `src/workspaceRouting.ts` maps the catalog, case pages, manual runs and other surfaces to hash routes. The screens under `src/referenceScreens/` load project data through the API. See the [test management specification](docs/test-management.md) and [local walkthrough](docs/local-development.md#try-test-management).
 - `mcp` — JSON-RPC over stdio MCP server (`server.ts`) exposing safe discovery + API-backed tools to AI agents. Its k8s liveness is an exec probe calling `testhistory.health`.
 
 **Shared packages (`packages/`), in dependency order:**
 
-- `contracts` — pure types only, no runtime, no tests. The Allure wire format (`AllureResult`, `AllureStatus`, steps/labels/links/parameters) and shared status enums. Everything depends on this.
+- `contracts` — Allure wire types, shared status values, case authoring contracts and MCP definitions. Build this package before building the MCP server separately.
 - `artifacts` — artifact storage policy/descriptors (chunk sizing, retention). Used by API body limits and upload handling.
 - `allure-parser` — parses Allure result/container/environment/executor files and archive manifests into normalized form.
 - `domain` — the core. Pure functions + repository interfaces: test-case identity resolution (`getTestCaseIdentity`, confidence levels), history (`getTestCaseHistory`, `buildTestCaseSummaries`), quality gates (`evaluateQualityGate`, default rules/thresholds), defects, defect mutes, security/identity audit, audit export, history compare, archive diagnostics. The `persistence.ts` module defines the `TestHistoryPersistence` / repository contracts that `apps/api/src/persistence` implements against Postgres.

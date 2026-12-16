@@ -1,0 +1,84 @@
+.case-linked-automations > div {
+  display: grid;
+  gap: 6px;
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.case-linked-automations button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  width: 100%;
+  font: inherit;
+  text-align: start;
+  color: #193c90;
+  background: #f5f8fe;
+  border: 0;
+  border-radius: 12px;
+}
+
+.case-linked-automations button:enabled:hover {
+  cursor: pointer;
+  background: #e7effe;
+}
+
+.case-linked-automations button:focus-visible,
+.case-automation-filter select:focus-visible {
+  outline: 2px solid #3869dc;
+  outline-offset: -2px;
+}
+
+.case-linked-automations :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.case-linked-automations small {
+  color: #526079;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.case-linked-automations strong svg {
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.case-automation-filter {
+  position: relative;
+  min-width: 0;
+  max-width: min(100%, 22em);
+}
+
+.case-automation-filter select {
+  appearance: none;
+  width: 100%;
+  min-height: max(36px, 2.4em);
+  padding: 4px 40px 4px 12px;
+  text-overflow: ellipsis;
+  color: inherit;
+  font: inherit;
+  background: white;
+  border: 1px solid #dce3f0;
+  border-radius: 10px;
+}
+
+.case-automation-filter svg {
+  position: absolute;
+  inset-inline-end: 14px;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .case-automation-filter select {
+    appearance: auto;
+  }
+  .case-automation-filter svg {
+    display: none;
+  }
+}

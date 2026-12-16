@@ -1,4 +1,4 @@
-import type { SavedDashboardWidget } from "./DashboardReferenceModel.js";
+import type { SavedDashboardWidget, WidgetDraft } from "./DashboardReferenceModel.js";
 import { isLikelyThqlQuery } from "../thqlQueryDetection.js";
 
 const supportedFilterFields = new Set([
@@ -139,4 +139,39 @@ function isSupportedField(field: string) {
 function isSupportedGroup(field: string) {
   const normalized = field.toLowerCase();
   return supportedGroupFields.has(normalized) || normalized.startsWith("custom.");
+}
+
+// The aggregate API gives an explicit measure or group in THQL precedence over the form.
+// Match only trailing clauses so that changing a control never rewrites a quoted filter.
+const measureClause =
+  /\bmeasure\s+(count|passRate|averageDuration|avg)\s*\([^()]*\)(?=\s*(?:limit\s+\d+)?\s*$)/i;
+const groupClause =
+  /\bgroup\s+by\s+([a-z0-9_.]+)(?=\s*(?:measure\s+\w+\s*\([^()]*\))?\s*(?:limit\s+\d+)?\s*$)/i;
+const measures: Record<string, string> = {
+  Количество: "count()",
+  "Доля успешных": "passRate()",
+  "Средняя длительность": "averageDuration()"
+};
+
+export function updateWidgetDraft(draft: WidgetDraft, patch: Partial<WidgetDraft>): WidgetDraft {
+  const next = { ...draft, ...patch };
+  if (!/^\s*from\s+results\b/i.test(next.thql)) return next;
+  if (patch.metric && measures[patch.metric]) {
+    next.thql = next.thql.replace(measureClause, "measure " + measures[patch.metric]);
+  }
+  if (patch.groupBy !== undefined) {
+    next.thql = next.thql.replace(groupClause, () =>
+      patch.groupBy?.trim() ? "group by " + patch.groupBy.trim() : ""
+    );
+  }
+  const metric = next.thql.match(measureClause)?.[1]?.toLowerCase();
+  if (metric)
+    next.metric =
+      metric === "count"
+        ? "Количество"
+        : metric === "passrate"
+          ? "Доля успешных"
+          : "Средняя длительность";
+  next.groupBy = next.thql.match(groupClause)?.[1] ?? next.groupBy;
+  return next;
 }

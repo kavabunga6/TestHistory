@@ -1,5 +1,6 @@
 import type { TestResult } from "../m1Workspace.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
+import { CasePropertiesSummary } from "./CasePropertiesSummary.js";
 import { getResultDefectReferences } from "./ResultDefectReferences.js";
 import { isExternalUrl } from "./TestCaseDetailReferenceUtils.js";
 
@@ -21,6 +22,11 @@ export function TestCaseMetadataSections({
 
   return (
     <>
+      <CasePropertiesSummary
+        key={result.id}
+        properties={result.caseProperties}
+        expanded={compact}
+      />
       {!compact || result.tags.length > 0 ? (
         <div className="tc-detail-reference-rail-card" role="group" aria-label="Теги">
           <RailSection

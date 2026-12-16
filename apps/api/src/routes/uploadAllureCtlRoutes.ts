@@ -66,16 +66,13 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
         return reply.code(404).send({ message: "Launch not found" });
       }
 
-      const closeResult = closeAllureCtlLaunch(store, launch);
+      const closeResult = await closeAllureCtlLaunch(store, launch);
       if (closeResult.closed === false) {
         return reply.code(409).send({
           message: "Launch has pending uploads",
           ...allureCtlLaunchResponse(launch, request.headers.host),
           closePipeline: launch.closePipeline
         });
-      }
-      if (store.driver === "postgres") {
-        await store.repositories.launches.save(toPersistentLaunch(launch));
       }
       await enqueueLaunchNotifications(store, launch, {
         type: "service",
@@ -175,18 +172,12 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
       session.status = "completed";
       session.closedAt = new Date().toISOString();
       session.updatedAt = session.closedAt;
-      const closeResult = closeAllureCtlLaunch(store, launch);
+      const closeResult = await closeAllureCtlLaunch(store, launch, session);
       if (closeResult.closed === false) {
         return reply.code(409).send({
           message: "Launch has pending uploads",
           session: allureCtlSessionResponse(session, launch, request.headers.host),
           closePipeline: launch.closePipeline
-        });
-      }
-      if (store.driver === "postgres") {
-        await store.transaction(async (repositories) => {
-          await repositories.uploadSessions.save(toPersistentUploadSession(session));
-          await repositories.launches.save(toPersistentLaunch(launch));
         });
       }
       await enqueueLaunchNotifications(store, launch, {
