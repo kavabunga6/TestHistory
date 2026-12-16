@@ -1,4 +1,16 @@
-import { ChevronLeft, ChevronRight, Clock3, GitBranch, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ChartColumn,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  GitBranch,
+  GitCompareArrows,
+  LayoutDashboard,
+  ListChecks,
+  RefreshCw,
+  Trash2,
+  TriangleAlert
+} from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -44,16 +56,23 @@ import {
 import { ThqlSearchPanel } from "./ThqlSearchPanel.js";
 
 import "./LaunchesReferenceScreen.css";
-import "./LaunchesReferenceOverview.css";
-import "./LaunchesReferenceSummary.css";
 import "./LaunchesResultPagination.css";
-import "./LaunchesNavigation.css";
 import "./LaunchesResultHistory.css";
 import "./LaunchesWorkspace.css";
 import "./LaunchesReportLayout.css";
+import "./LaunchesReferenceOverview.css";
+import "./LaunchesReferenceSummary.css";
+import "./LaunchesNavigation.css";
 
 type LaunchView = "list" | "detail";
 const rememberedResultListLimit = 32;
+const tabIcons = {
+  overview: LayoutDashboard,
+  results: ListChecks,
+  errors: TriangleAlert,
+  charts: ChartColumn,
+  comparison: GitCompareArrows
+};
 
 function rememberResultListValue<T>(values: Map<string, T>, key: string, value: T) {
   values.delete(key);
@@ -183,8 +202,7 @@ export function LaunchesReferenceScreen({
   const launchTabsRef = useRef<HTMLElement | null>(null);
   const [launchTabEdges, setLaunchTabEdges] = useState({
     left: false,
-    right: false,
-    clippedTabs: [] as string[]
+    right: false
   });
   const tabBodyRef = useRef<HTMLDivElement | null>(null);
   const resultListPositionsRef = useRef(new Map<string, number>());
@@ -272,26 +290,8 @@ export function LaunchesReferenceScreen({
     const viewport = tabs.getBoundingClientRect();
     const left = buttons[0]!.getBoundingClientRect().left < viewport.left - 2;
     const right = buttons[buttons.length - 1]!.getBoundingClientRect().right > viewport.right + 2;
-    const next = {
-      left,
-      right,
-      clippedTabs: Array.from(buttons)
-        .filter((button) => {
-          if (button.getAttribute("aria-current") === "page") return false;
-          const bounds = button.getBoundingClientRect();
-          return (
-            bounds.left < viewport.left + (left ? 24 : 0) ||
-            bounds.right > viewport.right - (right ? 24 : 0)
-          );
-        })
-        .map((button) => button.dataset.tabId ?? "")
-    };
     setLaunchTabEdges((current) =>
-      current.left === next.left &&
-      current.right === next.right &&
-      current.clippedTabs.join(",") === next.clippedTabs.join(",")
-        ? current
-        : next
+      current.left === left && current.right === right ? current : { left, right }
     );
   }, []);
 
@@ -602,6 +602,22 @@ export function LaunchesReferenceScreen({
   }
 
   const primaryTabs = launchTabs;
+  const scrollTabs = (direction: -1 | 1) => {
+    const tabs = launchTabsRef.current;
+    if (tabs) tabs.scrollBy({ left: direction * tabs.clientWidth * 0.6 });
+  };
+  const openLaunchSection = (tab: LaunchTab, baselineId?: string) => {
+    if (activeTab === "results") rememberCurrentResultListPosition();
+    if (
+      tab === "comparison" &&
+      baselineId &&
+      comparisonSessions[selectedLaunch.id]?.baselineId !== baselineId
+    ) {
+      setComparisonSessions((current) => ({ ...current, [selectedLaunch.id]: { baselineId } }));
+    }
+    setActiveTab(tab);
+    onOpenTab?.(tab);
+  };
 
   return (
     <section className="launches-reference-page" aria-label="Запуски">
@@ -615,9 +631,8 @@ export function LaunchesReferenceScreen({
             <span
               className="launches-reference-crumbs-current launches-reference-crumbs-launch"
               aria-current="page"
-              title={selectedLaunch.name}
             >
-              {selectedLaunch.name}
+              Обзор
             </span>
           ) : (
             <>
@@ -694,9 +709,14 @@ export function LaunchesReferenceScreen({
       <article className="launches-reference-frame">
         <div className="launches-reference-section-bar">
           {launchTabEdges.left ? (
-            <span className="launches-reference-tab-edge is-left" aria-hidden="true">
-              <ChevronLeft size={16} />
-            </span>
+            <button
+              type="button"
+              className="launches-reference-tab-edge is-left"
+              aria-label="Прокрутить вкладки влево"
+              onClick={() => scrollTabs(-1)}
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
           ) : null}
           <nav
             className="launches-reference-tabs launches-reference-tabs--top"
@@ -706,31 +726,31 @@ export function LaunchesReferenceScreen({
           >
             {primaryTabs.map((tab) => {
               const active = activeTab === tab.id;
+              const Icon = tabIcons[tab.id];
 
               return (
                 <button
                   aria-current={active ? "page" : undefined}
-                  data-clipped={launchTabEdges.clippedTabs.includes(tab.id) ? "true" : undefined}
                   data-tab-id={tab.id}
                   key={tab.id}
                   type="button"
-                  onClick={() => {
-                    if (activeTab === "results") {
-                      rememberCurrentResultListPosition();
-                    }
-                    setActiveTab(tab.id);
-                    onOpenTab?.(tab.id);
-                  }}
+                  onClick={() => openLaunchSection(tab.id)}
                 >
+                  <Icon aria-hidden="true" size={16} />
                   {tab.label}
                 </button>
               );
             })}
           </nav>
           {launchTabEdges.right ? (
-            <span className="launches-reference-tab-edge is-right" aria-hidden="true">
-              <ChevronRight size={16} />
-            </span>
+            <button
+              type="button"
+              className="launches-reference-tab-edge is-right"
+              aria-label="Прокрутить вкладки вправо"
+              onClick={() => scrollTabs(1)}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
           ) : null}
         </div>
 
@@ -745,7 +765,11 @@ export function LaunchesReferenceScreen({
           ) : null}
           {activeTab === "overview" ? (
             <OverviewTab
+              key={selectedLaunch.id}
               launch={selectedLaunch}
+              launches={launchItems}
+              onOpenSection={openLaunchSection}
+              pagedResults={resultPage !== undefined}
               results={launchResults}
               onSelectAll={openAllResults}
               onSelectProblemResults={openAllProblemResults}

@@ -1,4 +1,4 @@
-import { ChevronRight, KeyRound, X } from "lucide-react";
+import { ArrowUpRight, KeyRound, Settings2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -25,13 +25,14 @@ import {
 import { useModalDialog } from "../AppDialogs.js";
 import { toUserErrorMessage } from "../userFacingErrors.js";
 
+import { ManagementHeader } from "./ManagementHeader.js";
 import "./ProjectSettingsReferenceScreen.css";
 
 import { AccessTab } from "./ProjectSettingsAccessTab.js";
 import { FieldsTab } from "./ProjectSettingsFieldsTab.js";
 import { IntegrationsTab } from "./ProjectSettingsIntegrationsTab.js";
 import { RetentionTab } from "./ProjectSettingsRetentionTab.js";
-import { TokensTab } from "./ProjectSettingsTokensTab.js";
+import { projectTokenValidity, TokensTab } from "./ProjectSettingsTokensTab.js";
 import { VisibilityTab } from "./ProjectSettingsVisibilityTab.js";
 import {
   SettingsAccessState,
@@ -147,7 +148,9 @@ function ProjectSettingsProjectScreen({
     () => effectiveSettings.members.filter((member) => member.status === "active"),
     [effectiveSettings.members]
   );
-  const activeTokenCount = apiTokens.filter((token) => token.status === "active").length;
+  const activeTokenCount = apiTokens.filter(
+    (token) => projectTokenValidity(token).status === "active"
+  ).length;
   const enabledProviderCount = effectiveSettings.integrationProviders.filter(
     (provider) => provider.enabled
   ).length;
@@ -330,14 +333,17 @@ function ProjectSettingsProjectScreen({
 
   if (!settingsMatchProject || !settingsLoaded) {
     return (
-      <main className="project-settings" aria-label="Настройки проекта">
-        <section className="project-settings__workspace" aria-labelledby="project-settings-title">
-          <header className="project-settings__header">
-            <div>
-              <h1 id="project-settings-title">Настройки проекта</h1>
-              <p>{apiStatus === "error" ? "Настройки недоступны" : "Загружаем проект…"}</p>
-            </div>
-          </header>
+      <main className="project-settings management-page" aria-label="Настройки проекта">
+        <section
+          className="project-settings__workspace management-layout"
+          aria-labelledby="project-settings-title"
+        >
+          <ManagementHeader
+            titleId="project-settings-title"
+            title="Настройки проекта"
+            icon={Settings2}
+            description={apiStatus === "error" ? "Настройки недоступны" : "Загружаем проект…"}
+          />
           {apiStatus === "error" ? (
             <SettingsErrorState
               message={apiMessage}
@@ -352,34 +358,39 @@ function ProjectSettingsProjectScreen({
   }
 
   return (
-    <main className="project-settings" aria-label="Настройки проекта">
-      <section className="project-settings__workspace" aria-labelledby="project-settings-title">
-        <header className="project-settings__header">
-          <div>
-            <nav className="project-settings__breadcrumb" aria-label="Путь к настройкам проекта">
-              <a href="#projects">Проекты</a>
-              <ChevronRight aria-hidden="true" size={14} />
-              <span title={effectiveSettings.project.name}>{effectiveSettings.project.name}</span>
-              <ChevronRight aria-hidden="true" size={14} />
-              <strong>Настройки</strong>
-            </nav>
-            <h1 id="project-settings-title">Настройки проекта</h1>
-            <p>Доступ, интеграции и правила хранения данных</p>
-          </div>
+    <main className="project-settings management-page" aria-label="Настройки проекта">
+      <section
+        className="project-settings__workspace management-layout"
+        aria-labelledby="project-settings-title"
+      >
+        <ManagementHeader
+          titleId="project-settings-title"
+          title="Настройки проекта"
+          icon={Settings2}
+          badge={
+            <a
+              href="#projects"
+              className="management-badge project-settings__project"
+              title={effectiveSettings.project.name}
+            >
+              <span>{effectiveSettings.project.name}</span>
+              <ArrowUpRight aria-hidden="true" size={14} />
+            </a>
+          }
+          description="Доступ, интеграции и правила хранения данных"
+        >
           <div className="project-settings__summary" aria-label="Сводка настроек">
-            {apiStatus !== "ready" ? (
-              <span
-                className={`project-settings__api-status project-settings__api-status--${apiStatus}`}
-                title={apiMessage}
-              >
-                {apiStatus === "loading" ? "..." : "Ошибка"}
-              </span>
-            ) : null}
             <SummaryMetric label="Участники" value={String(activeMembers.length)} />
             <SummaryMetric label="Токены" value={String(activeTokenCount)} />
             <SummaryMetric label="Интеграции" value={String(enabledProviderCount)} />
           </div>
-        </header>
+        </ManagementHeader>
+        <span
+          className={`management-sr-only project-settings__api-status--${apiStatus}`}
+          role="status"
+        >
+          {apiStatus === "loading" ? "Загрузка настроек" : apiMessage}
+        </span>
 
         <nav className="project-settings__tabs" aria-label="Разделы настроек">
           {visibleTabs.map((tab) => {
@@ -388,6 +399,7 @@ function ProjectSettingsProjectScreen({
             return (
               <button
                 aria-pressed={visibleActiveTab === tab.id}
+                aria-current={visibleActiveTab === tab.id ? "page" : undefined}
                 className={visibleActiveTab === tab.id ? "active" : ""}
                 key={tab.id}
                 ref={visibleActiveTab === tab.id ? activeTabRef : undefined}

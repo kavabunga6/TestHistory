@@ -6,6 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardReferenceScreen } from "./DashboardReferenceScreen.js";
+import { getRouteFromHash } from "../workspaceRouting.js";
+import { failureWidgets } from "./FailureDashboard.js";
 import { dashboardWidgetStorageKey, defaultDashboardWidgets } from "./DashboardReferenceModel.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,6 +134,7 @@ describe("dashboard aggregate states", () => {
     mount();
     const dashboard = () => (
       <DashboardReferenceScreen
+        tab="widgets"
         launchItems={[launch("launch-1", "First"), launch("launch-2", "Second")]}
         projectId="project-1"
         storageScope="admin:project-1"
@@ -181,6 +184,7 @@ describe("dashboard aggregate states", () => {
     await act(async () =>
       root.render(
         <DashboardReferenceScreen
+          tab="widgets"
           launchItems={firstPage.slice(0, 25).map((item) => launch(item.id, item.name))}
           projectId="project-1"
         />
@@ -217,7 +221,9 @@ describe("dashboard aggregate states", () => {
         : Promise.resolve(jsonResponse({ result: { metrics: {}, series: [] } }))
     );
     mount();
-    await act(async () => root.render(<DashboardReferenceScreen projectId="project-1" />));
+    await act(async () =>
+      root.render(<DashboardReferenceScreen tab="widgets" projectId="project-1" />)
+    );
 
     expect(container.textContent).toContain("Загружаем список запусков");
     expect(container.textContent).not.toContain("Пока нет запусков");
@@ -309,20 +315,23 @@ describe("dashboard aggregate states", () => {
       )
     );
 
-    const trend = container.querySelector(".project-launch-trend");
+    const trend = container.querySelector(".quality-chart");
     expect(trend?.textContent).toContain("Динамика проекта");
     expect(trend?.textContent).toContain("+25 п.п. к предыдущему");
-    expect(trend?.querySelectorAll(".project-launch-trend__point")).toHaveLength(2);
+    expect(trend?.querySelectorAll(".quality-hitboxes a")).toHaveLength(2);
     expect(
-      trend?.querySelector<HTMLAnchorElement>(
-        '.project-launch-trend__point[href="#launch/launch-1"]'
-      )
+      trend?.querySelector<HTMLAnchorElement>('.quality-hitboxes a[href="#launch/launch-1"]')
     ).not.toBeNull();
     expect(
-      trend?.querySelector<HTMLAnchorElement>(
-        '.project-launch-trend__analytics-link[href="#analytics"]'
+      container.querySelector<HTMLAnchorElement>(
+        '.dashboard-reference-project-link[href="#analytics"]'
       )
     ).not.toBeNull();
+    expect(container.querySelector(".dashboard-reference-widget-grid")).toBeNull();
+    await act(async () =>
+      container.querySelectorAll<HTMLButtonElement>(".boards-switch button")[2]?.click()
+    );
+    expect(trend?.textContent).toContain("Для этой метрики пока нет данных");
   });
 
   it("renders an explicitly grouped table as groups rather than individual results", async () => {
@@ -359,6 +368,89 @@ describe("dashboard aggregate states", () => {
     expect(groupedTable?.textContent).toContain("Web QA");
     expect(groupedTable?.textContent).toContain("API QA");
     expect(groupedTable?.textContent).not.toContain("Risky test");
+  });
+
+  it("opens the corresponding unmuted failures and leaves personal widgets untouched", async () => {
+    const data = aggregate(1);
+    const labels = ["failed", "QA & Mobile", "регресс + iOS", ""];
+    const widgets = failureWidgets.map(({ id }, index) => ({
+      ...data.widgets[0],
+      id,
+      groups: [{ key: labels[index], value: 1 }]
+    }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ ...data, widgets: widgets.reverse() })
+    );
+    mount();
+    await act(async () =>
+      root.render(
+        <DashboardReferenceScreen tab="failures" launchItems={[launch("launch-1", "Nightly")]} />
+      )
+    );
+    const links = Array.from(container.querySelectorAll<HTMLAnchorElement>("a.triage-line"));
+    expect(links.map((link) => getRouteFromHash(link.hash).launchQuery)).toEqual([
+      'status in ["failed", "broken"] and muted = false and owner = "QA & Mobile"',
+      'status in ["failed", "broken"] and muted = false and tag = "регресс + iOS"'
+    ]);
+    expect(
+      getRouteFromHash(container.querySelector<HTMLAnchorElement>(".triage-result")!.hash)
+    ).toMatchObject({ launchId: "launch-1", resultId: "result-1" });
+    expect(window.localStorage.getItem(dashboardWidgetStorageKey)).toBeNull();
+  });
+
+  it("previews the complete launch, then applies the custom query only to its summary", async () => {
+    localStorage.setItem(dashboardWidgetStorageKey, JSON.stringify(defaultDashboardWidgets));
+    const data = aggregate(9);
+    const query = 'status = "failed" or status = "broken"';
+    const requests: string[][] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const widgets = JSON.parse(String(init?.body)).widgets as { id: string; thql: string }[];
+      requests.push(widgets.map((w) => w.thql));
+      return jsonResponse({
+        ...data,
+        widgets: widgets.map(({ id, thql }) => ({
+          ...data.widgets[0],
+          id,
+          filteredCount: thql.includes(query) ? 2 : 8,
+          groups: [{ key: "failed", value: 2 }]
+        }))
+      });
+    });
+    mount();
+    await act(async () => root.render(screen()));
+    const click = async (selector: string) => {
+      await act(async () => container.querySelector<HTMLButtonElement>(selector)!.click());
+    };
+    await click(".dashboard-launch-summary .board-widget-settings");
+    await click(".board-edit-actions button");
+    expect(container.querySelector(".board-edit-actions [role=status]")?.textContent).toContain(
+      "· 9"
+    );
+    const input = container.querySelector("textarea")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        input,
+        query
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(".board-edit-actions button");
+    expect(container.querySelector(".board-edit-actions [role=status]")?.textContent).toContain(
+      "· 2"
+    );
+    await click(".board-edit .dashboard-reference-primary-button");
+    expectDashboardSummary("Nightly", "2");
+    expect(requests).toHaveLength(4);
+    expect(requests.at(-1)).toEqual([
+      ...defaultDashboardWidgets.map((w) => w.thql),
+      "from results where " + query + " group by status measure count()"
+    ]);
+    const result = container.querySelector<HTMLAnchorElement>(
+      ".dashboard-launch-summary__metric.is-failed"
+    )!;
+    expect(getRouteFromHash(result.hash).launchQuery).toEqual(
+      "(" + query + ') and muted = false and status = "failed"'
+    );
   });
 
   function mount() {

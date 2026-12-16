@@ -13,8 +13,11 @@ export type WorkspaceMode =
   | "settings";
 
 export type CaseView = "current" | "manual" | "automated" | "archived";
+export type DashboardTab = "quality" | "automation" | "failures" | "widgets";
 
 export type WorkspaceRoute = {
+  dashboardTab?: DashboardTab | undefined;
+  caseFromCoverage?: boolean | undefined;
   runsRoute?: string | undefined;
   caseView?: CaseView | undefined;
   defectId?: string | undefined;
@@ -162,6 +165,12 @@ export function getRouteFromHash(hash: string): WorkspaceRoute {
   const normalized = modeSegment === "jobs" ? "launch" : modeSegment;
   if (normalized in modeLabels) {
     const mode = normalized as WorkspaceMode;
+    if (
+      mode === "dashboard" &&
+      (firstSegment === "automation" || firstSegment === "failures" || firstSegment === "widgets")
+    ) {
+      return { mode, dashboardTab: firstSegment };
+    }
     if (mode === "runs") return { mode, runsRoute: firstSegment || undefined };
     if (mode === "settings") {
       return { mode, settingsTab: firstSegment || undefined };
@@ -178,6 +187,9 @@ export function getRouteFromHash(hash: string): WorkspaceRoute {
         mode,
         caseView,
         runsRoute: new URLSearchParams(search).get("run") || undefined,
+        ...(firstSegment && new URLSearchParams(search).get("from") === "coverage"
+          ? { caseFromCoverage: true }
+          : {}),
         testCaseId: firstSegment || undefined,
         testCaseTab: secondSegment || undefined
       };
@@ -222,6 +234,9 @@ export function getRouteFromHash(hash: string): WorkspaceRoute {
 }
 
 export function getHashFromRoute(route: WorkspaceRoute): string {
+  if (route.mode === "dashboard" && route.dashboardTab && route.dashboardTab !== "quality") {
+    return "#dashboard/" + route.dashboardTab;
+  }
   if (route.mode === "launch" && route.launchId !== undefined && route.launchId !== "") {
     const launchPath = `#launch/${encodeURIComponent(route.launchId)}`;
     const withQuery = (path: string) => {
@@ -259,6 +274,7 @@ export function getHashFromRoute(route: WorkspaceRoute): string {
     const params = new URLSearchParams();
     if (route.caseView && route.caseView !== "current") params.set("view", route.caseView);
     if (route.runsRoute) params.set("run", route.runsRoute);
+    else if (route.caseFromCoverage && route.testCaseId) params.set("from", "coverage");
     const view = params.size ? "?" + params.toString() : "";
     return "#case" + id + (tab ? "/" + encodeURIComponent(tab) : "") + view;
   }

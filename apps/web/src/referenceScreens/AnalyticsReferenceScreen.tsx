@@ -1,9 +1,10 @@
-import { AlertTriangle, ArrowUpRight, BarChart3, Clock3, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, BarChart3, Clock3, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { TestResult } from "../m1Workspace.js";
 import { getHashFromRoute } from "../workspaceRouting.js";
 
+import { ManagementHeader, ManagementSearch } from "./ManagementHeader.js";
 import "./AnalyticsReferenceScreen.css";
 import "./AnalyticsReferenceResponsive.css";
 import {
@@ -70,19 +71,22 @@ export function AnalyticsReferenceScreen({
 
   return (
     <section
-      className="analytics-reference-screen product-view analytics-view"
+      className="analytics-reference-screen management-page management-layout"
       aria-label="Аналитика"
       aria-busy={projectResults.status === "loading"}
     >
-      <header className="analytics-reference-header">
-        <div className="analytics-reference-header-copy">
-          <div className="analytics-reference-title-row">
-            <h1>Аналитика</h1>
-            <span className={`analytics-reference-scope${serverReady ? "" : " is-partial"}`}>
-              {serverReady ? "Весь проект · за всё время" : "Частичные данные"}
-            </span>
-          </div>
-          <span>
+      <ManagementHeader
+        icon={BarChart3}
+        title="Аналитика"
+        badge={
+          <span
+            className={`management-badge analytics-reference-scope${serverReady ? "" : " is-partial"}`}
+          >
+            {serverReady ? "Весь проект · за всё время" : "Частичные данные"}
+          </span>
+        }
+        description={
+          <span role="status">
             {serverReady ? (
               <>
                 {hasQuery ? "Найдено" : "В анализе"} {formatCount(model.filteredTotal)}
@@ -98,24 +102,24 @@ export function AnalyticsReferenceScreen({
               </>
             )}
           </span>
-          <a
-            className="analytics-reference-dashboard-link"
-            href={getHashFromRoute({ mode: "dashboard" })}
-          >
-            К дашборду запуска <ArrowUpRight aria-hidden="true" size={14} />
-          </a>
-        </div>
-        <label className="analytics-reference-search">
-          <Search size={16} />
-          <input
-            aria-label="Поиск аналитических сигналов"
-            placeholder="Поиск тестов"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      </header>
+        }
+      >
+        <ManagementSearch
+          label="Поиск аналитических сигналов"
+          placeholder="Поиск тестов"
+          value={query}
+          onChange={setQuery}
+        />
+        <a
+          className="analytics-reference-dashboard-link management-action"
+          href={getHashFromRoute({ mode: "dashboard" })}
+          aria-label="К дашборду запуска"
+          title="К дашборду запуска"
+        >
+          <span>К дашборду запуска</span>
+          <ArrowUpRight aria-hidden="true" size={16} />
+        </a>
+      </ManagementHeader>
 
       {!serverReady ? (
         <div
@@ -142,7 +146,7 @@ export function AnalyticsReferenceScreen({
             </p>
           </div>
           {projectResults.status === "error" ? (
-            <button onClick={projectResults.retry} type="button">
+            <button className="management-action" onClick={projectResults.retry} type="button">
               <RefreshCw aria-hidden="true" size={14} />
               Повторить
             </button>
@@ -151,12 +155,12 @@ export function AnalyticsReferenceScreen({
       ) : null}
 
       {emptyState ? (
-        <div className="analytics-reference-empty-state" role="status">
+        <div className="analytics-reference-empty-state management-empty" role="status">
           <BarChart3 aria-hidden="true" size={24} />
           <strong>{emptyState.title}</strong>
           <p>{emptyState.description}</p>
-          {hasQuery && model.total > 0 && serverReady ? (
-            <button onClick={() => setQuery("")} type="button">
+          {hasQuery && model.total > 0 ? (
+            <button className="management-action" onClick={() => setQuery("")} type="button">
               Очистить поиск
             </button>
           ) : null}

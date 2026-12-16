@@ -5,7 +5,7 @@ import { createApiApp } from "../app.js";
 import { createProject, createProjectLaunch } from "../appTestHelpers.js";
 import { createAppStore, type AppStore, type TestCaseRecord } from "../store.js";
 import { newTestCaseRecord } from "../storeTestCaseSync.js";
-import { resolveCaseSelector, validateCaseThql } from "./caseSelector.js";
+import { compileCoverageThql, resolveCaseSelector, validateCaseThql } from "./caseSelector.js";
 
 let app: FastifyInstance;
 let store: AppStore;
@@ -74,6 +74,50 @@ async function list(query: Record<string, string>) {
 }
 
 describe("case selector and catalog THQL", () => {
+  it("uses the same metadata readers for snapshots without fetching execution data", () => {
+    const match = compileCoverageThql(
+      "caseType = manual and projectId = shop and testcaseId = cart and owner = qa and " +
+        "member = lead and (automationId = backup or not linked = true) and automationId != ignored and " +
+        "type = smoke and template = steps and references ~= pay and automationType = api and " +
+        'custom_field["browser"] = chrome and workflow = ready',
+      "shop"
+    )!;
+    expect(match.fields).toEqual([
+      "members",
+      "automationId",
+      "automationIds",
+      "caseProperties",
+      "customFields",
+      "workflowStatus"
+    ]);
+    const snapshot = {
+      automationIds: ["primary", "backup"],
+      members: ["QA", "Lead"],
+      customFields: { Browser: "Chrome" },
+      caseProperties: {
+        type: "Smoke",
+        template: "steps" as const,
+        references: ["PAY-42"],
+        automationType: "API"
+      }
+    };
+    expect(match.matches("cart", true, snapshot)).toBe(true);
+    expect(match.matches("cart", true, { ...snapshot, automationIds: ["backup", "ignored"] })).toBe(
+      false
+    );
+    expect(match.matches("other", true, snapshot)).toBe(false);
+  });
+
+  it("distinguishes coverage links from execution-based catalog predicates", () => {
+    const linked = compileCoverageThql("linked = true", "shop")!;
+    expect(linked.fields).toEqual([]);
+    expect(linked.matches("id", true)).toBe(true);
+    expect(linked.matches("id", false)).toBe(false);
+    expect(() => validateCaseThql("linked = true")).toThrow(/linked/);
+    expect(() => compileCoverageThql("linked = yes", "shop")).toThrow(/boolean/);
+    expect(() => compileCoverageThql("passRate > 0", "shop")).toThrow(/automation coverage/);
+  });
+
   it("applies q and THQL to the whole project before paging and excludes archives by default", async () => {
     for (let i = 0; i < 510; i++) manual(`A-${i}`, { tags: ["noise"] });
     for (const id of ["B-1", "B-2", "B-3"]) {

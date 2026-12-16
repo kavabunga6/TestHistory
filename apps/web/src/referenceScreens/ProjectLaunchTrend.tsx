@@ -1,4 +1,4 @@
-import { ArrowUpRight, BarChart3, RefreshCw } from "lucide-react";
+import { BarChart3, RefreshCw } from "lucide-react";
 
 import { getHashFromRoute } from "../workspaceRouting.js";
 import {
@@ -13,30 +13,9 @@ import "./ProjectLaunchTrend.css";
 
 type Trend = ReturnType<typeof useProjectLaunchTrend>;
 
-export function ProjectLaunchTrend({
-  compact = false,
-  trend
-}: {
-  compact?: boolean;
-  trend: Trend;
-}) {
+export function ProjectLaunchTrend({ trend }: { trend: Trend }) {
   if (trend.status === "idle") return null;
-
-  const points = trend.read?.series.slice(compact ? -6 : -12) ?? [];
-  if (compact && trend.status === "ready" && points.length === 1) {
-    return (
-      <section
-        aria-label="Динамика запусков проекта"
-        className="project-launch-trend is-compact is-single-note"
-      >
-        <BarChart3 aria-hidden="true" size={17} />
-        <span>Один запуск с результатами · динамика появится после следующего</span>
-        <a href={getHashFromRoute({ mode: "analytics" })}>
-          Вся аналитика <ArrowUpRight aria-hidden="true" size={14} />
-        </a>
-      </section>
-    );
-  }
+  const points = trend.read?.series.slice(-12) ?? [];
   const latest = points.at(-1);
   const previous = points.at(-2);
   const latestPercent =
@@ -49,13 +28,13 @@ export function ProjectLaunchTrend({
   return (
     <section
       aria-label="Динамика запусков проекта"
-      className={`project-launch-trend${compact ? " is-compact" : " analytics-reference-trend"}`}
+      className="project-launch-trend analytics-reference-trend"
     >
       <header className="project-launch-trend__heading">
         <div className="project-launch-trend__title">
           <BarChart3 aria-hidden="true" size={17} />
           <div>
-            <h2>{compact ? "Динамика проекта" : "Динамика запусков"}</h2>
+            <h2>Динамика запусков</h2>
             <span>
               {trend.status === "ready"
                 ? points.length === 0
@@ -67,14 +46,6 @@ export function ProjectLaunchTrend({
             </span>
           </div>
         </div>
-        {compact ? (
-          <a
-            className="project-launch-trend__analytics-link"
-            href={getHashFromRoute({ mode: "analytics" })}
-          >
-            Вся аналитика <ArrowUpRight aria-hidden="true" size={14} />
-          </a>
-        ) : null}
       </header>
 
       {trend.status === "loading" ? (
@@ -153,10 +124,7 @@ export function ProjectLaunchTrend({
                 {change} п.п. к предыдущему
               </span>
             ) : null}
-            {compact && points.length > 3 ? (
-              <span className="project-launch-trend__scroll-hint">Прокрутите график →</span>
-            ) : null}
-            {!compact && trend.read ? (
+            {trend.read ? (
               <span className="project-launch-trend__durations">
                 Медиана {formatDurationMilliseconds(trend.read.metrics.p50DurationMs)} · 95-й
                 перцентиль {formatDurationMilliseconds(trend.read.metrics.p95DurationMs)} ·{" "}

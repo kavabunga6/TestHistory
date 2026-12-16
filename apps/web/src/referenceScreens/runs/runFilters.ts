@@ -113,17 +113,16 @@ export const selectorLabel = (selector: Selector) =>
     .join(" · ");
 
 export function runProgress(runs: TestRun[]) {
-  let total = 0,
-    done = 0,
-    issues = 0,
-    passed = 0;
+  const counts = { passed: 0, failed: 0, blocked: 0, skipped: 0, untested: 0 };
+  let total = 0;
   for (const run of runs) {
     total += run.cases.length;
-    for (const item of run.cases) {
-      if (item.result !== "untested") done++;
-      if (item.result === "failed" || item.result === "blocked") issues++;
-      if (item.result === "passed") passed++;
-    }
+    for (const item of run.cases) counts[item.result]++;
   }
-  return { done, total, issues, passed, percent: total ? Math.round((done / total) * 100) : 0 };
+  const done = total - counts.untested;
+  // Only show 100% once the last case has a verdict.
+  const percent = total
+    ? Math.min(counts.untested ? 99 : 100, Math.round((done / total) * 100))
+    : 0;
+  return { counts, done, total, issues: counts.failed + counts.blocked, percent };
 }

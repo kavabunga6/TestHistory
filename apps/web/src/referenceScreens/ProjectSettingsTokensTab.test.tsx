@@ -16,6 +16,11 @@ it("marks an expired project token as expired and disables revocation", () => {
   };
 
   expect(projectTokenValidity(token)).toMatchObject({ status: "expired", label: "Истёк" });
+  expect(projectTokenValidity({ ...token, status: "expired", expiresAt: "" })).toMatchObject({
+    status: "expired",
+    label: "Истёк",
+    detail: ""
+  });
 
   const markup = renderToStaticMarkup(
     <TokensTab

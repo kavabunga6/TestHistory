@@ -5,15 +5,15 @@ import type { ProjectApiToken, ProjectSettingsAccess } from "../projectSettings.
 import { Badge, formatSettingsDate, PanelTitle } from "./ProjectSettingsReferenceCommon.js";
 
 export function projectTokenValidity(token: ProjectApiToken, now = Date.now()) {
-  if (token.status !== "active") {
+  if (token.status === "revoked") {
     return { status: "revoked" as const, label: "Отозван", detail: "" };
   }
   const expiresAt = Date.parse(token.expiresAt);
-  if (Number.isFinite(expiresAt) && expiresAt <= now) {
+  if (token.status === "expired" || (Number.isFinite(expiresAt) && expiresAt <= now)) {
     return {
       status: "expired" as const,
       label: "Истёк",
-      detail: formatSettingsDate(token.expiresAt)
+      detail: formatSettingsDate(token.expiresAt, "")
     };
   }
   return {
@@ -87,6 +87,7 @@ export function TokensTab({
         <div
           className="project-settings__table project-settings__table--personal-tokens"
           role="table"
+          aria-label="Личные токены"
         >
           <div className="project-settings__table-head" role="row">
             <span role="columnheader">Токен</span>
@@ -159,7 +160,11 @@ export function TokensTab({
             />
           ) : null}
 
-          <div className="project-settings__table project-settings__table--tokens" role="table">
+          <div
+            className="project-settings__table project-settings__table--tokens"
+            role="table"
+            aria-label="API токены проекта"
+          >
             <div className="project-settings__table-head" role="row">
               <span role="columnheader">Токен</span>
               <span role="columnheader">Владелец</span>

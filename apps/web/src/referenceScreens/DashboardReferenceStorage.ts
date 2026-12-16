@@ -1,3 +1,4 @@
+import type { DashboardPreferencesUpdate, DashboardWidgetSettings } from "@testhistory/contracts";
 import type { SavedDashboardWidget } from "./DashboardReferenceModel.js";
 import {
   dashboardWidgetStorageKey,
@@ -58,19 +59,18 @@ export function loadSavedDashboardWidgets(scope?: string): SavedDashboardWidget[
       return defaultDashboardWidgets;
     }
 
-    return parsedWidgets.filter(isSavedDashboardWidget).map((widget) => ({
-      ...widget,
-      title:
-        widget.id === "dashboard-default-pass-rate" && widget.title === "Успешность среза"
-          ? "Успешность запуска"
-          : widget.id === "dashboard-default-slow-tests" &&
-              widget.title === "Медленные и рисковые тесты"
-            ? "Самые долгие тесты"
-            : widget.title
-    }));
+    return parsedWidgets.filter(isSavedDashboardWidget).map(migrateWidgetTitle);
   } catch {
     return defaultDashboardWidgets;
   }
+}
+
+function migrateWidgetTitle(widget: SavedDashboardWidget): SavedDashboardWidget {
+  if (widget.id === "dashboard-default-pass-rate" && widget.title === "Успешность среза")
+    return { ...widget, title: "Успешность запуска" };
+  if (widget.id === "dashboard-default-slow-tests" && widget.title === "Медленные и рисковые тесты")
+    return { ...widget, title: "Самые долгие тесты" };
+  return widget;
 }
 
 export function saveDashboardWidgets(widgets: SavedDashboardWidget[], scope?: string) {
@@ -85,7 +85,7 @@ export function saveDashboardWidgets(widgets: SavedDashboardWidget[], scope?: st
   }
 }
 
-function isSavedDashboardWidget(value: unknown): value is SavedDashboardWidget {
+export function isSavedDashboardWidget(value: unknown): value is SavedDashboardWidget {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -102,4 +102,76 @@ function isSavedDashboardWidget(value: unknown): value is SavedDashboardWidget {
     typeof widget.kind === "string" &&
     widgetTypes.some((type) => type.id === widget.kind)
   );
+}
+
+export function settingsStorageKey(projectId?: string, scope?: string) {
+  return "testhistory.dashboard.settings.v1:" + JSON.stringify([projectId, scope]);
+}
+
+export function loadSettings(key: string): DashboardPreferencesUpdate["settings"] {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function strings(value: unknown): value is Record<string, string> {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.values(value).every((item) => typeof item === "string")
+  );
+}
+
+export function isWidgetSettings(value: DashboardWidgetSettings): boolean {
+  return (
+    !!value &&
+    typeof value.title === "string" &&
+    typeof value.thql === "string" &&
+    Array.isArray(value.columns) &&
+    value.columns.every((column) => typeof column === "string") &&
+    strings(value.options)
+  );
+}
+
+// Only the keys belonging to this authenticated user and project can be imported.
+// The older unscoped key may have been written by another account on this computer.
+export function readLegacyDashboard(
+  projectId: string,
+  userId: string
+): DashboardPreferencesUpdate | undefined {
+  const scope = userId + ":" + projectId;
+  const settings = Object.fromEntries(
+    Object.entries(loadSettings(settingsStorageKey(projectId, scope))).filter(([, v]) =>
+      isWidgetSettings(v)
+    )
+  );
+  let widgets: SavedDashboardWidget[] | null = null;
+  try {
+    const raw = window.localStorage.getItem(widgetStorageKey(scope));
+    const data: unknown = raw === null ? null : JSON.parse(raw);
+    if (Array.isArray(data) && data.every(isSavedDashboardWidget)) {
+      const saved = data.map(migrateWidgetTitle);
+      // The former dashboard also wrote the unchanged defaults on first visit.
+      if (JSON.stringify(saved) !== JSON.stringify(defaultDashboardWidgets)) widgets = saved;
+    }
+  } catch {
+    // A corrupt local copy must not prevent opening a server dashboard.
+  }
+  return widgets !== null || Object.keys(settings).length
+    ? { revision: 0, settings, widgets }
+    : undefined;
+}
+
+export function clearMigratedDashboard(projectId: string, userId: string) {
+  const scope = userId + ":" + projectId;
+  try {
+    localStorage.removeItem(settingsStorageKey(projectId, scope));
+    localStorage.removeItem(widgetStorageKey(scope));
+  } catch {
+    // The server revision will prevent repeat migration even if local storage is read-only.
+  }
 }

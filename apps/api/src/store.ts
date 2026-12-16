@@ -1,5 +1,9 @@
 import type { ArtifactDescriptor, ArtifactObjectStorePort } from "@testhistory/artifacts";
-import type { AllureStatus, UploadResultReferenceReadModel } from "@testhistory/contracts";
+import type {
+  AllureStatus,
+  DashboardPreferences,
+  UploadResultReferenceReadModel
+} from "@testhistory/contracts";
 import {
   type AutomationJob,
   type DefectMuteAuditEvent,
@@ -294,6 +298,7 @@ export type AppStore = {
   caseLibrary: Map<string, import("@testhistory/domain").CaseLibraryItem>;
   caseRevisions: Map<string, import("@testhistory/domain").CaseRevision>;
   dashboards: Map<string, DashboardRecord>;
+  dashboardPreferences: Map<string, DashboardPreferences>;
   widgets: Map<string, WidgetRecord>;
   thqlFilters: Map<string, ThqlSavedFilterRecord>;
   artifacts: Map<string, ArtifactDescriptor>;
@@ -326,6 +331,7 @@ export function createAppStore(): AppStore {
     caseLibrary: new Map(),
     caseRevisions: new Map(),
     dashboards: new Map(),
+    dashboardPreferences: new Map(),
     widgets: new Map(),
     thqlFilters: new Map(),
     artifacts: new Map(),

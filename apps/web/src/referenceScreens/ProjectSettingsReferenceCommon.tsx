@@ -66,16 +66,19 @@ export function SettingsAccessState({ access }: { access: ProjectSettingsAccess 
 }
 
 export function SwitchControl({
+  accessibleName,
   checked,
   label,
   onChange
 }: {
+  accessibleName?: string;
   checked: boolean;
   label: string;
   onChange: () => void;
 }) {
   return (
     <button
+      aria-label={accessibleName}
       aria-checked={checked}
       className="project-settings__switch"
       role="switch"

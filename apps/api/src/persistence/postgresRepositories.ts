@@ -31,6 +31,7 @@ import {
   createTestRunRepository
 } from "./postgresTestRunRepositories.js";
 import { createCaseAuthoringRepository } from "./postgresCaseAuthoring.js";
+import { createPostgresDashboardPreferences } from "./postgresDashboardPreferences.js";
 
 export function createPostgresRepositories(
   queryable: PostgresQueryable,
@@ -45,6 +46,7 @@ export function createPostgresRepositories(
     artifacts: createArtifactRepository(queryable, config),
     testCases: createTestCaseRepository(queryable, config),
     caseAuthoring: createCaseAuthoringRepository(queryable, config),
+    dashboardPreferences: createPostgresDashboardPreferences(queryable, config),
     testCaseHistory: createTestCaseHistoryRepository(queryable, config),
     identityCorrectionAudit: createIdentityCorrectionAuditRepository(queryable, config),
     defectMuteAudit: createDefectMuteAuditRepository(queryable, config),

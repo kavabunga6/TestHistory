@@ -38,6 +38,7 @@ import {
   LIST_PAGE_SIZE,
   modeLabels,
   type CaseView,
+  type DashboardTab,
   type WorkspaceMode
 } from "./workspaceRouting.js";
 assertM1SurfaceContract(M1_SURFACE_CONTRACT);
@@ -105,6 +106,8 @@ export function WorkspaceSurface({
   resultQuery,
   resultStatusFilter,
   runsRoute,
+  dashboardTab,
+  caseFromCoverage,
   testCaseRouteId,
   testCaseRouteTab,
   workspace: loadedWorkspace,
@@ -163,6 +166,8 @@ export function WorkspaceSurface({
   resultQuery?: string | undefined;
   resultStatusFilter?: ResultStatus | undefined;
   runsRoute?: string | undefined;
+  dashboardTab?: DashboardTab | undefined;
+  caseFromCoverage?: boolean | undefined;
   testCaseRouteId?: string | undefined;
   testCaseRouteTab?: string | undefined;
   workspace: M1Workspace;
@@ -329,6 +334,8 @@ export function WorkspaceSurface({
               />
             ) : mode === "dashboard" ? (
               <DashboardReferenceScreen
+                currentUserId={currentUserId}
+                tab={dashboardTab}
                 key={`${currentUserId ?? ""}:${projectSelection?.selectedProjectId ?? ""}`}
                 launchItems={workspace.launchItems}
                 projectId={projectSelection?.selectedProjectId ?? workspace.projectId}
@@ -442,6 +449,7 @@ export function WorkspaceSurface({
                 selectedId={testCaseRouteId}
                 onSelect={onSelect}
                 runId={runsRoute}
+                fromCoverage={caseFromCoverage}
                 onOpenList={() => onModeChange("case")}
                 onPageIndexChange={onListPageIndexChange}
                 onPageSizeChange={onListPageSizeChange}

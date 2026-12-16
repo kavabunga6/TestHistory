@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { caseMigrations } from "./testCaseAuthoringMigration.js";
+import { dashboardPreferencesMigration } from "./postgresDashboardPreferences.js";
 
 export type MigrationPhase = "schema" | "seed";
 
@@ -683,14 +684,14 @@ ALTER TABLE upload_jobs
   ADD COLUMN IF NOT EXISTS results jsonb NOT NULL DEFAULT '[]'::jsonb;
 `
   }),
-  ...caseMigrations.map(defineMigration)
+  ...caseMigrations.map(defineMigration),
+  defineMigration(dashboardPreferencesMigration)
 ];
 
 function defineMigration(input: Omit<MigrationDefinition, "checksum">): MigrationDefinition {
   if (!migrationConvention.idPattern.test(input.id)) {
     throw new Error(`Invalid migration id: ${input.id}`);
   }
-
   return {
     ...input,
     checksum: createHash("sha256").update(input.sql).digest("hex")

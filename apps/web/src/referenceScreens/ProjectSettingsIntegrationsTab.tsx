@@ -102,6 +102,7 @@ export function IntegrationsTab({
           canEdit ? "" : "project-settings__integrations-table--readonly"
         }`}
         role="table"
+        aria-label="Провайдеры ссылок"
       >
         <div className="project-settings__integrations-table-head" role="row">
           <span role="columnheader">Название</span>
@@ -130,6 +131,7 @@ export function IntegrationsTab({
               {canEdit ? (
                 <SwitchControl
                   checked={provider.enabled}
+                  accessibleName={`Интеграция ${provider.name}`}
                   label={provider.enabled ? "Активна" : "Выключена"}
                   onChange={() => toggleProvider(provider)}
                 />
@@ -213,6 +215,18 @@ function ProviderDialog({
   const [submitted, setSubmitted] = useState(false);
   const validationError = getProviderValidationError(provider);
   const title = isNew ? "Добавление интеграции" : "Редактирование интеграции";
+  const invalid = submitted ? validationError?.field : undefined;
+  const fieldProps = (field: ProviderField) => ({
+    name: field,
+    "aria-invalid": invalid === field,
+    "aria-describedby": invalid === field ? "provider-error" : undefined
+  });
+  const fieldError = (field: ProviderField) =>
+    field === invalid && validationError ? (
+      <span className="project-settings__dialog-validation" role="alert" id="provider-error">
+        {validationError.message}
+      </span>
+    ) : null;
 
   return (
     <div className="project-settings__dialog-backdrop" role="presentation">
@@ -240,10 +254,12 @@ function ProviderDialog({
             <span>Название *</span>
             <input
               required
+              {...fieldProps("name")}
               placeholder="Например, Jira"
               value={provider.name}
               onChange={(event) => onChange({ name: event.target.value })}
             />
+            {fieldError("name")}
           </label>
           <label>
             <span>Тип источника</span>
@@ -274,6 +290,7 @@ function ProviderDialog({
             </span>
             <input
               required={provider.source.kind === "label" || provider.source.kind === "customField"}
+              {...fieldProps("source")}
               placeholder="Например, JIRA_ISSUE"
               value={provider.source.name ?? ""}
               onChange={(event) =>
@@ -286,16 +303,19 @@ function ProviderDialog({
               }
             />
             <small>Для лейбла укажите ключ из allure-results, например JIRA_ISSUE.</small>
+            {fieldError("source")}
           </label>
           <label>
             <span>Шаблон ссылки *</span>
             <input
               required
+              {...fieldProps("template")}
               placeholder="https://tracker.example/browse/{value}"
               value={getProviderLinkTemplate(provider)}
               onChange={(event) => onChange(patchProviderLinkTemplate(event.target.value))}
             />
             <small>Укажите полный адрес с {"{value}"} в месте идентификатора задачи.</small>
+            {fieldError("template")}
           </label>
           <label>
             <span>Пример значения</span>
@@ -312,11 +332,6 @@ function ProviderDialog({
               onChange={() => onChange({ enabled: !provider.enabled })}
             />
           </div>
-          {submitted && validationError ? (
-            <p className="project-settings__dialog-validation" role="status">
-              {validationError}
-            </p>
-          ) : null}
         </div>
         <footer>
           <button className="project-settings__button" type="button" onClick={onClose}>
@@ -328,6 +343,11 @@ function ProviderDialog({
             onClick={() => {
               if (validationError) {
                 setSubmitted(true);
+                const field = dialogRef.current?.querySelector<HTMLInputElement>(
+                  `input[name="${validationError.field}"]`
+                );
+                field?.focus({ preventScroll: true });
+                field?.scrollIntoView?.({ block: "center" });
                 return;
               }
               onSave();
@@ -341,33 +361,37 @@ function ProviderDialog({
   );
 }
 
-function getProviderValidationError(provider: IntegrationLinkProvider): string | undefined {
+type ProviderField = "name" | "source" | "template";
+
+function getProviderValidationError(
+  provider: IntegrationLinkProvider
+): { field: ProviderField; message: string } | undefined {
   if (!provider.name.trim()) {
-    return "Укажите название интеграции.";
+    return { field: "name", message: "Укажите название интеграции." };
   }
   if (
     (provider.source.kind === "label" || provider.source.kind === "customField") &&
     !provider.source.name?.trim()
   ) {
-    return "Укажите имя источника значения.";
+    return { field: "source", message: "Укажите имя источника значения." };
   }
   if (!provider.suffixTemplate.includes("{value}")) {
-    return "Добавьте {value} в шаблон ссылки.";
+    return { field: "template", message: "Добавьте {value} в шаблон ссылки." };
   }
   try {
     const url = new URL(provider.baseUrl);
     if (url.username || url.password) {
-      return "Уберите логин и пароль из адреса интеграции.";
+      return { field: "template", message: "Уберите логин и пароль из адреса интеграции." };
     }
     if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
-      return "Используйте адрес HTTPS.";
+      return { field: "template", message: "Используйте адрес HTTPS." };
     }
     if (/token|secret|signature|password|api[-_]?key/i.test(url.search)) {
-      return "Уберите секрет из параметров ссылки.";
+      return { field: "template", message: "Уберите секрет из параметров ссылки." };
     }
     return undefined;
   } catch {
-    return "Укажите корректный полный адрес ссылки.";
+    return { field: "template", message: "Укажите корректный полный адрес ссылки." };
   }
 }
 

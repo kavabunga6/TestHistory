@@ -43,7 +43,8 @@ Authorization: Bearer <session-or-personal-token>
 
 The OpenAPI contract declares `bearerAuth` globally. Public system/auth bootstrap operations
 (`health`, Swagger, capabilities, registration, login, and query validation) explicitly opt out with
-`security: []`; all other operations inherit bearer protection.
+`security: []`. [Personal dashboard preferences](#personal-dashboard-preferences) use the stricter
+`sessionBearer` scheme, which requires a signed-in user session.
 
 Default local test credentials are available for local development only:
 
@@ -556,6 +557,59 @@ uses the same calls below; operators can reproduce them from Swagger, curl, or a
 - Artifact retention settings are policy data. They do not delete artifacts by themselves until the
   retention preview or execution endpoint is called by an authorized operator or scheduled worker.
 
+## Personal dashboard preferences
+
+Use `GET` and `PUT /api/v1/projects/{projectId}/dashboard-preferences` with
+`Authorization: Bearer <session-token>`. Any viewer with `dashboards:read` in the project can
+read and update their own preferences. The server derives the user from the session and the
+project from the path. Both operations reject query parameters and return
+`Cache-Control: private, no-store`. API tokens and actor headers cannot substitute for a user
+session.
+
+On the first read the server returns HTTP 200 with the default state.
+
+```json
+{ "projectId": "project-1", "userId": "viewer", "revision": 0, "settings": {}, "widgets": null }
+```
+
+Send a complete replacement with the latest `revision`, all built-in widget overrides in
+`settings`, and the ordered personal widget list in `widgets`. Omit `projectId` and `userId`.
+This example filters the coverage list to critical cases and keeps the default personal widgets.
+
+```json
+{
+  "revision": 0,
+  "settings": {
+    "coverage-cases": {
+      "title": "Critical cases",
+      "thql": "priority = \"critical\"",
+      "options": { "sort": "automationCount", "order": "desc" },
+      "columns": ["id", "section", "assignee"]
+    }
+  },
+  "widgets": null
+}
+```
+
+- `widgets: null` selects the default set. `widgets: []` saves an intentionally empty dashboard.
+  Supply up to 100 personal widgets with unique IDs. Each requires `id`, `kind` (`metric`, `bar`,
+  `donut`, `table` or `line`), a nonblank `title` of up to 200 characters, `entity`, `metric`,
+  `groupBy` (up to 120 characters each) and a nonblank `thql` query of up to 2,000 characters.
+- `settings` accepts up to 100 entries. Each requires a nonblank title of up to 120 characters,
+  a THQL filter of up to 4,000 characters (empty for no filter), an `options` map of up to 32
+  string values of up to 256 characters each, and a `columns` array of up to 64 distinct keys.
+  Widget IDs, setting and option keys, and column names start with an ASCII letter or digit.
+  They can include letters, digits, underscores, dots, colons and hyphens, up to 120 characters
+  in total. The names `constructor` and `prototype` are reserved.
+- A successful PUT returns HTTP 200 with the full preferences and increments `revision` by one.
+  A stale revision returns HTTP 409. Fetch the latest version and reconcile the edits before
+  submitting again. Import any legacy browser data only at revision zero and only for the same
+  user and project. A later revision takes precedence even if the saved list is empty.
+- Invalid preferences or query parameters return HTTP 400. A body larger than 1 MiB returns 413.
+  Missing or invalid sessions return 401, insufficient project access returns 403, and an
+  unknown project returns 404. If preference storage fails, the server returns 500 with a
+  redacted error. Keep any unsaved changes until the latest revision is available.
+
 ## Manual cases and automated runs
 
 `POST /api/v1/test-cases` takes `projectId` and a nonblank `name`. It returns a manual draft with a
@@ -593,6 +647,50 @@ to search the archive. Archive with `{"workflowStatus":"archived"}` and restore 
 setting `workflowStatus` to the stored `previousWorkflowStatus` (`draft` or `active`). Neither
 operation removes launches or results. Fields explicitly
 edited on an imported case are retained when later launches close.
+
+### Automation coverage
+
+Use `GET /api/v1/projects/{projectId}/automation-coverage` with `test-cases:read` to see which
+manual cases have automated tests. The response counts each active or draft case once, including
+cases with multiple automation links. Coverage depends on saved links and is independent of test
+results. The catalog views above answer a different question about executed results.
+
+Use `thql` (1–4,000 characters) to scope the entire report. For example,
+`GET /api/v1/projects/{projectId}/automation-coverage?days=30&thql=priority%20%3D%20%22high%22&filter=unlinked&sort=section&order=asc&limit=20`
+returns totals and history for all high-priority cases and lists up to 20 without links, ordered
+by section. The API evaluates `priority = "high"` against each day's case revisions. A case
+promoted to high priority today enters the report today.
+
+Supported THQL fields include `id` (`testCaseId`), `projectId`, `name`, `allureId`, `suite`,
+`layer`, `owner`, `member` (`members`), `tag` (`tags`), `testKey`, `issue` (`defect`), `link`,
+`workflow` (`workflowStatus`), `caseType`, `priority`, `section`, `folder` (including descendants),
+`type`, `assignee`, `template`, `references`, `automationType`, `automationStatus`, `automationId`
+(any saved link), `linked` (boolean) and `customFields["key"]`. Unsupported fields such as
+`status`, `automated`, `muted` and `search`, malformed queries and invalid comparisons return HTTP 400.
+
+Use `filter=unlinked`, `linked` or `all` (default) to narrow the list. The case-insensitive
+search `q` matches a case name, case ID or linked automated test ID and accepts up to 2,048
+characters. Both parameters affect only `items` and `page`.
+
+The API sorts the list before pagination. Use `sort=name` (default), `id`, `priority`, `section`,
+`assignee` or `automationCount` (number of linked tests), with `order=asc` (default) or `desc`.
+Priorities ascend from low through medium and high to critical. Empty values come last.
+Ties use ascending name and then ID.
+`limit` defaults to 100 and accepts 1–500. Start at `offset=0` and add `page.returned` to
+`page.offset` while `page.hasMore` is true.
+
+- `total`, `linked` and `unlinked` count all cases in the THQL selection or the whole project
+  when `thql` is omitted. Coverage is `linked / total` when `total` is positive. For an empty
+  selection the rate is undefined.
+- `items` contains matching cases with `id`, `name`, `automationIds` and optional `section`,
+  `priority` and `assignee`. The filtered count is `page.total`.
+- `series` contains `date`, `total` and `linked` for 7, 30 (default) or 90 UTC days, oldest first.
+  Past points use case revisions at the end of the day. Today's point uses current links.
+  If `historyPartial` is true, check `partial: true` on individual days before comparing rates.
+  Those dates lack enough revisions to reconstruct every case.
+
+The same report is available through
+[`testhistory.automation-coverage.get`](tms-mcp.md#динамика-автоматизации).
 
 ### Case properties
 
@@ -719,6 +817,8 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 - `DELETE /api/v1/dashboards/{dashboardId}/widgets/{widgetId}` - `deleteDashboardWidget`
 - `PATCH /api/v1/dashboards/{dashboardId}/widgets/{widgetId}` - `updateDashboardWidget`
 - `POST /api/v1/launches/{launchId}/dashboard/aggregate` - `aggregateLaunchDashboard`
+- `GET /api/v1/projects/{projectId}/dashboard-preferences` - `getDashboardPreferences`
+- `PUT /api/v1/projects/{projectId}/dashboard-preferences` - `updateDashboardPreferences`
 
 ### defects
 
@@ -822,6 +922,7 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 
 ### test-cases
 
+- `GET /api/v1/projects/{projectId}/automation-coverage` - `getAutomationCoverage`
 - `GET /api/v1/projects/{projectId}/case-library` - `listCaseLibrary`
 - `POST /api/v1/projects/{projectId}/case-library` - `createCaseLibraryItem`
 - `PATCH /api/v1/projects/{projectId}/case-library/{itemId}` - `updateCaseLibraryItem`

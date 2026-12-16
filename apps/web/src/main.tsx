@@ -481,6 +481,8 @@ function App() {
           mode={route.mode}
           projectSelection={projectSelection}
           settingsRouteTab={route.settingsTab}
+          dashboardTab={route.dashboardTab}
+          caseFromCoverage={route.caseFromCoverage}
           caseView={route.caseView ?? "current"}
           caseFolders={caseFolders}
           onCaseViewChange={(caseView) => {
@@ -634,9 +636,8 @@ function App() {
           }}
           onOpenTestCaseTab={(tab) =>
             setRoute({
+              ...route,
               mode: "case",
-              caseView: route.caseView,
-              runsRoute: route.runsRoute,
               testCaseId: route.testCaseId ?? selectedId,
               testCaseTab: tab
             })

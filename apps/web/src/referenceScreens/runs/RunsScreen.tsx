@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  CircleAlert,
   ChevronRight,
   ClipboardList,
   Flag,
@@ -9,13 +10,14 @@ import {
   Plus,
   RotateCw
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { updateTestPlan, type TestPlanReadModel } from "../../automationApi.js";
 import { toUserErrorMessage } from "../../userFacingErrors.js";
 import { RunBuilder, type BuilderInput } from "./RunBuilder.js";
 import { RunDialog } from "./RunDialog.js";
-import { Progress, RunExecution } from "./RunExecution.js";
-import { isDynamic, selectorLabel } from "./runFilters.js";
+import { RunExecution } from "./RunExecution.js";
+import { Progress, RunOverview } from "./RunOverview.js";
+import { isDynamic, runProgress, selectorLabel } from "./runFilters.js";
 import {
   loadMilestones,
   loadPlans,
@@ -151,6 +153,22 @@ export function RunsScreen({
   const [hasIssues, setHasIssues] = useState(false);
   const tab = route === "plans" || route === "milestones" ? route : "";
   const detail = route !== tab;
+  const page = useRef<HTMLElement>(null);
+  const previousRoute = useRef(route);
+  useLayoutEffect(() => {
+    const previous = previousRoute.current;
+    previousRoute.current = route;
+    const section = page.current;
+    if (!section || previous === route) return;
+    // Narrow layouts scroll the surrounding workspace instead of this section.
+    section.scrollTop = 0;
+    section.scrollIntoView?.({ block: "start" });
+    if (!route && previous) {
+      section
+        .querySelector('.runs-row[href="#runs/' + encodeURIComponent(previous) + '"]')
+        ?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [route]);
   useEffect(() => {
     if (!projectId) return;
     let active = true;
@@ -179,9 +197,11 @@ export function RunsScreen({
   useEffect(() => {
     setBuilder(undefined);
     setEdit(undefined);
+  }, [route]);
+  useEffect(() => {
     setQuery("");
     setStatus("all");
-  }, [route]);
+  }, [tab]);
   const run = data?.runs.find((r) => r.id === route);
   const { plans = [], runs = [], milestones = [], writable = false } = data ?? {};
   const matches = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
@@ -230,7 +250,7 @@ export function RunsScreen({
     window.location.hash = "#runs";
   };
   return (
-    <section className="runs-ui runs-page" aria-label="Тест-раны">
+    <section ref={page} className="runs-ui runs-page" aria-label="Тест-раны">
       {error && (
         <div className="runs-actions" role="alert">
           <span className="runs-error">{error}</span>
@@ -245,6 +265,7 @@ export function RunsScreen({
             key={run.id}
             projectId={projectId}
             run={run}
+            planName={plans.find((p) => p.id === run.testPlanId)?.name}
             milestones={milestones}
             writable={writable}
             onChange={(changed) =>
@@ -260,268 +281,286 @@ export function RunsScreen({
         )
       ) : (
         <>
-          <header className="runs-between">
-            <h1>Тест-раны</h1>
-            <div className="runs-actions">
-              <button
-                type="button"
-                className="runs-square"
-                disabled={busy}
-                title="Обновить"
-                aria-label="Обновить прогоны"
-                onClick={() => setRevision((n) => n + 1)}
-              >
-                <RotateCw size={17} />
-              </button>
-              {writable && (
+          <div className="runs-summary">
+            <header className="runs-between runs-index-header">
+              <h1>Тест-раны</h1>
+              <div className="runs-actions">
                 <button
                   type="button"
-                  className="runs-primary"
-                  onClick={() =>
-                    tab === "milestones"
-                      ? setEdit(null)
-                      : setBuilder({
-                          kind: tab === "plans" ? "plan" : "run",
-                          ...(milestones.some((m) => m.id === milestone && m.status === "open")
-                            ? { milestoneId: milestone }
-                            : {})
-                        })
-                  }
+                  className="runs-square"
+                  disabled={busy}
+                  title="Обновить"
+                  aria-label="Обновить прогоны"
+                  onClick={() => setRevision((n) => n + 1)}
                 >
-                  <Plus size={17} />
-                  {tab === "milestones" ? "Майлстоун" : tab === "plans" ? "Тест-план" : "Прогон"}
+                  <RotateCw size={17} />
                 </button>
-              )}
-            </div>
-          </header>
-          <nav className="runs-tabs" aria-label="Разделы тест-ранов">
-            {tabs.map(({ id, title, icon: Icon }) => (
-              <a
-                aria-current={tab === id ? "page" : undefined}
-                key={id}
-                href={id ? "#runs/" + id : "#runs"}
-              >
-                <Icon size={16} />
-                {title}
-                <span>
-                  {id === "plans"
-                    ? plans.length
-                    : id === "milestones"
-                      ? milestones.length
-                      : runs.length}
-                </span>
-              </a>
-            ))}
-          </nav>
-          <div className="runs-toolbar">
-            <input
-              aria-label="Поиск по названию"
-              type="search"
-              placeholder="Найти по названию"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <select aria-label="Статус" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="all">Все статусы</option>
-              <option value="open">{tab === "plans" ? "Активные" : "В работе"}</option>
-              <option value="closed">{tab === "plans" ? "Выключенные" : "Завершённые"}</option>
-            </select>
-            {!tab && (
-              <>
-                <select
-                  aria-label="Фильтр по майлстоуну"
-                  value={milestone}
-                  onChange={(e) => setMilestone(e.target.value)}
-                >
-                  <option value="">Все майлстоуны</option>
-                  {milestones.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Фильтр по плану"
-                  value={planId}
-                  onChange={(e) => setPlanId(e.target.value)}
-                >
-                  <option value="">Все планы</option>
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  aria-pressed={hasIssues}
-                  onClick={() => setHasIssues((v) => !v)}
-                >
-                  С проблемами
-                </button>
-              </>
-            )}
-          </div>
-          {!data && busy ? (
-            <p role="status">Загружаем…</p>
-          ) : data && nothing ? (
-            <div className="runs-empty">
-              <ClipboardList size={34} />
-              <h3>
-                {tab === "plans"
-                  ? "Нет подходящих планов"
-                  : tab === "milestones"
-                    ? "Нет подходящих майлстоунов"
-                    : "Нет подходящих прогонов"}
-              </h3>
-              {query || status !== "all" || (!tab && (milestone || planId || hasIssues)) ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatus("all");
-                    setQuery("");
-                    setMilestone("");
-                    setPlanId("");
-                    setHasIssues(false);
-                  }}
-                >
-                  Сбросить фильтры
-                </button>
-              ) : (
-                <p>
-                  {tab === "plans"
-                    ? "Сохраните условия для повторных прогонов или выберите конкретные кейсы."
-                    : tab === "milestones"
-                      ? "Объедините прогоны по релизу и задайте срок."
-                      : "Создайте прогон из каталога или выберите готовый тест-план."}
-                </p>
-              )}
-            </div>
-          ) : (
-            <ul className="runs-list">
-              {!tab &&
-                filteredRuns.map((item) => {
-                  const linked = milestones.find((m) => m.id === item.milestoneId);
-                  const plan = plans.find((p) => p.id === item.testPlanId);
-                  return (
-                    <li key={item.id}>
-                      <a className="runs-row" href={"#runs/" + encodeURIComponent(item.id)}>
-                        <div className="runs-copy">
-                          <strong>{item.name}</strong>
-                          <small>
-                            {[date(item.createdAt), linked?.name, plan?.name]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </small>
-                        </div>
-                        <span className={"runs-badge " + item.status}>
-                          {item.status === "open" ? "В работе" : "Завершён"}
-                        </span>
-                        <Progress runs={[item]} />
-                        <ChevronRight size={18} />
-                      </a>
-                    </li>
-                  );
-                })}
-              {tab === "plans" &&
-                filteredPlans.map((p) => (
-                  <li key={p.id}>
-                    <div className="runs-between">
-                      <div className="runs-copy">
-                        <strong>{p.name}</strong>
-                        <small>
-                          {isDynamic(p.selector) ? "Динамический" : "Фиксированный"} ·{" "}
-                          {selectorLabel(p.selector)}
-                        </small>
-                      </div>
-                      <div className="runs-actions">
-                        <button type="button" onClick={() => showRuns("", p.id)}>
-                          Прогоны · {runs.filter((r) => r.testPlanId === p.id).length}
-                        </button>
-                        {writable && (
-                          <>
-                            <button
-                              type="button"
-                              className="runs-square"
-                              aria-label={"Изменить план " + p.name}
-                              onClick={() => setBuilder({ kind: "plan", plan: p })}
-                            >
-                              <Pencil size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void togglePlan(p)}
-                            >
-                              {p.status === "active" ? "Выключить" : "Включить"}
-                            </button>
-                            {p.status === "active" && (
-                              <button
-                                type="button"
-                                onClick={() => setBuilder({ kind: "run", plan: p })}
-                                className="runs-primary"
-                              >
-                                <Play size={15} />
-                                Создать прогон
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </li>
+                {writable && (
+                  <button
+                    type="button"
+                    className="runs-primary"
+                    onClick={() =>
+                      tab === "milestones"
+                        ? setEdit(null)
+                        : setBuilder({
+                            kind: tab === "plans" ? "plan" : "run",
+                            ...(milestones.some((m) => m.id === milestone && m.status === "open")
+                              ? { milestoneId: milestone }
+                              : {})
+                          })
+                    }
+                  >
+                    <Plus size={17} />
+                    {tab === "milestones" ? "Майлстоун" : tab === "plans" ? "Тест-план" : "Прогон"}
+                  </button>
+                )}
+              </div>
+              <nav className="runs-tabs" aria-label="Разделы тест-ранов">
+                {tabs.map(({ id, title, icon: Icon }) => (
+                  <a
+                    aria-current={tab === id ? "page" : undefined}
+                    key={id}
+                    href={id ? "#runs/" + id : "#runs"}
+                  >
+                    <Icon size={16} />
+                    {title}
+                    <span>
+                      {id === "plans"
+                        ? plans.length
+                        : id === "milestones"
+                          ? milestones.length
+                          : runs.length}
+                    </span>
+                  </a>
                 ))}
-              {tab === "milestones" &&
-                filteredMilestones.map((m) => {
-                  const group = runs.filter((r) => r.milestoneId === m.id);
-                  return (
-                    <li key={m.id}>
+              </nav>
+            </header>
+            {!tab && runs.length > 0 && <RunOverview stats={runProgress(filteredRuns)} />}
+          </div>
+          <div className="runs-data">
+            <div className="runs-toolbar runs-index-tools">
+              <input
+                aria-label="Поиск по названию"
+                type="search"
+                placeholder="Найти по названию"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <select
+                aria-label="Статус"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="all">Все статусы</option>
+                <option value="open">{tab === "plans" ? "Активные" : "В работе"}</option>
+                <option value="closed">{tab === "plans" ? "Выключенные" : "Завершённые"}</option>
+              </select>
+              {!tab && (
+                <>
+                  <select
+                    aria-label="Фильтр по майлстоуну"
+                    value={milestone}
+                    onChange={(e) => setMilestone(e.target.value)}
+                  >
+                    <option value="">Все майлстоуны</option>
+                    {milestones.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Фильтр по плану"
+                    value={planId}
+                    onChange={(e) => setPlanId(e.target.value)}
+                  >
+                    <option value="">Все планы</option>
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    aria-pressed={hasIssues}
+                    onClick={() => setHasIssues((v) => !v)}
+                  >
+                    <CircleAlert size={16} aria-hidden="true" />С проблемами
+                  </button>
+                </>
+              )}
+            </div>
+            {!data && busy ? (
+              <p role="status">Загружаем…</p>
+            ) : data && nothing ? (
+              <div className="runs-empty">
+                <ClipboardList size={34} />
+                <h3>
+                  {tab === "plans"
+                    ? "Нет подходящих планов"
+                    : tab === "milestones"
+                      ? "Нет подходящих майлстоунов"
+                      : "Нет подходящих прогонов"}
+                </h3>
+                {query || status !== "all" || (!tab && (milestone || planId || hasIssues)) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatus("all");
+                      setQuery("");
+                      setMilestone("");
+                      setPlanId("");
+                      setHasIssues(false);
+                    }}
+                  >
+                    Сбросить фильтры
+                  </button>
+                ) : (
+                  <p>
+                    {tab === "plans"
+                      ? "Сохраните условия для повторных прогонов или выберите конкретные кейсы."
+                      : tab === "milestones"
+                        ? "Объедините прогоны по релизу и задайте срок."
+                        : "Создайте прогон из каталога или выберите готовый тест-план."}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <ul className="runs-list">
+                {!tab &&
+                  filteredRuns.map((item) => {
+                    const linked = milestones.find((m) => m.id === item.milestoneId);
+                    const plan = plans.find((p) => p.id === item.testPlanId);
+                    const stats = runProgress([item]);
+                    return (
+                      <li key={item.id}>
+                        <a className="runs-row" href={"#runs/" + encodeURIComponent(item.id)}>
+                          <div className="runs-copy">
+                            <strong>{item.name}</strong>
+                            <small>
+                              {[date(item.createdAt), linked?.name, plan?.name]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                          </div>
+                          <span className={"runs-badge " + item.status}>
+                            {item.status === "open" ? "В работе" : "Завершён"}
+                          </span>
+                          <div className="runs-rest">
+                            <span>
+                              Без проверки <strong>{stats.counts.untested}</strong>
+                            </span>
+                            <span className={stats.issues ? "has-issues" : undefined}>
+                              Проблемных <strong>{stats.issues}</strong>
+                            </span>
+                          </div>
+                          <Progress stats={stats} />
+                          <ChevronRight size={18} />
+                        </a>
+                      </li>
+                    );
+                  })}
+                {tab === "plans" &&
+                  filteredPlans.map((p) => (
+                    <li key={p.id}>
                       <div className="runs-between">
                         <div className="runs-copy">
-                          <strong>{m.name}</strong>
-                          <div className="runs-actions">
-                            <span className={"runs-badge " + m.status}>
-                              {m.status === "open" ? "В работе" : "Завершён"}
-                            </span>
-                            {m.dueDate && (
-                              <small>
-                                <CalendarDays size={14} /> {date(m.dueDate)}
-                              </small>
-                            )}
-                          </div>
-                          {m.description && <p>{m.description}</p>}
+                          <strong>{p.name}</strong>
+                          <small>
+                            {isDynamic(p.selector) ? "Динамический" : "Фиксированный"} ·{" "}
+                            {selectorLabel(p.selector)}
+                          </small>
                         </div>
-                        <Progress runs={group} />
                         <div className="runs-actions">
-                          <button type="button" onClick={() => showRuns(m.id)}>
-                            Прогоны · {group.length}
+                          <button type="button" onClick={() => showRuns("", p.id)}>
+                            Прогоны · {runs.filter((r) => r.testPlanId === p.id).length}
                           </button>
                           {writable && (
-                            <button
-                              type="button"
-                              className="runs-square"
-                              aria-label={"Изменить майлстоун " + m.name}
-                              onClick={() => setEdit(m)}
-                            >
-                              <Pencil size={15} />
-                            </button>
-                          )}
-                          {writable && m.status === "open" && (
-                            <button
-                              type="button"
-                              onClick={() => setBuilder({ kind: "run", milestoneId: m.id })}
-                            >
-                              <Plus size={16} />
-                              Прогон
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                className="runs-square"
+                                aria-label={"Изменить план " + p.name}
+                                onClick={() => setBuilder({ kind: "plan", plan: p })}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void togglePlan(p)}
+                              >
+                                {p.status === "active" ? "Выключить" : "Включить"}
+                              </button>
+                              {p.status === "active" && (
+                                <button
+                                  type="button"
+                                  onClick={() => setBuilder({ kind: "run", plan: p })}
+                                  className="runs-primary"
+                                >
+                                  <Play size={15} />
+                                  Создать прогон
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
                     </li>
-                  );
-                })}
-            </ul>
-          )}
+                  ))}
+                {tab === "milestones" &&
+                  filteredMilestones.map((m) => {
+                    const group = runs.filter((r) => r.milestoneId === m.id);
+                    return (
+                      <li key={m.id}>
+                        <div className="runs-between">
+                          <div className="runs-copy">
+                            <strong>{m.name}</strong>
+                            <div className="runs-actions">
+                              <span className={"runs-badge " + m.status}>
+                                {m.status === "open" ? "В работе" : "Завершён"}
+                              </span>
+                              {m.dueDate && (
+                                <small>
+                                  <CalendarDays size={14} /> {date(m.dueDate)}
+                                </small>
+                              )}
+                            </div>
+                            {m.description && <p>{m.description}</p>}
+                          </div>
+                          <Progress stats={runProgress(group)} />
+                          <div className="runs-actions">
+                            <button type="button" onClick={() => showRuns(m.id)}>
+                              Прогоны · {group.length}
+                            </button>
+                            {writable && (
+                              <button
+                                type="button"
+                                className="runs-square"
+                                aria-label={"Изменить майлстоун " + m.name}
+                                onClick={() => setEdit(m)}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                            )}
+                            {writable && m.status === "open" && (
+                              <button
+                                type="button"
+                                onClick={() => setBuilder({ kind: "run", milestoneId: m.id })}
+                              >
+                                <Plus size={16} />
+                                Прогон
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
+          </div>
         </>
       )}
       {edit !== undefined && (

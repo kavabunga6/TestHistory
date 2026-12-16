@@ -80,7 +80,11 @@ function requestFor(name: ToolName, args: Input) {
     query.projectId = optionalString(args.projectId);
     delete body.projectId;
   }
-  if (name === "testhistory.test-cases.find" || name === "testhistory.test-cases.list") {
+  if (name === "testhistory.automation-coverage.get") {
+    for (const key of ["days", "thql", "filter", "q", "sort", "order", "limit", "offset"]) {
+      if (args[key] !== undefined) query[key] = String(args[key]);
+    }
+  } else if (name === "testhistory.test-cases.find" || name === "testhistory.test-cases.list") {
     query.thql = optionalString(args.thql ?? args.aql);
     query.q = optionalString(args.q ?? args.query);
     for (const key of [

@@ -38,6 +38,9 @@ it("opens a blank add dialog and requires a valid link template", async () => {
   expect(dialog?.textContent).not.toContain("Укажите название интеграции.");
   await act(async () => findButton("Добавить", dialog)?.click());
   expect(dialog?.textContent).toContain("Укажите название интеграции.");
+  expect(document.activeElement).toBe(findInput(dialog, "Название"));
+  expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement?.getAttribute("aria-describedby")).toBe("provider-error");
 
   await act(async () => {
     changeInput(findInput(dialog, "Название"), "Мой трекер");
@@ -51,6 +54,8 @@ it("opens a blank add dialog and requires a valid link template", async () => {
   });
   await act(async () => findButton("Добавить", dialog)?.click());
   expect(dialog?.textContent).toContain("Используйте адрес HTTPS");
+  expect(document.activeElement).toBe(findInput(dialog, "Шаблон ссылки"));
+  expect(dialog?.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1);
 });
 
 it("keeps the source kind when editing an existing provider", async () => {

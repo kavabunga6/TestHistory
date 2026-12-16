@@ -1,8 +1,18 @@
-import { ArrowUpRight, BarChart3, Plus, Trash2, X } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  BarChart3,
+  Bot,
+  ChartNoAxesCombined,
+  CircleAlert,
+  LayoutGrid,
+  Plus,
+  Trash2,
+  X
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { LaunchListItem, TestResult } from "../m1Workspace.js";
-import { getHashFromRoute } from "../workspaceRouting.js";
+import { type DashboardTab, getHashFromRoute } from "../workspaceRouting.js";
 
 import "./DashboardReferenceScreen.css";
 import "./DashboardReferenceWidgets.css";
@@ -10,68 +20,140 @@ import "./DashboardReferenceDialogs.css";
 import "./DashboardReferenceResponsive.css";
 
 import { metricLabel } from "./DashboardReferenceVisuals.js";
+import { DashboardDialogShell } from "./DashboardDialogShell.js";
+import { useDashboardStorage } from "./useDashboardPreferences.js";
+import { WidgetSettingsProvider } from "./WidgetSettings.js";
 import { DashboardLaunchSummary } from "./DashboardLaunchSummary.js";
-import { ProjectLaunchTrend } from "./ProjectLaunchTrend.js";
+import { ProjectQuality } from "./ProjectQuality.js";
+import { AutomationCoverage } from "./AutomationCoverage.js";
+import { useFailureWidgets, useLaunchSummary } from "./launchWidgetQueries.js";
+import { FailureDashboard } from "./FailureDashboard.js";
 import type {
   SavedDashboardWidget,
   WidgetDraft,
   WidgetKind,
   WidgetTypeOption
 } from "./DashboardReferenceModel.js";
-import { emptyDraft, widgetTypes } from "./DashboardReferenceModel.js";
-import { widgetUnavailableReason } from "./DashboardReferenceQuery.js";
+import { defaultDashboardWidgets, emptyDraft, widgetTypes } from "./DashboardReferenceModel.js";
+import { updateWidgetDraft, widgetUnavailableReason } from "./DashboardReferenceQuery.js";
 import {
-  loadSavedDashboardWidgets,
   loadSelectedDashboardLaunch,
-  saveDashboardWidgets,
   saveSelectedDashboardLaunch
 } from "./DashboardReferenceStorage.js";
 import { DashboardWidgetGrid } from "./DashboardReferenceWidgets.js";
+import { loadLaunchDashboardAggregate } from "./DashboardReferenceAggregateData.js";
+import { toUserErrorMessage } from "../userFacingErrors.js";
 import { useDashboardAggregate } from "./useDashboardAggregate.js";
 import { useDashboardLaunchCatalog } from "./useDashboardLaunchCatalog.js";
-import { useProjectLaunchTrend } from "./useProjectLaunchTrend.js";
+import "./Dashboards.css";
 
-export function DashboardReferenceScreen({
-  launchItems = [],
-  onOpenResult,
-  projectId,
-  storageScope
-}: {
+type DashboardProps = {
+  tab?: DashboardTab | undefined;
   launchItems?: LaunchListItem[];
   results?: TestResult[];
   onOpenResult?: ((id: string, launchId: string) => void) | undefined;
   projectId?: string | undefined;
   storageScope?: string | undefined;
-} = {}) {
-  const [isComposerOpen, setIsComposerOpen] = useState(false);
+  currentUserId?: string | undefined;
+};
+const tabs = [
+  { id: "quality", title: "Качество проекта", Icon: ChartNoAxesCombined },
+  { id: "automation", title: "Покрытие АТ", Icon: Bot },
+  { id: "failures", title: "Разбор сбоев", Icon: CircleAlert },
+  { id: "widgets", title: "Мои виджеты", Icon: LayoutGrid }
+] as const;
+
+export function DashboardReferenceScreen(props: DashboardProps = {}) {
+  const tab = props.tab ?? (props.projectId ? "quality" : "widgets");
+  return (
+    <main className="dashboard-reference-screen" aria-label="Дашборды">
+      <section className="dashboard-reference-frame" aria-labelledby="dashboard-reference-title">
+        <header className="dashboard-reference-head">
+          <h1 id="dashboard-reference-title">Дашборды</h1>
+          <nav className="boards-nav" aria-label="Дашборды">
+            {tabs.map(({ id, title, Icon }) => (
+              <a
+                key={id}
+                href={getHashFromRoute({ mode: "dashboard", dashboardTab: id })}
+                aria-current={tab === id ? "page" : undefined}
+              >
+                <Icon aria-hidden size={16} />
+                {title}
+              </a>
+            ))}
+          </nav>
+          <a
+            className="dashboard-reference-project-link"
+            href={getHashFromRoute({ mode: "analytics" })}
+          >
+            Аналитика <ArrowUpRight aria-hidden="true" size={16} />
+          </a>
+        </header>
+        {props.currentUserId && !props.projectId ? (
+          <div className="dashboard-reference-data-state" role="status">
+            Выберите проект, чтобы открыть дашборды.
+          </div>
+        ) : (
+          <WidgetSettingsProvider
+            key={JSON.stringify([props.projectId, props.currentUserId, props.storageScope, tab])}
+            currentUserId={props.currentUserId}
+            projectId={props.projectId}
+            scope={props.storageScope ?? props.projectId}
+          >
+            {tab === "automation" && props.projectId ? (
+              <AutomationCoverage
+                key={props.storageScope ?? props.projectId}
+                projectId={props.projectId}
+                scope={props.storageScope ?? props.projectId}
+              />
+            ) : tab === "quality" && props.projectId ? (
+              <ProjectQuality projectId={props.projectId} />
+            ) : (
+              <LaunchDashboard key={tab} {...props} />
+            )}
+          </WidgetSettingsProvider>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function LaunchDashboard({
+  launchItems = [],
+  onOpenResult,
+  projectId,
+  storageScope,
+  tab
+}: DashboardProps) {
+  const failures = tab === "failures";
+  const [composer, setComposer] = useState<{ id: string; editing: boolean } | null>(null);
   const [selectedWidgetKind, setSelectedWidgetKind] = useState<WidgetKind | null>(null);
   const [draft, setDraft] = useState<WidgetDraft>(emptyDraft);
-  const [editingWidgetId, setEditingWidgetId] = useState<string | null>(null);
   const [widgetPendingDelete, setWidgetPendingDelete] = useState<SavedDashboardWidget | null>(null);
-  const [savedWidgets, setSavedWidgets] = useState<SavedDashboardWidget[]>(() =>
-    loadSavedDashboardWidgets(storageScope)
-  );
+  const storage = useDashboardStorage();
+  const savedWidgets = storage.data?.widgets ?? defaultDashboardWidgets;
   const launchCatalog = useDashboardLaunchCatalog(projectId, launchItems);
-  const launchTrend = useProjectLaunchTrend(projectId);
   const selectionScope = storageScope ?? projectId;
   const [selectedLaunchId, setSelectedLaunchId] = useState<string | undefined>(() =>
     loadSelectedDashboardLaunch(selectionScope)
   );
   const selectedLaunch =
     launchCatalog.items.find((launch) => launch.id === selectedLaunchId) ?? launchCatalog.items[0];
+  const triage = useFailureWidgets(selectedLaunch?.id);
+  const { request: summaryRequest } = useLaunchSummary(selectedLaunch?.id);
   const { state: dataState, retry: retryDataLoad } = useDashboardAggregate(
     selectedLaunch?.id,
-    savedWidgets
+    failures
+      ? triage.requests
+      : summaryRequest && savedWidgets.length
+        ? [...savedWidgets, summaryRequest]
+        : savedWidgets
   );
 
   const selectedWidgetType = useMemo(
     () => widgetTypes.find((type) => type.id === selectedWidgetKind) ?? null,
     [selectedWidgetKind]
   );
-
-  useEffect(() => {
-    saveDashboardWidgets(savedWidgets, storageScope);
-  }, [savedWidgets, storageScope]);
 
   useEffect(() => {
     setSelectedLaunchId(loadSelectedDashboardLaunch(selectionScope));
@@ -84,27 +166,31 @@ export function DashboardReferenceScreen({
 
   const openComposer = () => {
     setDraft(emptyDraft);
-    setEditingWidgetId(null);
+    // Keep the same ID when a write succeeds but its acknowledgement is lost.
+    const id = "dashboard-widget-" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+    setComposer({ id, editing: false });
     setSelectedWidgetKind(null);
-    setIsComposerOpen(true);
   };
 
   const openEditor = (widget: SavedDashboardWidget) => {
-    setDraft({
-      entity: widget.entity,
-      groupBy: widget.groupBy,
-      metric: widget.metric,
-      thql: widget.thql,
-      title: widget.title
-    });
-    setEditingWidgetId(widget.id);
+    setDraft(
+      updateWidgetDraft(
+        {
+          entity: widget.entity,
+          groupBy: widget.groupBy,
+          metric: widget.metric,
+          thql: widget.thql,
+          title: widget.title
+        },
+        {}
+      )
+    );
+    setComposer({ id: widget.id, editing: true });
     setSelectedWidgetKind(widget.kind);
-    setIsComposerOpen(true);
   };
 
   const closeComposer = () => {
-    setEditingWidgetId(null);
-    setIsComposerOpen(false);
+    setComposer(null);
     setSelectedWidgetKind(null);
   };
 
@@ -112,14 +198,15 @@ export function DashboardReferenceScreen({
     setSelectedWidgetKind(type.id);
     setDraft((current) => ({
       ...current,
+      groupBy: emptyDraft.groupBy,
       metric: metricLabel(type.defaultMetric),
       title: type.title,
       thql: type.thqlTemplate
     }));
   };
 
-  const saveWidget = () => {
-    if (!selectedWidgetType) {
+  const saveWidget = async () => {
+    if (!composer || !selectedWidgetType) {
       return;
     }
 
@@ -136,18 +223,13 @@ export function DashboardReferenceScreen({
 
     const widget: SavedDashboardWidget = {
       ...draft,
-      id: editingWidgetId ?? `dashboard-widget-${Date.now()}`,
+      id: composer.id,
       kind: selectedWidgetType.id,
       title,
       thql
     };
 
-    setSavedWidgets((current) =>
-      editingWidgetId
-        ? current.map((item) => (item.id === editingWidgetId ? widget : item))
-        : [...current, widget]
-    );
-    closeComposer();
+    if (await storage.commit({ kind: "personal", id: widget.id, value: widget })) closeComposer();
   };
 
   const deleteWidget = (widgetId: string) => {
@@ -162,138 +244,124 @@ export function DashboardReferenceScreen({
     setWidgetPendingDelete(null);
   };
 
-  const confirmWidgetDelete = () => {
+  const confirmWidgetDelete = async () => {
     if (!widgetPendingDelete) {
       return;
     }
-    setSavedWidgets((current) => current.filter((widget) => widget.id !== widgetPendingDelete.id));
-    setWidgetPendingDelete(null);
+    if (await storage.commit({ kind: "personal", id: widgetPendingDelete.id, value: undefined }))
+      setWidgetPendingDelete(null);
   };
 
   return (
-    <main className="dashboard-reference-screen" aria-label="Дашборды">
-      <section className="dashboard-reference-frame" aria-labelledby="dashboard-reference-title">
-        <header className="dashboard-reference-head">
-          <div>
-            <div className="dashboard-reference-title-row">
-              <h1 id="dashboard-reference-title">Дашборды</h1>
-              <span className="dashboard-reference-scope">Один запуск</span>
-            </div>
-            <p>Сводка и настраиваемые показатели выбранного запуска.</p>
-            {projectId ? (
-              <a
-                className="dashboard-reference-project-link"
-                href={getHashFromRoute({ mode: "analytics" })}
-              >
-                Аналитика всего проекта <ArrowUpRight aria-hidden="true" size={14} />
-              </a>
-            ) : null}
-          </div>
-          <div className="dashboard-reference-head-actions">
-            <div className="dashboard-reference-launch-control">
-              <label className="dashboard-reference-launch-picker">
-                <span>Выбранный запуск</span>
-                <select
-                  disabled={launchCatalog.items.length === 0}
-                  onChange={(event) => selectLaunch(event.target.value)}
-                  title={selectedLaunch?.name}
-                  value={selectedLaunch?.id ?? ""}
+    <>
+      <div className="dashboard-reference-head-actions">
+        <h2>
+          {failures ? "Сбои запуска" : "Мои виджеты"}{" "}
+          <span className="dashboard-reference-scope">Один запуск</span>
+        </h2>
+        <div className="dashboard-reference-launch-control">
+          <label className="dashboard-reference-launch-picker">
+            <span>Выбранный запуск</span>
+            <select
+              disabled={launchCatalog.items.length === 0}
+              onChange={(event) => selectLaunch(event.target.value)}
+              title={selectedLaunch?.name}
+              value={selectedLaunch?.id ?? ""}
+            >
+              {launchCatalog.items.length === 0 ? (
+                <option value="">
+                  {launchCatalog.status === "loading"
+                    ? "Загружаем запуски…"
+                    : launchCatalog.status === "error"
+                      ? "Список недоступен"
+                      : "Нет запусков"}
+                </option>
+              ) : null}
+              {launchCatalog.items.map((launch) => (
+                <option key={launch.id} value={launch.id}>
+                  {launch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {launchCatalog.status !== "ready" || launchCatalog.hasMore ? (
+            <div
+              className={`dashboard-reference-launch-catalog${launchCatalog.status === "error" ? " is-error" : ""}`}
+              role={launchCatalog.status === "error" ? "alert" : "status"}
+            >
+              <span>
+                {launchCatalog.status === "loading"
+                  ? "Загружаем список запусков…"
+                  : launchCatalog.status === "loading-more"
+                    ? "Загружаем более ранние запуски…"
+                    : launchCatalog.status === "error"
+                      ? launchCatalog.items.length > 0
+                        ? "Остальные запуски не загрузились"
+                        : "Список запусков не загрузился"
+                      : `${Math.min(launchCatalog.items.length, launchCatalog.total ?? launchCatalog.items.length)} из ${launchCatalog.total ?? launchCatalog.items.length} запусков`}
+              </span>
+              {launchCatalog.status === "error" ? (
+                <button onClick={launchCatalog.retry} type="button">
+                  Повторить
+                </button>
+              ) : launchCatalog.hasMore ? (
+                <button
+                  disabled={launchCatalog.status === "loading-more"}
+                  onClick={() => void launchCatalog.loadMore()}
+                  type="button"
                 >
-                  {launchCatalog.items.length === 0 ? (
-                    <option value="">
-                      {launchCatalog.status === "loading"
-                        ? "Загружаем запуски…"
-                        : launchCatalog.status === "error"
-                          ? "Список недоступен"
-                          : "Нет запусков"}
-                    </option>
-                  ) : null}
-                  {launchCatalog.items.map((launch) => (
-                    <option key={launch.id} value={launch.id}>
-                      {launch.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {launchCatalog.status !== "ready" || launchCatalog.hasMore ? (
-                <div
-                  className={`dashboard-reference-launch-catalog${launchCatalog.status === "error" ? " is-error" : ""}`}
-                  role={launchCatalog.status === "error" ? "alert" : "status"}
-                >
-                  <span>
-                    {launchCatalog.status === "loading"
-                      ? "Загружаем список запусков…"
-                      : launchCatalog.status === "loading-more"
-                        ? "Загружаем более ранние запуски…"
-                        : launchCatalog.status === "error"
-                          ? launchCatalog.items.length > 0
-                            ? "Остальные запуски не загрузились"
-                            : "Список запусков не загрузился"
-                          : `${Math.min(launchCatalog.items.length, launchCatalog.total ?? launchCatalog.items.length)} из ${launchCatalog.total ?? launchCatalog.items.length} запусков`}
-                  </span>
-                  {launchCatalog.status === "error" ? (
-                    <button onClick={launchCatalog.retry} type="button">
-                      Повторить
-                    </button>
-                  ) : launchCatalog.hasMore ? (
-                    <button
-                      disabled={launchCatalog.status === "loading-more"}
-                      onClick={() => void launchCatalog.loadMore()}
-                      type="button"
-                    >
-                      Показать более ранние
-                    </button>
-                  ) : null}
-                </div>
+                  Показать более ранние
+                </button>
               ) : null}
             </div>
-            <button
-              className="dashboard-reference-primary-button"
-              onClick={openComposer}
-              type="button"
-            >
-              <Plus aria-hidden="true" size={17} />
-              Добавить виджет
-            </button>
-          </div>
-        </header>
-
-        {projectId ? <ProjectLaunchTrend compact trend={launchTrend} /> : null}
-        {savedWidgets.length > 0 ? (
-          <DashboardDataContent
-            catalogStatus={launchCatalog.status}
-            dataState={dataState}
-            launch={selectedLaunch}
-            onRetryCatalog={launchCatalog.retry}
-            onRetry={retryDataLoad}
-            onDelete={deleteWidget}
-            onEdit={openEditor}
-            onOpenResult={onOpenResult}
-            widgets={savedWidgets}
-          />
-        ) : (
-          <section className="dashboard-reference-empty-state" aria-label="Пустой дашборд">
-            <div className="dashboard-reference-empty-icon">
-              <BarChart3 aria-hidden="true" size={36} />
-            </div>
-            <h2>Виджетов пока нет</h2>
-            <p>Добавьте показатели по результатам выбранного запуска.</p>
-            <button
-              className="dashboard-reference-secondary-button"
-              onClick={openComposer}
-              type="button"
-            >
-              <Plus aria-hidden="true" size={16} />
-              Добавить первый виджет
-            </button>
-          </section>
+          ) : null}
+        </div>
+        {!failures && (
+          <button
+            className="dashboard-reference-primary-button"
+            onClick={openComposer}
+            type="button"
+          >
+            <Plus aria-hidden="true" size={17} />
+            Добавить виджет
+          </button>
         )}
-      </section>
-
-      {isComposerOpen ? (
+      </div>
+      {failures || savedWidgets.length > 0 ? (
+        <DashboardDataContent
+          triage={failures ? triage : undefined}
+          catalogStatus={launchCatalog.status}
+          dataState={dataState}
+          launch={selectedLaunch}
+          onRetryCatalog={launchCatalog.retry}
+          onRetry={retryDataLoad}
+          onDelete={deleteWidget}
+          onEdit={openEditor}
+          onOpenResult={onOpenResult}
+          widgets={failures ? triage.requests : savedWidgets}
+        />
+      ) : (
+        <section className="dashboard-reference-empty-state" aria-label="Пустой дашборд">
+          <div className="dashboard-reference-empty-icon">
+            <BarChart3 aria-hidden="true" size={36} />
+          </div>
+          <h2>Виджетов пока нет</h2>
+          <p>Добавьте показатели по результатам выбранного запуска.</p>
+          <button
+            className="dashboard-reference-secondary-button"
+            onClick={openComposer}
+            type="button"
+          >
+            <Plus aria-hidden="true" size={16} />
+            Добавить первый виджет
+          </button>
+        </section>
+      )}
+      {composer ? (
         <DashboardWidgetComposerDialog
+          launchId={selectedLaunch?.id}
           draft={draft}
-          isEditing={editingWidgetId !== null}
+          isEditing={composer.editing}
           onBack={() => setSelectedWidgetKind(null)}
           onClose={closeComposer}
           onDraftChange={setDraft}
@@ -310,11 +378,12 @@ export function DashboardReferenceScreen({
           widget={widgetPendingDelete}
         />
       ) : null}
-    </main>
+    </>
   );
 }
 
 function DashboardDataContent({
+  triage,
   catalogStatus,
   dataState,
   launch,
@@ -325,6 +394,7 @@ function DashboardDataContent({
   onOpenResult,
   widgets
 }: {
+  triage: ReturnType<typeof useFailureWidgets> | undefined;
   catalogStatus: ReturnType<typeof useDashboardLaunchCatalog>["status"];
   dataState: ReturnType<typeof useDashboardAggregate>["state"];
   launch?: LaunchListItem | undefined;
@@ -395,6 +465,16 @@ function DashboardDataContent({
     return (
       <div className="dashboard-reference-data-state is-error" role="alert">
         <strong>Не удалось рассчитать показатели запуска</strong>
+        {triage && (
+          <div className="board-recover">
+            {triage.settings.map((c, i) => (
+              <span key={i}>
+                {c.title}
+                {c.settings}
+              </span>
+            ))}
+          </div>
+        )}
         <span>Проверьте доступность сервера и повторите запрос.</span>
         <button className="dashboard-reference-secondary-button" onClick={onRetry} type="button">
           Повторить загрузку
@@ -404,6 +484,15 @@ function DashboardDataContent({
   }
 
   const { aggregate } = dataState;
+  if (triage)
+    return (
+      <FailureDashboard
+        configs={triage.settings}
+        aggregate={aggregate}
+        launch={launch}
+        onRefresh={onRetry}
+      />
+    );
   return (
     <>
       <DashboardLaunchSummary aggregate={aggregate} launch={launch} onRefresh={onRetry} />
@@ -430,110 +519,8 @@ function DashboardDataContent({
   );
 }
 
-function DashboardDialogShell({
-  children,
-  className = "",
-  describedBy,
-  labelledBy,
-  onClose
-}: {
-  children: ReactNode;
-  className?: string;
-  describedBy?: string;
-  labelledBy: string;
-  onClose: () => void;
-}) {
-  const dialogRef = useDashboardDialog(onClose);
-
-  return (
-    <div
-      className="dashboard-reference-modal-layer"
-      onMouseDown={(event) => {
-        if (event.currentTarget === event.target) {
-          onClose();
-        }
-      }}
-      role="presentation"
-    >
-      <section
-        aria-describedby={describedBy}
-        aria-labelledby={labelledBy}
-        aria-modal="true"
-        className={`dashboard-reference-modal ${className}`.trim()}
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        {children}
-      </section>
-    </div>
-  );
-}
-
-function useDashboardDialog(onClose: () => void) {
-  const dialogRef = useRef<HTMLElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const returnFocusTo =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const focusTimer = window.setTimeout(() => {
-      const initialFocus = dialog?.querySelector<HTMLElement>("[data-dialog-initial-focus]");
-      (initialFocus ?? dialog)?.focus();
-    });
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeRef.current();
-        return;
-      }
-
-      if (event.key !== "Tab" || !dialog) {
-        return;
-      }
-
-      const focusable = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((element) => element.getAttribute("aria-hidden") !== "true");
-
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-
-      const first = focusable[0]!;
-      const last = focusable[focusable.length - 1]!;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousBodyOverflow;
-      returnFocusTo?.focus();
-    };
-  }, []);
-
-  return dialogRef;
-}
-
 function DashboardWidgetComposerDialog({
+  launchId,
   draft,
   isEditing,
   onBack,
@@ -544,6 +531,7 @@ function DashboardWidgetComposerDialog({
   selectedWidgetType
 }: {
   draft: WidgetDraft;
+  launchId?: string | undefined;
   isEditing: boolean;
   onBack: () => void;
   onClose: () => void;
@@ -573,6 +561,7 @@ function DashboardWidgetComposerDialog({
 
       {selectedWidgetType ? (
         <WidgetThqlForm
+          launchId={launchId}
           draft={draft}
           isEditing={isEditing}
           onBack={onBack}
@@ -679,6 +668,7 @@ function WidgetTypePicker({ onSelect }: { onSelect: (type: WidgetTypeOption) => 
 }
 
 function WidgetThqlForm({
+  launchId,
   draft,
   isEditing,
   onBack,
@@ -688,6 +678,7 @@ function WidgetThqlForm({
   selectedWidgetType
 }: {
   draft: WidgetDraft;
+  launchId?: string | undefined;
   isEditing: boolean;
   onBack: () => void;
   onCancel: () => void;
@@ -696,8 +687,49 @@ function WidgetThqlForm({
   selectedWidgetType: WidgetTypeOption;
 }) {
   const Icon = selectedWidgetType.icon;
+  const storage = useDashboardStorage();
   const queryError = widgetUnavailableReason({ ...draft, kind: selectedWidgetType.id });
-  const canSave = draft.title.trim().length > 0 && draft.thql.trim().length > 0 && !queryError;
+  const [check, setCheck] = useState<{ status: "pending" | "ok" | "error"; message: string }>();
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const pending = check?.status === "pending";
+  const validQuery = draft.thql.trim().length > 0 && draft.thql.length <= 2000 && !queryError;
+  const canSave = draft.title.trim().length > 0 && validQuery && !pending;
+  const validate = async (save: boolean) => {
+    if (!validQuery || pending || (save && !canSave) || !storage.checkSession()) return;
+    if (save && (!launchId || check?.status === "ok")) {
+      onSave();
+      return;
+    }
+    if (!launchId) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setCheck({ status: "pending", message: "Проверяем запрос…" });
+    try {
+      const result = await loadLaunchDashboardAggregate(
+        launchId,
+        [{ ...draft, id: "widget-preview", kind: selectedWidgetType.id }],
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
+      const preview = result.widgets[0];
+      if (preview?.status !== "ready") {
+        setCheck({ status: "error", message: preview?.reason ?? "Проверьте синтаксис THQL." });
+        return;
+      }
+      setCheck({
+        status: "ok",
+        message: "Результатов по запросу · " + preview.filteredCount.toLocaleString("ru-RU")
+      });
+      if (save) onSave();
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setCheck({
+          status: "error",
+          message: toUserErrorMessage(error, "Не удалось проверить запрос.")
+        });
+    }
+  };
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -706,7 +738,9 @@ function WidgetThqlForm({
   }, [selectedWidgetType.id]);
 
   const updateDraft = (patch: Partial<WidgetDraft>) => {
-    onDraftChange({ ...draft, ...patch });
+    request.current?.abort();
+    setCheck(undefined);
+    onDraftChange(updateWidgetDraft(draft, patch));
   };
 
   return (
@@ -714,7 +748,7 @@ function WidgetThqlForm({
       className="dashboard-reference-composer"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave();
+        void validate(true);
       }}
     >
       <div className="dashboard-reference-modal-body dashboard-reference-composer-grid">
@@ -732,6 +766,7 @@ function WidgetThqlForm({
             <input
               data-dialog-initial-focus="true"
               onChange={(event) => updateDraft({ title: event.target.value })}
+              maxLength={200}
               placeholder="Например: Падения по компонентам"
               ref={titleInputRef}
               type="text"
@@ -753,47 +788,70 @@ function WidgetThqlForm({
               </select>
             </label>
 
-            <label className="dashboard-reference-field">
-              <span>Метрика</span>
-              <select
-                onChange={(event) => updateDraft({ metric: event.target.value })}
-                value={draft.metric}
-              >
-                <option>Количество</option>
-                <option>Доля успешных</option>
-                <option>Средняя длительность</option>
-                {draft.metric === "Количество ретраев" ? (
-                  <option disabled>Количество ретраев</option>
-                ) : null}
-              </select>
-            </label>
-          </div>
-
-          <div className="dashboard-reference-form-row">
-            <label className="dashboard-reference-field">
-              <span>Группировка</span>
-              <input
-                onChange={(event) => updateDraft({ groupBy: event.target.value })}
-                placeholder="status, tag, owner, custom.Priority"
-                type="text"
-                value={draft.groupBy}
-              />
-            </label>
-
-            <label className="dashboard-reference-field">
-              <span>Область данных</span>
-              <input aria-readonly="true" readOnly type="text" value="Весь выбранный запуск" />
-            </label>
+            {selectedWidgetType.id === "metric" ? (
+              <label className="dashboard-reference-field">
+                <span>Метрика</span>
+                <select
+                  onChange={(event) => updateDraft({ metric: event.target.value })}
+                  value={draft.metric}
+                >
+                  <option>Количество</option>
+                  <option>Доля успешных</option>
+                  <option>Средняя длительность</option>
+                  {draft.metric === "Количество ретраев" ? (
+                    <option disabled>Количество ретраев</option>
+                  ) : null}
+                </select>
+              </label>
+            ) : selectedWidgetType.id === "bar" || selectedWidgetType.id === "donut" ? (
+              <label className="dashboard-reference-field">
+                <span>Группировка</span>
+                <input
+                  onChange={(event) => updateDraft({ groupBy: event.target.value })}
+                  maxLength={120}
+                  placeholder="status, tag, owner, custom.Priority"
+                  list="dashboard-group-fields"
+                  type="text"
+                  value={draft.groupBy}
+                />
+                <datalist id="dashboard-group-fields">
+                  {["status", "tag", "owner", "severity", "layer", "suite"].map((field) => (
+                    <option key={field} value={field} />
+                  ))}
+                </datalist>
+              </label>
+            ) : (
+              <label className="dashboard-reference-field">
+                <span>Область данных</span>
+                <input aria-readonly="true" readOnly type="text" value="Весь выбранный запуск" />
+              </label>
+            )}
           </div>
 
           <label className="dashboard-reference-field dashboard-reference-field--thql">
             <span>THQL</span>
             <textarea
+              maxLength={2000}
               onChange={(event) => updateDraft({ thql: event.target.value })}
               spellCheck={false}
               value={draft.thql}
             />
           </label>
+          {launchId && (
+            <div className="board-edit-actions">
+              <button
+                type="button"
+                className="dashboard-reference-secondary-button"
+                disabled={!validQuery || pending}
+                onClick={() => void validate(false)}
+              >
+                Проверить запрос
+              </button>
+              {check && (
+                <span role={check.status === "error" ? "alert" : "status"}>{check.message}</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -806,7 +864,12 @@ function WidgetThqlForm({
           id="dashboard-reference-form-hint"
           role="status"
         >
-          {queryError ?? (canSave ? "" : "Заполните название и THQL")}
+          {queryError ??
+            (draft.thql.length > 2000
+              ? "Запрос длиннее 2 000 символов"
+              : canSave || pending
+                ? ""
+                : "Заполните название и THQL")}
         </span>
         <div className="dashboard-reference-footer-actions">
           <button className="dashboard-reference-secondary-button" onClick={onCancel} type="button">

@@ -162,6 +162,29 @@ function tool(description: string, fields: Record<string, unknown>, required: st
 }
 
 export const tmsDefinitions = {
+  "testhistory.automation-coverage.get": tool(
+    "Read automation coverage of active and draft manual cases. Each case with linked automated tests counts once. THQL scopes totals, daily history and the case list. Only the list is affected by filter, q, sort, order and pagination.",
+    {
+      days: { type: "integer", enum: [7, 30, 90], default: 30 },
+      thql: {
+        ...thql,
+        description:
+          'Case metadata expression evaluated on current and historical revisions at UTC day end, e.g. priority = "high". Use linked for automation links. Result fields are unsupported.'
+      },
+      filter: { ...oneOf("all", "linked", "unlinked"), default: "all" },
+      q: {
+        ...text(2048),
+        description: "Search by case name, case ID or linked automated test ID."
+      },
+      sort: {
+        ...oneOf("name", "id", "priority", "section", "assignee", "automationCount"),
+        default: "name"
+      },
+      order: { ...oneOf("asc", "desc"), default: "asc" },
+      limit: { type: "integer", minimum: 1, maximum: 500, default: 100 },
+      offset: { type: "integer", minimum: 0, default: 0 }
+    }
+  ),
   "testhistory.test-case.create": tool(
     "Create a manual test case, optionally linked to one or more imported automated tests.",
     { ...caseFields, confirm },

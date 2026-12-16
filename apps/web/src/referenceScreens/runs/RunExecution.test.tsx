@@ -9,6 +9,53 @@ vi.mock(import("./runApi.js"), async (original) => ({ ...(await original()), cha
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+it("repeats all failed and blocked cases even while inspecting a narrower verdict filter", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const repeat = vi.fn();
+  const run: TestRun = {
+    id: "run",
+    name: "Проверка",
+    status: "closed",
+    createdAt: "2026-12-16T18:00:00.000Z",
+    milestoneId: "release",
+    cases: [
+      { id: "a", name: "Вход", result: "blocked" },
+      { id: "b", name: "Оплата", result: "failed" },
+      { id: "c", name: "Чек", result: "skipped" },
+      { id: "d", name: "Выход", result: "untested" }
+    ]
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <RunExecution
+          projectId="p"
+          milestones={[{ id: "release", name: "Релиз", status: "open" }]}
+          run={run}
+          writable
+          onChange={vi.fn()}
+          onRepeat={repeat}
+        />
+      )
+    );
+    await act(async () => host.querySelector<HTMLButtonElement>(".runs-outcomes .failed")!.click());
+    expect(host.querySelectorAll(".runs-case")).toHaveLength(1);
+    expect(host.querySelector(".runs-marks")).toBeNull();
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="Повторить проблемные (2)"]')!.click()
+    );
+    expect(repeat).toHaveBeenCalledWith({
+      kind: "run",
+      initialName: "Повтор · Проверка",
+      milestoneId: "release",
+      ids: ["a", "b"]
+    });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("keeps per-case notes through filtering and failed saves, discarding only on explicit cancel or success", async () => {
   const host = document.createElement("div");
   const root = createRoot(host);

@@ -79,6 +79,26 @@ export type TestCaseListReadModel = {
   items: TestCaseSummaryReadModel[];
 };
 
+export type AutomationCoverageReadModel = {
+  kind: "automation-coverage";
+  projectId: string;
+  days: number;
+  total: number;
+  linked: number;
+  unlinked: number;
+  historyPartial: boolean;
+  series: Array<{ date: string; total: number; linked: number; partial?: true }>;
+  page: PageMetadataReadModel;
+  items: Array<{
+    id: string;
+    name: string;
+    automationIds: string[];
+    section?: string;
+    priority?: string;
+    assignee?: string;
+  }>;
+};
+
 export type TestCaseHistoryPageReadModel = {
   kind: "test-case-history";
   testCaseId: string;

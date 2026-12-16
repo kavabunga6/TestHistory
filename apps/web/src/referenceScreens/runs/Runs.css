@@ -1,24 +1,46 @@
 .runs-ui {
   --run-control: max(40px, 2.4em);
   --run-pale: #f1f5fb;
-  --run-blue: #2c57db;
-  --run-muted: #526683;
-  color: #152b4c;
+  --run-blue: #315de5;
+  --run-muted: #52647e;
+  color: #182441;
   font-size: var(--th-font-body, 14px);
   color-scheme: light;
 }
 .runs-page {
+  --run-control: max(38px, 2.4em);
+  --run-padding: clamp(14px, 1.5vw, 20px);
+  --run-line: #dce5f1;
   height: 100%;
-  padding: clamp(16px, 2.1vw, 36px);
-  background: white;
+  padding: var(--workspace-page-gutter, 20px);
+  background: #f3f6fb;
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   container: run-content / inline-size;
 }
 .runs-page > * {
   flex: none;
+}
+.runs-summary,
+.runs-data {
+  background: white;
+  border: 1px solid var(--run-line);
+  border-radius: 16px;
+  box-shadow: 0 2px 6px rgb(22 46 95 / 3%);
+}
+.runs-summary,
+.runs-toolbar {
+  padding: var(--run-padding);
+}
+.runs-toolbar {
+  border-bottom: 1px solid #e6edf7;
+}
+.runs-data > :is(button, p, .runs-error) {
+  display: flex;
+  margin: 16px auto;
+  justify-content: center;
 }
 .runs-page h1,
 .runs-ui h2,
@@ -72,7 +94,7 @@
   line-height: 1.3;
 }
 .runs-ui button {
-  font-weight: 550;
+  font-weight: 500;
   color: #344e74;
   background: var(--run-pale);
 }
@@ -124,7 +146,7 @@
   gap: 7px;
   min-width: 0;
   color: #3b5272;
-  font-weight: 550;
+  font-weight: 500;
 }
 .runs-ui label :is(input, select, textarea) {
   font-weight: 400;
@@ -156,21 +178,26 @@
   gap: 7px;
   font-size: 14px;
 }
-.runs-toolbar {
-  gap: 10px;
-}
 .runs-toolbar > input {
   flex: 1 1 220px;
 }
+.runs-ui .runs-toolbar input[type="search"] {
+  padding-left: 37px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2352647e' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6.8' cy='6.8' r='5'/%3E%3Cpath d='M10.5 10.5 15 15'/%3E%3C/svg%3E");
+  background-position: left 12px center;
+  background-repeat: no-repeat;
+}
 .runs-toolbar > select {
-  flex: 1 1 150px;
+  flex: 1 1 164px;
   max-width: 260px;
 }
 .runs-tabs {
-  gap: 6px;
+  gap: 4px;
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding-block: 4px;
+  padding: 4px;
+  background: var(--run-pale);
+  border-radius: 13px;
   scrollbar-width: thin;
 }
 .runs-tabs a {
@@ -179,23 +206,26 @@
   white-space: nowrap;
   min-height: var(--run-control);
   padding: 7px 13px;
-  border-radius: 12px;
+  border-radius: 10px;
   color: #42587a;
 }
 .runs-tabs a[aria-current],
 .runs-tabs a:hover {
   color: #224fce;
-  background: #ebf1ff;
+  background: white;
   text-decoration: none;
 }
 .runs-tabs span {
   padding: 2px 6px;
   font-size: 12px;
   border-radius: 8px;
-  background: #f2f5fc;
+  background: #e6ecf6;
 }
 .runs-tabs a[aria-current] span {
-  background: white;
+  background: #eaf0ff;
+}
+.runs-tabs a[aria-current] {
+  box-shadow: 0 1px 5px #152b4c12;
 }
 .runs-list {
   list-style: none;
@@ -203,26 +233,28 @@
   margin: 0;
 }
 .runs-list > li {
-  padding: 17px 0;
+  padding: 16px var(--run-padding);
 }
 .runs-list > li + li {
   border-top: 1px solid #edf1f8;
 }
 .runs-list > li:has(.runs-row) {
-  padding-block: 5px;
+  padding: 0;
 }
 .runs-list .runs-row {
   display: flex;
   align-items: center;
-  gap: 20px;
-  border-radius: 14px;
+  gap: clamp(16px, 2vw, 36px);
   font-weight: 400;
-  padding: 17px 14px;
+  padding: 16px var(--run-padding);
   color: #152b4c;
 }
 .runs-list .runs-row:hover {
   background: #f5f8ff;
   text-decoration: none;
+}
+.runs-list > li:last-child .runs-row {
+  border-radius: 0 0 16px 16px;
 }
 .runs-row > svg {
   color: #687fa1;
@@ -258,7 +290,7 @@
   align-items: center;
   gap: 5px;
   border-radius: 30px;
-  font-weight: 550;
+  font-weight: 600;
   font-size: 13px;
   padding: 5px 10px;
   color: #526580;
@@ -267,45 +299,6 @@
 .runs-badge.open {
   color: #2853ca;
   background: #edf2ff;
-}
-.runs-progress {
-  display: grid;
-  gap: 8px;
-  flex: 0 1 235px;
-  min-width: min(100%, 190px);
-  color: var(--run-muted);
-  font-size: 13px;
-}
-.runs-progress > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.runs-progress strong {
-  color: #172e52;
-  font-size: 16px;
-}
-.runs-progress .runs-track {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0;
-  justify-content: start;
-  background: #e8eff7;
-  border-radius: 8px;
-  height: 7px;
-  overflow: hidden;
-}
-.runs-track i {
-  background: #1cb48b;
-  height: 100%;
-}
-.runs-track i + i {
-  background: #f76a72;
-}
-.runs-track i:last-child {
-  background: #96a7bf;
 }
 .runs-ui .runs-link {
   color: #2c55c6;
@@ -343,6 +336,11 @@
 .runs-marks button.blocked:enabled:hover {
   background: #fff3dc;
   color: #975500;
+}
+.runs-ui :is(.runs-verdict, button[aria-pressed="true"]).skipped,
+.runs-marks button.skipped:enabled:hover {
+  background: #f1ecff;
+  color: #6848a1;
 }
 .runs-empty {
   display: grid;
@@ -520,15 +518,18 @@
   margin-top: 3px;
   font-weight: 400;
 }
-@container run-content (max-width:660px) {
+@container run-content (max-width: 750px) {
   .runs-list .runs-row {
     display: grid;
     gap: 12px;
-    padding-inline: 5px;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
   }
   .runs-row .runs-copy {
     grid-column: 1/3;
+  }
+  .runs-row .runs-badge {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: start;
   }
   .runs-row > svg {
     grid-area: 1/3;
@@ -546,7 +547,7 @@
   }
   .runs-toolbar > select {
     max-width: none;
-    flex-basis: 135px;
+    flex-basis: 140px;
   }
   .runs-toolbar > input {
     flex-basis: 100%;
@@ -612,7 +613,7 @@
     grid-column: 1 / -1;
   }
 }
-.runs-ui.runs-dialog select:not([multiple], [size]) {
+.runs-ui select:not([multiple], [size]) {
   appearance: none;
   text-overflow: ellipsis;
   padding-inline-end: 42px;
@@ -621,7 +622,7 @@
   background-repeat: no-repeat;
 }
 @media (forced-colors: active) {
-  .runs-ui.runs-dialog select:not([multiple], [size]) {
+  .runs-ui select:not([multiple], [size]) {
     appearance: auto;
     background-image: none;
     padding-inline-end: 12px;

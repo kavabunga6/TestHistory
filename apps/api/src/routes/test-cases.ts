@@ -5,6 +5,7 @@ import type { AppStore, TestCaseRecord } from "../store.js";
 import { serializeWrites } from "../serializeWrites.js";
 import { newTestCaseRecord } from "../storeTestCaseSync.js";
 import { actorIdHeader, authorizeProjectMutation } from "./project-auth.js";
+import { registerAutomationCoverage } from "./automationCoverage.js";
 import { registerCaseWorkspace } from "./caseWorkspace.js";
 import { compileCaseThql, filterCaseThql, maxCaseThqlLength } from "./caseSelector.js";
 import { filterByFolder, folderFacets } from "./testCaseFolders.js";
@@ -101,6 +102,7 @@ function validateCaseFields(
 }
 
 export async function registerTestCaseRoutes(app: FastifyInstance, store: AppStore) {
+  registerAutomationCoverage(app, store);
   registerCaseWorkspace(app, store);
 
   app.post<{ Body: TestCasePatch & { projectId: string; name: string } }>(

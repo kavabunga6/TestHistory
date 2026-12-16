@@ -104,7 +104,7 @@ export function useDashboardLaunchCatalog(
 
   const items = useMemo(() => {
     const byId = new Map<string, LaunchListItem>();
-    for (const item of [...initialItems, ...activeState.items]) {
+    for (const item of [...activeState.items, ...initialItems]) {
       if (projectId !== undefined && item.projectId !== undefined && item.projectId !== projectId) {
         continue;
       }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { tmsMcpRoutes } from "@testhistory/contracts";
 import { createApiApp } from "../../api/src/app.ts";
-import { createProject } from "../../api/src/appTestHelpers.ts";
+import { createProject, createProjectLaunch } from "../../api/src/appTestHelpers.ts";
 import { handle } from "./server.ts";
 
 let app;
@@ -281,12 +281,123 @@ describe("TMS tools over the real REST routes", () => {
     ).toMatchObject({ status: "closed" });
   });
 
+  it("scopes coverage with THQL and filters and orders the case page with read access", async () => {
+    const launch = await createProjectLaunch(app, projectId, "Coverage fixture");
+    const automationIds = ["coverage-android", "coverage-ios"];
+    const uploaded = await app.inject({
+      method: "POST",
+      url: "/api/v1/launches/" + launch.id + "/results/json",
+      payload: {
+        files: automationIds.map((id) => ({
+          path: id + "-result.json",
+          content: JSON.stringify({ uuid: id, testCaseId: id, name: id, status: "failed" })
+        }))
+      }
+    });
+    expect(uploaded.statusCode).toBe(200);
+    expect(
+      (await app.inject({ method: "POST", url: "/api/v1/launches/" + launch.id + "/close" }))
+        .statusCode
+    ).toBe(200);
+    const before = await call("automation-coverage.get");
+    expect(before).toMatchObject({ kind: "automation-coverage", projectId, days: 30 });
+    const linked = await call("test-case.create", {
+      name: "Coverage checkout",
+      automationIds,
+      workflowStatus: "active",
+      caseProperties: { section: "Order", priority: "high", assignee: "QA" }
+    });
+    const first = await call("test-case.create", {
+      name: "Coverage cash",
+      caseProperties: { section: "Order" }
+    });
+    const second = await call("test-case.create", { name: "Coverage card" });
+    expect(
+      await call("test-case.create", { name: "Coverage archive", workflowStatus: "archived" })
+    ).toMatchObject({ workflowStatus: "archived" });
+    const original = process.env.TESTHISTORY_MCP_API_TOKEN;
+    try {
+      vi.stubEnv("TESTHISTORY_MCP_API_TOKEN", await issueToken(["test-cases:read"]));
+      const current = await call("automation-coverage.get", {
+        days: 7,
+        filter: "linked",
+        q: automationIds[1]
+      });
+      expect(current).toMatchObject({
+        days: 7,
+        total: before.total + 3,
+        linked: before.linked + 1,
+        unlinked: before.unlinked + 2,
+        page: { total: 1 },
+        items: [
+          { id: linked.id, automationIds, section: "Order", priority: "high", assignee: "QA" }
+        ]
+      });
+      expect(current.series).toHaveLength(7);
+      expect(current.series.at(-1)).toMatchObject({ total: current.total, linked: current.linked });
+      const thql = 'section = "Order"';
+      const scoped = await call("automation-coverage.get", {
+        thql,
+        sort: "automationCount",
+        order: "desc",
+        limit: 1
+      });
+      expect(scoped).toMatchObject({
+        total: 2,
+        linked: 1,
+        unlinked: 1,
+        page: { total: 2, limit: 1, hasMore: true },
+        items: [{ id: linked.id }]
+      });
+      expect(scoped.series.at(-1)).toMatchObject({ total: 2, linked: 1 });
+      expect(
+        await call("automation-coverage.get", { thql, filter: "unlinked", q: "cash" })
+      ).toMatchObject({
+        total: 2,
+        linked: 1,
+        unlinked: 1,
+        series: scoped.series,
+        page: { total: 1 },
+        items: [{ id: first.id }]
+      });
+      expect(await call("automation-coverage.get", { thql: 'status = "failed"' })).toMatchObject({
+        status: "error",
+        code: 400
+      });
+      const pages = [];
+      for (const offset of [0, 1]) {
+        const page = await call("automation-coverage.get", {
+          days: 7,
+          filter: "unlinked",
+          q: "Coverage",
+          limit: 1,
+          offset
+        });
+        expect(page).toMatchObject({
+          total: current.total,
+          linked: current.linked,
+          series: current.series,
+          page: { total: 2, offset, limit: 1 },
+          items: [{ automationIds: [] }]
+        });
+        pages.push(page.items[0].id);
+      }
+      expect(pages).toEqual([second.id, first.id]);
+    } finally {
+      vi.stubEnv("TESTHISTORY_MCP_API_TOKEN", original);
+    }
+  });
+
   it("defers to a read-only project token for mutation and cross-project denials", async () => {
     const other = await createProject(app);
     const original = process.env.TESTHISTORY_MCP_API_TOKEN;
     try {
       vi.stubEnv("TESTHISTORY_MCP_API_TOKEN", await issueToken(["test-cases:read"]));
       expect(await call("test-cases.find")).toMatchObject({ canWrite: false });
+      expect(await call("automation-coverage.get", { projectId: other.id })).toMatchObject({
+        status: "error",
+        code: 403
+      });
       expect(await call("case-library.find")).toMatchObject({ canWrite: false });
       expect(
         await call("case-library.update", { itemId: "i", archived: true, confirm: true })

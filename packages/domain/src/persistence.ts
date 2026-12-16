@@ -2,6 +2,8 @@ import type {
   AllureParameter,
   AllureStatus,
   AllureStatusDetails,
+  DashboardPreferences,
+  DashboardPreferencesUpdate,
   NormalizedTestResult,
   TestCaseProperties
 } from "@testhistory/contracts";
@@ -497,7 +499,18 @@ export type IntegrationDeliveryRepository = {
   save(delivery: PersistentIntegrationDelivery): Promise<void>;
 };
 
+export type DashboardPreferencesRepository = {
+  find(projectId: string, userId: string): Promise<DashboardPreferences | undefined>;
+  // Undefined signals a stale revision. Only revision zero can create a new row.
+  compareAndSet(
+    projectId: string,
+    userId: string,
+    update: DashboardPreferencesUpdate
+  ): Promise<DashboardPreferences | undefined>;
+};
+
 export type TestHistoryRepositories = {
+  dashboardPreferences: DashboardPreferencesRepository;
   caseAuthoring: import("./caseAuthoring.js").CaseAuthoringRepository;
   projects: ProjectRepository;
   launches: LaunchRepository;

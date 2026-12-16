@@ -443,6 +443,132 @@ paths:
                 $ref: "#/components/schemas/PermissionDeniedError"
         "404":
           description: THQL filter not found
+  /api/v1/projects/{projectId}/dashboard-preferences:
+    get:
+      tags: [dashboards]
+      operationId: getDashboardPreferences
+      security: [{ sessionBearer: [] }]
+      description: >
+        Read personal preferences for the current session user with dashboards:read in this project.
+        Project viewers can read their own preferences. No query parameters are accepted.
+        The initial state has revision 0, empty settings and null widgets.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: User and project preferences with current revision
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "private, no-store" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardPreferences"
+        "400":
+          description: Unsupported query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedactedError"
+        "401":
+          description: A signed-in user session is required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedactedError"
+        "403":
+          description: The current user cannot read this project's dashboards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermissionDeniedError"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleError"
+        "500":
+          description: Dashboard preference storage is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedactedError"
+    put:
+      tags: [dashboards]
+      operationId: updateDashboardPreferences
+      security: [{ sessionBearer: [] }]
+      description: >
+        Replace this user's full project preferences, including both settings and widgets.
+        Any session user with dashboards:read in this project can update their own preferences.
+        Pass the last observed revision. Success increments it by one. No query parameters
+        or user IDs are accepted. Maximum request body size is 1 MiB. Strings must contain
+        valid Unicode text without NUL characters.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DashboardPreferencesUpdate"
+            example:
+              revision: 0
+              settings:
+                coverage-cases:
+                  title: Critical cases
+                  thql: 'priority = "critical"'
+                  options: { sort: automationCount, order: desc }
+                  columns: [id, section, assignee]
+              widgets: null
+      responses:
+        "200":
+          description: User and project preferences with current revision
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "private, no-store" }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardPreferences"
+        "400":
+          description: Invalid preference payload or unsupported query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedactedError"
+        "401":
+          description: A signed-in user session is required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedactedError"
+        "403":
+          description: The current user cannot read this project's dashboards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermissionDeniedError"
+        "404":
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleError"
+        "409":
+          description: Revision conflict. Read current preferences and reconcile changes before retrying.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedactedError"
+        "413":
+          description: Request body exceeds 1 MiB
+        "500":
+          description: Dashboard preference storage is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedactedError"
   /api/v1/dashboards:
     get:
       tags: [dashboards]
@@ -3153,6 +3279,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SimpleError"
+  /api/v1/projects/{projectId}/automation-coverage:
+    get:
+      tags: [test-cases]
+      operationId: getAutomationCoverage
+      description: >
+        Requires test-cases:read. Counts active and draft manual cases in the project.
+        A case with one or more automated test links counts once, regardless of execution results.
+        THQL scopes totals, daily history and the list. The filter, q, sort, order, limit
+        and offset parameters apply only to items and page.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string, minLength: 1 } }
+        - in: query
+          name: days
+          description: Number of UTC calendar days including today.
+          schema: { type: integer, enum: [7, 30, 90], default: 30 }
+        - in: query
+          name: thql
+          description: >
+            Case metadata expression evaluated on current cases and each UTC day's final
+            revisions. Use linked for the presence of automated test links and automationId
+            for a specific link. Execution result fields are unsupported.
+          schema: { type: string, minLength: 1, maxLength: 4000 }
+          example: 'priority = "high"'
+        - in: query
+          name: filter
+          schema: { type: string, enum: [all, linked, unlinked], default: all }
+        - in: query
+          name: q
+          description: Case-insensitive substring of a case name, case ID or linked automated test ID.
+          schema: { type: string, maxLength: 2048 }
+        - in: query
+          name: sort
+          description: >
+            Sort cases before pagination. automationCount counts linked automated tests.
+            Priorities ascend from low through medium and high to critical. Empty values come
+            last. Ties use ascending name and then ID.
+          schema:
+            type: string
+            enum: [name, id, priority, section, assignee, automationCount]
+            default: name
+        - in: query
+          name: order
+          schema: { type: string, enum: [asc, desc], default: asc }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: Project automation coverage, daily history and a page of matching cases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutomationCoverage"
+        "400":
+          description: Invalid coverage period, THQL expression, filter, search term, sort, order or pagination
+        "403": { description: Missing project test case read access }
+        "404": { description: Project not found }
   /api/v1/projects/{projectId}/case-library:
     get:
       tags: [test-cases]
@@ -5389,6 +5575,11 @@ paths:
         "200": { description: Bounded integration delivery dispatch result }
 components:
   securitySchemes:
+    sessionBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque user session
+      description: Requires a user session from login. Personal and project API tokens are rejected.
     bearerAuth:
       type: http
       scheme: bearer
@@ -6070,6 +6261,76 @@ components:
           enum: [thql-filter-deleted]
         filterId:
           type: string
+    DashboardPreferenceKey:
+      type: string
+      minLength: 1
+      maxLength: 120
+      pattern: "^(?!constructor$|prototype$)[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$"
+    DashboardWidgetSettings:
+      type: object
+      additionalProperties: false
+      required: [title, thql, options, columns]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120, pattern: '\S' }
+        thql: { type: string, maxLength: 4000 }
+        options:
+          type: object
+          maxProperties: 32
+          propertyNames: { $ref: "#/components/schemas/DashboardPreferenceKey" }
+          additionalProperties: { type: string, maxLength: 256 }
+        columns:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/DashboardPreferenceKey" }
+    PersonalDashboardWidget:
+      type: object
+      additionalProperties: false
+      required: [id, kind, title, entity, metric, groupBy, thql]
+      properties:
+        id: { $ref: "#/components/schemas/DashboardPreferenceKey" }
+        kind: { type: string, enum: [metric, bar, donut, table, line] }
+        title: { type: string, minLength: 1, maxLength: 200, pattern: '\S' }
+        entity: { type: string, maxLength: 120 }
+        metric: { type: string, maxLength: 120 }
+        groupBy: { type: string, maxLength: 120 }
+        thql: { type: string, minLength: 1, maxLength: 2000, pattern: '\S' }
+    DashboardSettingsMap:
+      type: object
+      description: Overrides for built-in widgets, keyed by widget ID.
+      maxProperties: 100
+      propertyNames: { $ref: "#/components/schemas/DashboardPreferenceKey" }
+      additionalProperties: { $ref: "#/components/schemas/DashboardWidgetSettings" }
+    PersonalDashboardWidgets:
+      description: >
+        Ordered personal widgets with distinct IDs. Null selects the default widgets.
+        An empty array keeps the personal dashboard empty.
+      type: [array, "null"]
+      maxItems: 100
+      uniqueItems: true
+      items: { $ref: "#/components/schemas/PersonalDashboardWidget" }
+    DashboardPreferences:
+      type: object
+      additionalProperties: false
+      required: [projectId, userId, revision, settings, widgets]
+      properties:
+        projectId: { type: string, minLength: 1 }
+        userId: { type: string, minLength: 1 }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        settings: { $ref: "#/components/schemas/DashboardSettingsMap" }
+        widgets: { $ref: "#/components/schemas/PersonalDashboardWidgets" }
+    DashboardPreferencesUpdate:
+      type: object
+      additionalProperties: false
+      required: [revision, settings, widgets]
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+          description: Revision returned by the latest GET or successful PUT.
+        settings: { $ref: "#/components/schemas/DashboardSettingsMap" }
+        widgets: { $ref: "#/components/schemas/PersonalDashboardWidgets" }
     DashboardCreate:
       type: object
       required: [projectId, name]
@@ -13008,6 +13269,57 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Milestone" }
         canWrite: { type: boolean }
+    AutomationCoverage:
+      type: object
+      required:
+        [kind, projectId, days, total, linked, unlinked, historyPartial, series, page, items]
+      properties:
+        kind: { type: string, enum: [automation-coverage] }
+        projectId: { type: string }
+        days: { type: integer, enum: [7, 30, 90] }
+        total: { type: integer, minimum: 0 }
+        linked: { type: integer, minimum: 0 }
+        unlinked: { type: integer, minimum: 0 }
+        historyPartial:
+          type: boolean
+          description: True if at least one daily point has incomplete revision history.
+        series:
+          type: array
+          description: >
+            End-of-day counts from case revisions in ascending UTC date order.
+            Each point uses the THQL expression against that day's revisions.
+            Today's point reports current counts.
+          minItems: 7
+          maxItems: 90
+          items:
+            type: object
+            required: [date, total, linked]
+            properties:
+              date: { type: string, format: date }
+              total: { type: integer, minimum: 0 }
+              linked: { type: integer, minimum: 0 }
+              partial:
+                type: boolean
+                enum: [true]
+                description: Present when some case states could not be reconstructed on this date.
+        page: { $ref: "#/components/schemas/PageMetadata" }
+        items:
+          type: array
+          description: Matching current cases in the requested sort order.
+          maxItems: 500
+          items:
+            type: object
+            required: [id, name, automationIds]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              automationIds:
+                type: array
+                items: { type: string }
+                description: Linked automated test IDs in saved order. Empty for unlinked cases.
+              section: { type: string }
+              priority: { type: string }
+              assignee: { type: string }
     CaseLibraryContent:
       type: object
       required: [manualSteps]

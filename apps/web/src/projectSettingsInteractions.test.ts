@@ -198,21 +198,14 @@ describe("settings table readability contracts", () => {
       new URL("./referenceScreens/LaunchesReferenceOverview.css", import.meta.url),
       "utf8"
     );
-    const sharedStyles = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url),
-      "utf8"
-    );
-
     const overviewBlock = extractCssBlockContaining(
       overviewStyles,
       ".launches-reference-overview",
       "gap:"
     );
-    expect(overviewBlock).toContain("grid-template-columns: minmax(0, 980px) minmax(360px, 1fr)");
-    expect(overviewBlock).toContain('"summary defects"');
-    expect(overviewBlock).toContain('"problems variables"');
-    expect(overviewBlock).toContain("gap: 18px");
-    expect(overviewBlock).toContain("padding: 24px");
+    expect(overviewBlock).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(overviewBlock).toContain("gap: var(--run-space)");
+    expect(overviewBlock).toContain("container-type: inline-size");
     expect(overviewBlock).toContain("overflow-y: auto");
 
     const contentBlock = extractExactCssBlock(overviewStyles, ".launches-reference-overview > *");
@@ -223,17 +216,16 @@ describe("settings table readability contracts", () => {
       overviewStyles,
       ".launches-reference-overview-content"
     );
-    expect(detailColumnsBlock).toContain("display: contents");
-    expect(overviewStyles).toContain("@media (max-width: 1350px)");
-
-    const cardBlock = extractCssBlockContaining(
-      sharedStyles,
-      ".launches-reference-card",
-      "padding:"
+    expect(detailColumnsBlock).toContain("display: grid");
+    expect(detailColumnsBlock).toContain(
+      "grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr)"
     );
-    expect(cardBlock).toContain("padding: 0");
-    expect(cardBlock).toContain("border-radius: 8px");
-    expect(cardBlock).toContain("border: 1px solid #d7e1ee");
+    expect(overviewStyles).toContain("@container (max-width: 860px)");
+    const diagnostics = extractExactCssBlock(overviewStyles, ".launch-overview-diagnostics");
+    expect(diagnostics).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+    expect(overviewStyles).toContain("grid-template-rows: subgrid");
+    expect(overviewStyles).toContain("border-radius: var(--run-radius)");
+    expect(overviewStyles).toContain("border: 1px solid var(--overview-border)");
   });
 
   it("keeps selected test case detail as list sections instead of nested cards", () => {
@@ -563,11 +555,19 @@ describe("settings table readability contracts", () => {
     expect(analyticsSource).not.toContain(">Suite<");
     expect(analyticsSource).not.toContain(">Owner<");
     expect(dashboardContractSource).toContain('metric: "Успешность"');
-    expect(dashboardContractSource).toContain('aggregate.totalResults.toLocaleString("ru-RU")');
+    expect(dashboardSummarySource).toContain("filtered?.filteredCount : aggregate.totalResults");
+    expect(dashboardSummarySource).toContain('total.toLocaleString("ru-RU")');
     expect(dashboardContractSource).not.toContain('metric: "Pass rate"');
     expect(dashboardContractSource).not.toContain("mute и истории");
     expect(analyticsSummaryBlock).toContain("grid-template-columns: repeat(4, minmax(0, 1fr))");
-    expect(analyticsSummaryBlock).toContain("border: 1px solid #d7e1ee");
+    expect(analyticsSummaryBlock).toContain("gap: 12px");
+    const analyticsMetric = extractCssBlockContaining(
+      analyticsStyles,
+      ".analytics-reference-metric,",
+      "border:"
+    );
+    expect(analyticsMetric).toContain("border: 1px solid var(--management-line)");
+    expect(analyticsMetric).toContain("border-radius: 16px");
     expect(analyticsPanelTitleBlock).toContain("min-height: 50px");
     expect(analyticsPanelTitleBlock).toContain("border-bottom: 1px solid #e8edf3");
     expect(analyticsSignalBlock).toContain("border-bottom: 1px solid #e8edf3");

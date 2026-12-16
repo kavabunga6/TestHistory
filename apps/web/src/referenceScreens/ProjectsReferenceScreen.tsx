@@ -1,9 +1,10 @@
-import { ArrowRight, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, BookOpen, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { ApiProjectReadModel } from "../m1WorkspaceApiTypes.js";
 import type { ProjectListStatus } from "../projectSelection.js";
 
+import { ManagementHeader, ManagementSearch } from "./ManagementHeader.js";
 import "./ProjectsReferenceScreen.css";
 
 export function ProjectsReferenceScreen({
@@ -26,89 +27,79 @@ export function ProjectsReferenceScreen({
   const loading = status === "idle" || status === "loading";
 
   return (
-    <main className="projects-reference" aria-label="Проекты">
-      <section className="projects-reference__workspace" aria-labelledby="projects-reference-title">
-        <div className="projects-reference__content">
-          <header className="projects-reference__header">
-            <h1 id="projects-reference-title">
-              Проекты
-              {status === "ready" ? (
-                <span
-                  className="projects-reference__count"
-                  title={
-                    query.trim()
-                      ? `Найдено ${visibleProjects.length} из ${projects.length} проектов`
-                      : `Всего проектов: ${projects.length}`
-                  }
-                >
-                  {visibleProjects.length}
-                </span>
-              ) : null}
-            </h1>
-            <p>Выберите проект, чтобы открыть его запуски, тест-кейсы и аналитику.</p>
-            {status === "ready" && onRetry !== undefined ? (
-              <button className="projects-reference__refresh" onClick={onRetry} type="button">
-                <RefreshCw aria-hidden="true" size={16} /> Обновить
-              </button>
-            ) : null}
-          </header>
+    <main className="projects-reference management-page" aria-label="Проекты">
+      <section className="management-layout" aria-labelledby="projects-reference-title">
+        <ManagementHeader
+          icon={BookOpen}
+          title="Проекты"
+          titleId="projects-reference-title"
+          badge={
+            status === "ready" && <span className="management-badge">{visibleProjects.length}</span>
+          }
+          description="Выберите проект для работы с тестами и запусками."
+        >
+          <ManagementSearch
+            label="Поиск проектов"
+            placeholder="Имя, код, ID"
+            disabled={status !== "ready" || projects.length === 0}
+            value={query}
+            onChange={setQuery}
+          />
+          {status === "ready" && onRetry !== undefined ? (
+            <button
+              className="management-action"
+              aria-label="Обновить"
+              title="Обновить проекты"
+              onClick={onRetry}
+              type="button"
+            >
+              <RefreshCw aria-hidden="true" size={16} />
+              <span>Обновить</span>
+            </button>
+          ) : null}
+        </ManagementHeader>
+        <section className="projects-reference__catalog" aria-label="Список проектов">
+          {status === "ready" ? (
+            <span className="management-sr-only" role="status" aria-live="polite">
+              {query.trim()
+                ? `Найдено ${visibleProjects.length} из ${projects.length} проектов`
+                : `Всего проектов: ${projects.length}`}
+            </span>
+          ) : null}
 
-          <section className="projects-reference__catalog" aria-label="Список проектов">
-            <label className="projects-reference__search">
-              <Search aria-hidden="true" size={18} />
-              <span className="projects-reference__search-label">Поиск проектов</span>
-              <input
-                aria-label="Поиск проектов"
-                disabled={status !== "ready" || projects.length === 0}
-                placeholder="Найти по названию, коду или ID"
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
+          <div className="projects-reference__grid" role="list" aria-busy={loading}>
+            {loading ? (
+              <ProjectListMessage title="Загружаем проекты" body="Получаем доступные проекты." />
+            ) : status === "error" ? (
+              <ProjectListMessage
+                title="Не удалось загрузить проекты"
+                body={error ?? "Проверьте соединение и повторите попытку."}
+                onRetry={onRetry}
               />
-            </label>
-
-            {status === "ready" ? (
-              <span className="projects-reference__sr-only" role="status" aria-live="polite">
-                {query.trim()
-                  ? `Найдено ${visibleProjects.length} из ${projects.length} проектов`
-                  : `Всего проектов: ${projects.length}`}
-              </span>
-            ) : null}
-
-            <div className="projects-reference__grid" role="list" aria-busy={loading}>
-              {loading ? (
-                <ProjectListMessage title="Загружаем проекты" body="Получаем доступные проекты." />
-              ) : status === "error" ? (
-                <ProjectListMessage
-                  title="Не удалось загрузить проекты"
-                  body={error ?? "Проверьте соединение и повторите попытку."}
-                  onRetry={onRetry}
+            ) : projects.length === 0 ? (
+              <ProjectListMessage
+                title="Пока нет доступных проектов"
+                body="Создайте проект или попросите предоставить к нему доступ."
+              />
+            ) : visibleProjects.length === 0 ? (
+              <ProjectListMessage
+                title="Проекты не найдены"
+                body={`По запросу «${query.trim()}» ничего не найдено.`}
+                actionLabel="Сбросить поиск"
+                onRetry={() => setQuery("")}
+              />
+            ) : (
+              visibleProjects.map((project) => (
+                <ProjectCard
+                  key={project.id}
+                  onSelectProject={onSelectProject}
+                  project={project}
+                  selected={project.id === selectedProjectId}
                 />
-              ) : projects.length === 0 ? (
-                <ProjectListMessage
-                  title="Пока нет доступных проектов"
-                  body="Создайте проект или попросите предоставить к нему доступ."
-                />
-              ) : visibleProjects.length === 0 ? (
-                <ProjectListMessage
-                  title="Проекты не найдены"
-                  body={`По запросу «${query.trim()}» ничего не найдено.`}
-                  actionLabel="Сбросить поиск"
-                  onRetry={() => setQuery("")}
-                />
-              ) : (
-                visibleProjects.map((project) => (
-                  <ProjectCard
-                    key={project.id}
-                    onSelectProject={onSelectProject}
-                    project={project}
-                    selected={project.id === selectedProjectId}
-                  />
-                ))
-              )}
-            </div>
-          </section>
-        </div>
+              ))
+            )}
+          </div>
+        </section>
       </section>
     </main>
   );
@@ -135,6 +126,7 @@ function ProjectCard({
       <header className="projects-reference__project-cell">
         <span
           className="projects-reference__logo"
+          aria-hidden="true"
           style={{ backgroundColor: projectColor(project.id) }}
         >
           {projectInitials(name, key)}
@@ -152,7 +144,7 @@ function ProjectCard({
         <code title={project.id}>{project.id}</code>
       </div>
       <button
-        className="projects-reference__open"
+        className="projects-reference__open management-action"
         disabled={onSelectProject === undefined}
         onClick={() => onSelectProject?.(project.id)}
         type="button"
@@ -176,11 +168,12 @@ function ProjectListMessage({
   title: string;
 }) {
   return (
-    <div className="projects-reference__empty" role="listitem">
+    <div className="projects-reference__empty management-empty" role="listitem">
+      <BookOpen aria-hidden="true" />
       <strong>{title}</strong>
-      <span>{body}</span>
+      <p>{body}</p>
       {onRetry !== undefined ? (
-        <button onClick={onRetry} type="button">
+        <button className="management-action" onClick={onRetry} type="button">
           {actionLabel}
         </button>
       ) : null}

@@ -5,6 +5,7 @@ import type { LaunchListItem, ResultStatus } from "../m1Workspace.js";
 import { formatLaunchState, getHashFromRoute } from "../workspaceRouting.js";
 import { resultStatusGroupLabels, resultStatusOrder } from "./resultStatusPresentation.js";
 
+import { launchResultFilter, useLaunchSummary } from "./launchWidgetQueries.js";
 import "./DashboardLaunchSummary.css";
 
 const summaryStatuses: Array<{ status: ResultStatus; label: string }> = resultStatusOrder.map(
@@ -21,23 +22,38 @@ export function DashboardLaunchSummary({
   onRefresh: () => void;
 }) {
   const launchId = launch?.id ?? aggregate.launchId;
-  const resultsRoute = getHashFromRoute({ mode: "launch", launchId, launchTab: "results" });
+  const { config, id } = useLaunchSummary(launchId);
+  const report = aggregate.widgets.find((widget) => widget.id === id);
+  const filtered = report?.status === "ready" ? report : undefined;
+  const total = config.thql ? filtered?.filteredCount : aggregate.totalResults;
+  const mode = config.value("presentation");
+  const resultsRoute = getHashFromRoute({
+    mode: "launch",
+    launchId,
+    launchTab: "results",
+    launchQuery: config.thql ? launchResultFilter(config.thql) : undefined
+  });
   const launchRoute = getHashFromRoute({ mode: "launch", launchId });
-  const counts = launch?.counters;
+  const counts = config.thql
+    ? filtered && Object.fromEntries(filtered.groups.map((group) => [group.key, group.value]))
+    : launch?.counters;
   const counterTotal = counts
-    ? summaryStatuses.reduce((sum, { status }) => sum + counts[status], 0)
+    ? summaryStatuses.reduce((sum, { status }) => sum + (counts[status] ?? 0), 0)
     : 0;
   const hasCompleteCounts =
-    counts !== undefined && aggregate.totalResults > 0 && counterTotal === aggregate.totalResults;
+    counts !== undefined && total !== undefined && total > 0 && counterTotal === total;
   const visibleStatuses = summaryStatuses.filter(
-    ({ status }) => hasCompleteCounts && (counts[status] > 0 || status === "passed")
+    ({ status }) =>
+      hasCompleteCounts &&
+      mode !== "total" &&
+      ((counts[status] ?? 0) > 0 || (!config.thql && status === "passed"))
   );
 
   return (
     <section aria-label="Сводка выбранного запуска" className="dashboard-launch-summary">
       <div className="dashboard-launch-summary__heading">
         <div className="dashboard-launch-summary__identity">
-          <span className="dashboard-launch-summary__eyebrow">Обзор выбранного запуска</span>
+          <span className="dashboard-launch-summary__eyebrow">{config.title}</span>
           <div className="dashboard-launch-summary__title-row">
             <h2 title={launch?.name}>
               <a href={launchRoute}>{launch?.name ?? "Выбранный запуск"}</a>
@@ -50,6 +66,7 @@ export function DashboardLaunchSummary({
           </div>
         </div>
         <div className="dashboard-launch-summary__actions">
+          {config.settings}
           <a href={launchRoute}>
             Открыть запуск <ArrowUpRight aria-hidden="true" size={15} />
           </a>
@@ -60,34 +77,39 @@ export function DashboardLaunchSummary({
         </div>
       </div>
 
-      <div className="dashboard-launch-summary__metrics">
-        <a className="dashboard-launch-summary__metric is-total" href={resultsRoute}>
-          <strong>{aggregate.totalResults.toLocaleString("ru-RU")}</strong>
-          <span>Результаты</span>
-        </a>
-        {visibleStatuses.map(({ status, label }) => {
-          const count = counts?.[status] ?? 0;
-          const query = `status = "${status}"`;
-          return (
-            <a
-              className={`dashboard-launch-summary__metric is-${status}`}
-              href={getHashFromRoute({
-                mode: "launch",
-                launchId,
-                launchTab: "results",
-                launchQuery: query
-              })}
-              key={status}
-              title={`Показать результаты: ${label.toLowerCase()}`}
-            >
-              <strong>{count.toLocaleString("ru-RU")}</strong>
-              <span>{label}</span>
-            </a>
-          );
-        })}
-      </div>
+      {total === undefined ? (
+        <p role="alert">Не удалось рассчитать сводку. Измените запрос виджета.</p>
+      ) : (
+        <div className="dashboard-launch-summary__metrics">
+          <a className="dashboard-launch-summary__metric is-total" href={resultsRoute}>
+            <strong>{total.toLocaleString("ru-RU")}</strong>
+            <span>Результаты</span>
+          </a>
+          {visibleStatuses.map(({ status, label }) => {
+            const count = counts?.[status] ?? 0;
+            const condition = status === "muted" ? "muted = true" : `status = "${status}"`;
+            const query = config.thql ? launchResultFilter(config.thql, condition) : condition;
+            return (
+              <a
+                className={`dashboard-launch-summary__metric is-${status}`}
+                href={getHashFromRoute({
+                  mode: "launch",
+                  launchId,
+                  launchTab: "results",
+                  launchQuery: query
+                })}
+                key={status}
+                title={`Показать результаты: ${label.toLowerCase()}`}
+              >
+                <strong>{count.toLocaleString("ru-RU")}</strong>
+                <span>{label}</span>
+              </a>
+            );
+          })}
+        </div>
+      )}
 
-      {hasCompleteCounts ? (
+      {hasCompleteCounts && mode === "full" ? (
         <div
           aria-label={`Распределение статусов: ${visibleStatuses.map(({ status, label }) => `${label.toLowerCase()} — ${counts?.[status] ?? 0}`).join(", ")}`}
           className="dashboard-launch-summary__distribution"

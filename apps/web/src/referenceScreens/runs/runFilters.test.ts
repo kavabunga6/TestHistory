@@ -62,8 +62,30 @@ describe("planning and test runs", () => {
     };
     expect(
       runProgress([run, { ...run, id: "r2", cases: [{ id: "c", name: "case", result: "passed" }] }])
-    ).toEqual({ percent: 67, done: 2, total: 3, passed: 1, issues: 1 });
+    ).toEqual({
+      percent: 67,
+      done: 2,
+      total: 3,
+      counts: { passed: 1, failed: 1, blocked: 0, skipped: 0, untested: 1 },
+      issues: 1
+    });
     expect(runProgress([]).percent).toBe(0);
+  });
+  it("only reports full completion when all cases have a verdict", () => {
+    const cases: TestRun["cases"] = Array.from({ length: 250 }, (_, i) => ({
+      id: String(i),
+      name: "Проверка",
+      result: i === 0 ? "untested" : "passed"
+    }));
+    const run: TestRun = { id: "run", name: "Проверки", status: "open", createdAt: "", cases };
+    expect(runProgress([run]).percent).toBe(99);
+    cases[0]!.result = "skipped";
+    expect(runProgress([run])).toMatchObject({
+      percent: 100,
+      done: 250,
+      issues: 0,
+      counts: { skipped: 1, passed: 249 }
+    });
   });
   it.each([
     ['(priority = "high" or priority = "critical")', "thql"],

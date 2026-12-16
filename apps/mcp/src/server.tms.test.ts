@@ -31,6 +31,20 @@ describe("MCP TMS argument, credential and output boundaries", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     const invalid: [string, Record<string, unknown>][] = [
+      ["automation-coverage.get", {}],
+      ["automation-coverage.get", { projectId, days: 14 }],
+      ["automation-coverage.get", { projectId, days: "7" }],
+      ["automation-coverage.get", { projectId, thql: "  " }],
+      ["automation-coverage.get", { projectId, thql: "x".repeat(4001) }],
+      ["automation-coverage.get", { projectId, filter: "manual" }],
+      ["automation-coverage.get", { projectId, q: "x".repeat(2049) }],
+      ["automation-coverage.get", { projectId, sort: "linked" }],
+      ["automation-coverage.get", { projectId, order: "descending" }],
+      ["automation-coverage.get", { projectId, limit: 501 }],
+      ["automation-coverage.get", { projectId, limit: 0 }],
+      ["automation-coverage.get", { projectId, offset: -1 }],
+      ["automation-coverage.get", { projectId, cursor: "1" }],
+      ["automation-coverage.get", { projectId, automationIds: ["write"] }],
       ["test-case.create", { name: "No project" }],
       ["test-case.create", { projectId, name: "bad field", caseProperties: { prio: "high" } }],
       [
@@ -99,6 +113,57 @@ describe("MCP TMS argument, credential and output boundaries", () => {
       expect(await call(name, args), name).toMatchObject({ id: 103, error: { code: -32602 } });
     }
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("uses a single project-scoped GET for coverage without repaginating or leaking secrets", async () => {
+    const token = "fixture-credential";
+    vi.stubEnv("TESTHISTORY_MCP_API_TOKEN", token);
+    const payload = {
+      kind: "automation-coverage",
+      projectId: "team/a",
+      days: 90,
+      total: 15,
+      linked: 9,
+      unlinked: 6,
+      historyPartial: true,
+      series: [
+        { date: "2026-01-02", total: 13, linked: 7, partial: true },
+        { date: "2026-01-03", total: 15, linked: 9 }
+      ],
+      page: { limit: 1, offset: 2, returned: 1, total: 4 },
+      items: [{ id: "TC-7", name: "Order", automationIds: ["AT-3", "AT-6"], assignee: token }]
+    };
+    const fetch = vi.fn(async () => Response.json(payload));
+    vi.stubGlobal("fetch", fetch);
+    const args = {
+      projectId: payload.projectId,
+      days: 90,
+      thql: 'priority = "high"',
+      filter: "linked",
+      q: "AT + &",
+      sort: "automationCount",
+      order: "desc",
+      limit: 1,
+      offset: 2
+    };
+    const result = parsed(await call("automation-coverage.get", args));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      new URL(
+        "/api/v1/projects/team%2Fa/automation-coverage?days=90&thql=priority+%3D+%22high%22&filter=linked&q=AT+%2B+%26&sort=automationCount&order=desc&limit=1&offset=2",
+        origin
+      ),
+      { headers: { Authorization: "Bearer " + token }, redirect: "error" }
+    );
+    expect(result).toEqual({
+      ...payload,
+      items: [{ ...payload.items[0], assignee: "[redacted]" }]
+    });
+    expect(
+      (await call("automation-coverage.get", { projectId, apiUrl: "https://other.example" })).error
+        ?.code
+    ).toBe(-32602);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("passes ordered automation links and version guards while keeping confirmation local", async () => {

@@ -87,17 +87,19 @@
   font-weight: 700;
 }
 
-.dashboard-reference-launch-picker select {
+.dashboard-reference-launch-picker select,
+.dashboard-reference-modal .dashboard-reference-field select,
+.boards-controls select {
   min-width: 0;
   max-width: 320px;
   height: 38px;
   border: 1px solid #d5dde8;
-  border-radius: 6px;
-  padding: 0 36px 0 12px;
+  border-radius: 10px;
+  padding: 0 40px 0 12px;
   appearance: none;
   background: #ffffff
     url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27 fill=%27none%27%3E%3Cpath d=%27m3 6 5 5 5-5%27 stroke=%27%23526174%27 stroke-width=%271.5%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E")
-    no-repeat right 14px center / 12px 12px;
+    no-repeat right 14px center / 15px 15px;
   color: #172033;
   font: inherit;
   font-size: 13px;
@@ -109,7 +111,9 @@
 }
 
 @media (forced-colors: active) {
-  .dashboard-reference-launch-picker select {
+  .dashboard-reference-launch-picker select,
+  .dashboard-reference-modal .dashboard-reference-field select,
+  .boards-controls select {
     appearance: auto;
     background-image: none;
   }

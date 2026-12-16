@@ -90,6 +90,11 @@ export function VisibilityTab({
         </label>
       </div>
       <div className="project-settings__policy-list">
+        {draft.visibilityPolicies.length === 0 && (
+          <p className="project-settings__policy-empty">
+            У проекта нет дополнительных правил видимости.
+          </p>
+        )}
         {draft.visibilityPolicies.map((policy) => (
           <article className="project-settings__policy" key={policy.id}>
             <div>
@@ -98,6 +103,7 @@ export function VisibilityTab({
             </div>
             {canEdit ? (
               <select
+                aria-label={visibilityPolicyCopy[policy.id]?.label ?? policy.label}
                 value={policy.mode}
                 onChange={(event) =>
                   setDraft((current) => ({

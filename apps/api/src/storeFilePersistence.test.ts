@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createFileBackedAppStore } from "./storeFilePersistence.js";
+import { newTestCaseRecord } from "./storeTestCaseSync.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -14,6 +15,52 @@ afterEach(() => {
 });
 
 describe("file-backed store safety", () => {
+  it("replays only the last manual automation state per day after a restart", async () => {
+    const file = createTemporaryStorePath();
+    const first = createFileBackedAppStore(file);
+    const projectId = "shop";
+    const testCaseId = "login";
+    const record = newTestCaseRecord(projectId, testCaseId, { name: "Login" });
+    first.testCases.set(testCaseId, { ...record, manual: true });
+    const common = { projectId, testCaseId, actorId: "qa", fields: ["automationId"] };
+    await first.repositories.caseAuthoring.appendRevisions([
+      {
+        ...common,
+        id: "initial",
+        createdAt: "2026-10-01T10:00:00Z",
+        action: "created",
+        snapshot: { workflowStatus: "draft", automationId: "old-link" }
+      },
+      {
+        ...common,
+        id: "archive",
+        createdAt: "2026-11-07T10:00:00Z",
+        action: "archived",
+        snapshot: { workflowStatus: "archived" }
+      },
+      {
+        ...common,
+        id: "restore",
+        createdAt: "2026-11-07T12:00:00Z",
+        action: "restored",
+        snapshot: { workflowStatus: "active", automationIds: [] }
+      }
+    ]);
+    first.closePersistence?.();
+
+    const restored = createFileBackedAppStore(file);
+    try {
+      expect(
+        await restored.repositories.caseAuthoring.listCoverageChanges(projectId, "2026-11-01")
+      ).toEqual([
+        { testCaseId, date: "2026-11-01", current: true, linked: true },
+        { testCaseId, date: "2026-11-07", current: true, linked: false }
+      ]);
+    } finally {
+      restored.closePersistence?.();
+    }
+  });
+
   it("creates a versioned snapshot without serializing executable store helpers", () => {
     const filePath = createTemporaryStorePath();
 

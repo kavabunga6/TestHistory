@@ -1,142 +1,9 @@
-.projects-reference {
-  min-height: 100vh;
-  padding: var(--workspace-page-gutter, 16px);
-  background: #f4f7fb;
-  color: #172033;
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-}
-
-.projects-reference__workspace {
-  width: min(1200px, 100%);
-  margin: 0 auto;
-}
-
-.projects-reference__content {
-  display: grid;
-  gap: 16px;
-}
-
-.projects-reference__header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 72px;
-  align-items: center;
-  gap: 4px 24px;
-  border: 1px solid #dbe3ed;
-  border-radius: 10px;
-  padding: 16px 20px;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
-}
-
-.projects-reference__header h1 {
-  grid-column: 1;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin: 0;
-  color: #172033;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.projects-reference__header p {
-  grid-column: 1;
-  grid-row: 2;
-  margin: 0;
-  color: #65738a;
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.projects-reference__count {
-  min-width: 24px;
-  min-height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  padding: 0 7px;
-  background: #eef2f7;
-  color: #526075;
-  font-size: 11px;
-  font-weight: 700;
-}
-
 .projects-reference__catalog {
   overflow: hidden;
-  border: 1px solid #dbe3ed;
-  border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
-}
-
-.projects-reference__search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding: 12px 16px;
-  border-bottom: 1px solid #e3e9f1;
-  background: #f8fafc;
-  color: #526075;
-}
-
-.projects-reference__search svg {
-  position: absolute;
-  left: 29px;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.projects-reference__search-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.projects-reference__sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.projects-reference__search input {
-  width: 100%;
-  min-height: 40px;
-  border: 1px solid #aebdce;
-  border-radius: 7px;
-  padding: 0 14px 0 42px;
-  background: #ffffff;
-  color: #172033;
-  font: inherit;
-  font-size: 14px;
-  outline: 0;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
-}
-
-.projects-reference__search input::placeholder {
-  color: #718096;
-  opacity: 1;
-}
-
-.projects-reference__search input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 14%);
+  border: 1px solid var(--management-line);
+  border-radius: 16px;
+  background: white;
+  box-shadow: var(--management-shadow);
 }
 
 .projects-reference__grid {
@@ -153,7 +20,7 @@
   align-items: center;
   gap: 20px;
   border-bottom: 1px solid #e3e9f1;
-  padding: 16px 20px;
+  padding: var(--management-padding);
   background: #ffffff;
 }
 
@@ -162,8 +29,7 @@
 }
 
 .projects-reference__card[aria-current="true"] {
-  background: #f4f8ff;
-  box-shadow: inset 3px 0 0 #2563eb;
+  background: linear-gradient(95deg, #f3f7ff, #fff);
 }
 
 .projects-reference__project-cell {
@@ -180,7 +46,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
+  border-radius: 13px;
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
@@ -222,15 +88,17 @@
 }
 
 .projects-reference__project-key {
-  color: #65738a;
+  overflow-wrap: anywhere;
+  color: var(--management-muted);
   font-size: 12px;
   line-height: 1.3;
 }
 
 .projects-reference__project-meta {
+  min-width: 0;
   display: grid;
   gap: 4px;
-  color: #65738a;
+  color: var(--management-muted);
   font-size: 12px;
 }
 
@@ -243,82 +111,21 @@
   white-space: nowrap;
 }
 
-.projects-reference__open,
-.projects-reference__refresh,
-.projects-reference__empty button {
-  display: inline-flex;
-  min-height: 38px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid #2563eb;
-  border-radius: 7px;
-  padding: 8px 12px;
-  background: #2563eb;
-  color: #ffffff;
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .projects-reference__open {
-  min-width: 166px;
+  min-width: 180px;
+  color: #2951bd;
 }
 
-.projects-reference__open:hover,
-.projects-reference__empty button:hover {
-  background: #1d4ed8;
+.projects-reference__card[aria-current="true"] .projects-reference__open {
+  background: var(--management-accent);
+  color: white;
+  border-color: var(--management-accent);
+}
+.projects-reference__card[aria-current="true"] .projects-reference__open:hover:not(:disabled) {
+  background: #254ac1;
 }
 
-.projects-reference__open:focus-visible,
-.projects-reference__refresh:focus-visible,
-.projects-reference__empty button:focus-visible {
-  outline: 3px solid rgb(37 99 235 / 28%);
-  outline-offset: 2px;
-}
-
-.projects-reference__open:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.projects-reference__refresh {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  flex: 0 0 auto;
-  border-color: #dbe3ed;
-  background: #ffffff;
-  color: #334155;
-}
-
-.projects-reference__refresh:hover {
-  background: #f1f5f9;
-}
-
-.projects-reference__empty {
-  display: grid;
-  min-height: 180px;
-  place-content: center;
-  gap: 6px;
-  padding: 32px;
-  background: #ffffff;
-  color: #65738a;
-  font-size: 13px;
-  text-align: center;
-}
-
-.projects-reference__empty strong {
-  color: #172033;
-  font-size: 15px;
-}
-
-.projects-reference__empty button {
-  justify-self: center;
-  margin-top: 12px;
-}
-
-@media (max-width: 900px) {
+@container management (max-width: 760px) {
   .projects-reference__card {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 16px;
@@ -335,33 +142,7 @@
   }
 }
 
-@media (max-width: 560px) {
-  .projects-reference {
-    padding: var(--workspace-page-gutter, 12px);
-  }
-
-  .projects-reference__header {
-    gap: 8px 12px;
-    padding: 14px;
-  }
-
-  .projects-reference__header p {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .projects-reference__refresh {
-    grid-row: 1;
-  }
-
-  .projects-reference__search {
-    padding: 12px;
-  }
-
-  .projects-reference__search svg {
-    left: 25px;
-  }
-
+@container management (max-width: 580px) {
   .projects-reference__card {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;

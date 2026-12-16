@@ -107,6 +107,7 @@ export function TestCaseDetailReferenceScreen({
   onCaseSaved,
   onOpenCase,
   runId,
+  fromCoverage,
   projectName,
   onRetry,
   loading = false,
@@ -136,6 +137,7 @@ export function TestCaseDetailReferenceScreen({
   onCaseSaved?: OnCaseSaved | undefined;
   onOpenCase?: OpenCase | undefined;
   runId?: string | undefined;
+  fromCoverage?: boolean | undefined;
   projectName?: string | undefined;
   onRetry?: (() => void) | undefined;
   loading?: boolean;
@@ -293,6 +295,10 @@ export function TestCaseDetailReferenceScreen({
             <a className="case-page-back" href={"#runs/" + encodeURIComponent(runId)}>
               <ArrowLeft size={17} aria-hidden="true" />К прогону
             </a>
+          ) : fromCoverage ? (
+            <a className="case-page-back" href="#dashboard/automation">
+              <ArrowLeft size={17} aria-hidden="true" />К покрытию АТ
+            </a>
           ) : (
             <button
               className="case-page-back"
@@ -315,7 +321,7 @@ export function TestCaseDetailReferenceScreen({
           <ResultIdCopy compact label={shortId ? "ID" : "ID тест-кейса"} resultId={selectedId} />
         </div>
         {result && management.open && <CaseActions result={result} open={management.open} />}
-        {result && !runId && onSelect && (previous || next) && (
+        {result && !runId && !fromCoverage && onSelect && (previous || next) && (
           <nav className="case-pager" aria-label="Кейсы на текущей странице">
             <button
               type="button"

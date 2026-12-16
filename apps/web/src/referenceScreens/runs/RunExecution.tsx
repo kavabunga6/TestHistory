@@ -4,6 +4,7 @@ import {
   Check,
   Circle,
   CircleCheck,
+  Flag,
   Info,
   RotateCcw,
   Save,
@@ -21,40 +22,19 @@ import {
   type Verdict
 } from "./runApi.js";
 import { runProgress } from "./runFilters.js";
+import { RunOverview, type ResultFilter } from "./RunOverview.js";
 import { RunDialog } from "./RunDialog.js";
 import type { BuilderInput } from "./RunBuilder.js";
 
 type RunProps = {
   projectId: string;
   run: TestRun;
+  planName?: string | undefined;
   milestones: Milestone[];
   writable: boolean;
   onChange: (value: TestRun) => void;
   onRepeat: (value: BuilderInput) => void;
 };
-
-export function Progress({ runs }: { runs: TestRun[] }) {
-  const stats = runProgress(runs);
-  return (
-    <div className="runs-progress">
-      <div>
-        <strong>{stats.percent}%</strong>{" "}
-        <span>
-          Проверено {stats.done} из {stats.total}
-        </span>
-      </div>
-      <div className="runs-track" aria-hidden="true">
-        <i style={{ width: (100 * stats.passed) / (stats.total || 1) + "%" }} />
-        <i style={{ width: (100 * stats.issues) / (stats.total || 1) + "%" }} />
-        <i
-          style={{
-            width: (100 * (stats.done - stats.passed - stats.issues)) / (stats.total || 1) + "%"
-          }}
-        />
-      </div>
-    </div>
-  );
-}
 
 const resultIcons = {
   untested: Circle,
@@ -211,6 +191,7 @@ function ExecutionRow({
 export function RunExecution({
   projectId,
   run,
+  planName,
   milestones,
   writable,
   onChange,
@@ -219,7 +200,7 @@ export function RunExecution({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState<ResultFilter>("all");
   const [limit, setLimit] = useState(40);
   const [confirm, setConfirm] = useState(false);
   // Filtering and pagination unmount rows. Keep unsaved notes with the run.
@@ -234,8 +215,8 @@ export function RunExecution({
   }
   const open = run.status === "open";
   const milestone = milestones.find((m) => m.id === run.milestoneId);
-  const unresolved = run.cases.filter((c) => c.result === "failed" || c.result === "blocked");
-  const stats = runProgress([run]);
+  const stats = useMemo(() => runProgress([run]), [run]);
+  const filtering = status !== "all" || Boolean(query.trim());
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return run.cases.filter(
@@ -261,115 +242,155 @@ export function RunExecution({
   };
   return (
     <>
-      <div className="runs-between">
+      <div className="runs-between runs-detail-bar">
         <a href="#runs" className="runs-back">
           <ArrowLeft size={17} /> Все прогоны
         </a>
-        {writable && (
-          <div className="runs-actions">
-            {unresolved.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  onRepeat({
-                    kind: "run",
-                    initialName: ("Повтор · " + run.name).slice(0, 200),
-                    ids: unresolved.map((c) => c.id),
-                    ...(milestone?.status === "open" ? { milestoneId: milestone.id } : {})
-                  })
-                }
-              >
-                <RotateCcw size={16} />
-                Повторить проблемные ({unresolved.length})
-              </button>
-            )}
-            <button
-              className="runs-primary"
-              type="button"
-              disabled={busy}
-              onClick={() => (open ? setConfirm(true) : void save({ status: "open" }))}
-            >
-              <Check size={16} />
-              {open ? "Завершить прогон" : "Возобновить прогон"}
-            </button>
+        <label>
+          <Flag size={16} aria-hidden="true" />
+          <span>Майлстоун</span>
+          <select
+            aria-label="Майлстоун прогона"
+            title={"Майлстоун прогона · " + (milestone?.name ?? "Без майлстоуна")}
+            disabled={busy || !writable || !open}
+            value={run.milestoneId ?? ""}
+            onChange={(e) => void save({ milestoneId: e.target.value || null })}
+          >
+            <option value="">Без майлстоуна</option>
+            {milestones
+              .filter((m) => m.status === "open" || m.id === run.milestoneId)
+              .map((m) => (
+                <option value={m.id} key={m.id}>
+                  {m.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <div className="runs-summary">
+        <header className="runs-between">
+          <div className="runs-copy">
+            <h1>{run.name}</h1>
+            <div className="runs-actions">
+              <span className={"runs-badge " + run.status}>{open ? "В работе" : "Завершён"}</span>
+              <small>
+                {[new Date(run.createdAt).toLocaleDateString("ru-RU"), planName]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            </div>
           </div>
+          {writable && (
+            <div className="runs-actions runs-detail-actions">
+              {stats.issues > 0 && (
+                <button
+                  type="button"
+                  aria-label={"Повторить проблемные (" + stats.issues + ")"}
+                  title="Повторить проваленные и заблокированные кейсы"
+                  disabled={busy}
+                  onClick={() =>
+                    onRepeat({
+                      kind: "run",
+                      initialName: ("Повтор · " + run.name).slice(0, 200),
+                      ids: run.cases
+                        .filter((c) => c.result === "failed" || c.result === "blocked")
+                        .map((c) => c.id),
+                      ...(milestone?.status === "open" ? { milestoneId: milestone.id } : {})
+                    })
+                  }
+                >
+                  <RotateCcw size={16} />
+                  <span>
+                    Повторить<span className="runs-extended"> проблемные</span> ({stats.issues})
+                  </span>
+                </button>
+              )}
+              <button
+                className="runs-primary"
+                type="button"
+                aria-label={open ? "Завершить прогон" : "Возобновить прогон"}
+                disabled={busy}
+                onClick={() => (open ? setConfirm(true) : void save({ status: "open" }))}
+              >
+                <Check size={16} />
+                <span>
+                  {open ? "Завершить" : "Возобновить"}
+                  <span className="runs-extended"> прогон</span>
+                </span>
+              </button>
+            </div>
+          )}
+        </header>
+        <RunOverview
+          stats={stats}
+          filter={{
+            value: status,
+            onChange: (value) => {
+              setLimit(40);
+              setStatus(value);
+            }
+          }}
+        />
+      </div>
+      <div className="runs-data">
+        <div className="runs-toolbar runs-case-tools">
+          <h2>
+            Кейсы <span>{filtered.length}</span>
+          </h2>
+          <input
+            type="search"
+            aria-label="Поиск по прогону"
+            placeholder="Кейс, ID, комментарий"
+            value={query}
+            onChange={(e) => {
+              setLimit(40);
+              setQuery(e.target.value);
+            }}
+          />
+          {filtering && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatus("all");
+                setQuery("");
+                setLimit(40);
+              }}
+            >
+              Сбросить фильтры
+            </button>
+          )}
+        </div>
+        {error && !confirm && (
+          <span className="runs-error" role="alert">
+            {error}
+          </span>
+        )}
+        {!filtered.length ? (
+          <p className="runs-empty" role="status">
+            Нет кейсов с такими условиями.
+          </p>
+        ) : (
+          <ul className="runs-list">
+            {filtered.slice(0, limit).map((item) => (
+              <ExecutionRow
+                key={item.id}
+                run={run}
+                item={item}
+                editable={writable && open}
+                busy={busy}
+                draft={drafts.get(item.id)}
+                setDraft={(value) => updateDraft(item, value)}
+                save={save}
+              />
+            ))}
+          </ul>
+        )}
+        {limit < filtered.length && (
+          <button type="button" onClick={() => setLimit((n) => n + 40)}>
+            Показать ещё · {filtered.length - limit}
+          </button>
         )}
       </div>
-      <div className="runs-between">
-        <div className="runs-copy">
-          <h1>{run.name}</h1>
-          <div className="runs-actions">
-            <span className={"runs-badge " + run.status}>{open ? "В работе" : "Завершён"}</span>
-            <span>Пройдено {stats.passed}</span>
-            <span>Проблемных {stats.issues}</span>
-          </div>
-        </div>
-        <Progress runs={[run]} />
-      </div>
-      <div className="runs-toolbar">
-        <input
-          type="search"
-          aria-label="Поиск по прогону"
-          placeholder="Кейс, ID или комментарий"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select
-          aria-label="Результат проверки"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <option value="all">Все результаты</option>
-          {results.map((key) => (
-            <option key={key} value={key}>
-              {verdicts[key]} · {run.cases.filter((c) => c.result === key).length}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Майлстоун прогона"
-          disabled={busy || !writable || !open}
-          value={run.milestoneId ?? ""}
-          onChange={(e) => void save({ milestoneId: e.target.value || null })}
-        >
-          <option value="">Без майлстоуна</option>
-          {milestones
-            .filter((m) => m.status === "open" || m.id === run.milestoneId)
-            .map((m) => (
-              <option value={m.id} key={m.id}>
-                {m.name}
-              </option>
-            ))}
-        </select>
-      </div>
-      {error && !confirm && (
-        <span className="runs-error" role="alert">
-          {error}
-        </span>
-      )}
-      {!filtered.length ? (
-        <p>Нет кейсов с такими условиями.</p>
-      ) : (
-        <ul className="runs-list">
-          {filtered.slice(0, limit).map((item) => (
-            <ExecutionRow
-              key={item.id}
-              run={run}
-              item={item}
-              editable={writable && open}
-              busy={busy}
-              draft={drafts.get(item.id)}
-              setDraft={(value) => updateDraft(item, value)}
-              save={save}
-            />
-          ))}
-        </ul>
-      )}
-      {limit < filtered.length && (
-        <button type="button" onClick={() => setLimit((n) => n + 40)}>
-          Показать ещё · {filtered.length - limit}
-        </button>
-      )}
       {confirm && (
         <RunDialog
           title="Завершить прогон?"

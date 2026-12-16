@@ -54,6 +54,11 @@ const library = project + "/case-library";
 const revisions = project + "/test-cases/{testCaseId}/revisions";
 
 export const tmsMcpRoutes = {
+  "testhistory.automation-coverage.get": [
+    "GET",
+    project + "/automation-coverage",
+    "test-cases:read"
+  ],
   "testhistory.test-case.create": ["POST", "/api/v1/test-cases", "test-cases:write"],
   "testhistory.test-case.update": ["PATCH", "/api/v1/test-cases/{testCaseId}", "test-cases:write"],
   "testhistory.case-library.find": ["GET", library, "test-cases:read"],

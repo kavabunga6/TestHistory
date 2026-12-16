@@ -10,7 +10,9 @@ export function folderPath(section = "") {
     .join("/");
 }
 
-export function folderAncestors(item: TestCaseListItem) {
+export function folderAncestors(item: {
+  testCase?: Pick<NonNullable<TestCaseListItem["testCase"]>, "caseProperties">;
+}) {
   const path = folderPath(item.testCase?.caseProperties?.section);
   const names = [path];
   for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1))

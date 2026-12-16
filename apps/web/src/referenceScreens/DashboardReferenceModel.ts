@@ -1,8 +1,9 @@
+import type { DashboardAggregateWidgetKind, PersonalDashboardWidget } from "@testhistory/contracts";
 import { BarChart3, Gauge, LineChart, PieChart, Table2, type LucideIcon } from "lucide-react";
 
 import type { ResultStatus } from "../m1Workspace.js";
 
-export type WidgetKind = "metric" | "bar" | "line" | "donut" | "table";
+export type WidgetKind = DashboardAggregateWidgetKind;
 export type MetricKind = "count" | "passRate" | "averageDuration" | "retryCount";
 
 export type WidgetTypeOption = {
@@ -14,18 +15,8 @@ export type WidgetTypeOption = {
   icon: LucideIcon;
 };
 
-export type WidgetDraft = {
-  title: string;
-  entity: string;
-  metric: string;
-  groupBy: string;
-  thql: string;
-};
-
-export type SavedDashboardWidget = WidgetDraft & {
-  id: string;
-  kind: WidgetKind;
-};
+export type WidgetDraft = Omit<PersonalDashboardWidget, "id" | "kind">;
+export type SavedDashboardWidget = PersonalDashboardWidget;
 
 export const dashboardWidgetStorageKey = "testhistory.dashboard.widgets.v1";
 export const statusLabels: Record<ResultStatus, string> = {
@@ -41,7 +32,7 @@ export const widgetTypes: WidgetTypeOption[] = [
   {
     id: "metric",
     title: "Число",
-    description: "Один показатель: количество, процент, средняя длительность или SLA.",
+    description: "Количество результатов, доля успешных или средняя длительность.",
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false measure count()",
     icon: Gauge
@@ -49,7 +40,7 @@ export const widgetTypes: WidgetTypeOption[] = [
   {
     id: "bar",
     title: "Столбцы",
-    description: "Сравнение статусов, тегов, веток, компонентов или кастомных полей.",
+    description: "Сравнение числа результатов по статусам, тегам или ответственным.",
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false group by status measure count()",
     icon: BarChart3
@@ -65,7 +56,7 @@ export const widgetTypes: WidgetTypeOption[] = [
   {
     id: "donut",
     title: "Кольцо",
-    description: "Доля статусов, приоритетов, владельцев или источников дефектов.",
+    description: "Доли результатов по статусам, серьёзности или ответственным.",
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false group by status measure count()",
     icon: PieChart
@@ -73,7 +64,7 @@ export const widgetTypes: WidgetTypeOption[] = [
   {
     id: "table",
     title: "Таблица",
-    description: "Список проблемных тестов, дефектов, запусков или групп аналитики.",
+    description: "Результаты с переходом к проверке или сводка по группам.",
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false order by status desc limit 20",
     icon: Table2

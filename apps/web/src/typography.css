@@ -207,3 +207,6 @@ html[data-testhistory-typography="enabled"] body :is(.step, .worker-row, .result
 html[data-testhistory-typography="enabled"] body :is(.analytics-list article, .defect-row) {
   min-height: calc(50px + var(--th-font-body-delta) + var(--th-font-meta-delta));
 }
+html[data-testhistory-typography="enabled"] body .dashboard-reference-screen .quality-number {
+  font-size: clamp(22px, calc(var(--th-font-body) + 14px), 38px) !important;
+}

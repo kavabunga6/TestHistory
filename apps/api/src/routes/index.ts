@@ -5,6 +5,7 @@ import { registerArtifactRoutes } from "./artifacts.js";
 import { registerAuthRoutes } from "./auth.js";
 import { registerDashboardRoutes } from "./dashboards.js";
 import { registerDashboardAggregateRoutes } from "./dashboardAggregate.js";
+import { registerDashboardPreferences } from "./dashboardPreferences.js";
 import { registerDefectRoutes } from "./defects.js";
 import { registerLaunchRoutes } from "./launches.js";
 import { registerLaunchDurationChartRoutes } from "./launchDurationChart.js";
@@ -50,6 +51,7 @@ export async function registerApiRoutes(app: FastifyInstance, store: AppStore) {
   await registerThqlFilterRoutes(app, store);
   await registerDashboardRoutes(app, store);
   registerDashboardAggregateRoutes(app, store);
+  registerDashboardPreferences(app, store);
   await registerSecurityAuditRoutes(app, store);
   await registerMcpRoutes(app);
 }
