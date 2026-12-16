@@ -797,16 +797,19 @@
   filter: saturate(1.08);
 }
 
-.tc-detail-reference-history-item strong {
+.tc-detail-reference-history-item strong,
+.tc-detail-reference-history-item .case-run-context {
   min-width: 0;
-  display: -webkit-box;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: #253044;
   font-size: 12px;
-  font-weight: 600;
   line-height: 1.3;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+}
+
+.tc-detail-reference-history-item strong {
+  font-weight: 600;
 }
 
 .tc-detail-reference-history-item:disabled {

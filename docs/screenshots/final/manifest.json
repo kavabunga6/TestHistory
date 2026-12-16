@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T13:47:55.127Z",
+  "generatedAt": "2026-12-16T14:05:17.924Z",
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -128,7 +128,7 @@
     {
       "file": "selected-test-case.png",
       "hash": "#case/TC-1042/overview",
-      "bytes": 222884,
+      "bytes": 213727,
       "auth": true,
       "dialog": false
     },
@@ -142,7 +142,7 @@
     {
       "file": "selected-test-case-scenario.png",
       "hash": "#case/PAY-1042/overview",
-      "bytes": 198599,
+      "bytes": 195221,
       "auth": true,
       "dialog": false
     },

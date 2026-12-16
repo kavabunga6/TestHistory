@@ -445,8 +445,13 @@ describe("settings table readability contracts", () => {
     expect(metadataSource).toContain('aria-label="Ключи теста"');
     expect(metadataSource).toContain('aria-label="Ссылки"');
     expect(metadataSource).toContain('aria-label="Дефекты и задачи"');
-    expect(source).toContain("tc-detail-reference-history-item ${point.status}");
-    expect(source).not.toContain(
+    const historySource = readFileSync(
+      new URL("./referenceScreens/CaseRunHistory.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(source).toContain("<HistoryRail");
+    expect(historySource).toContain("tc-detail-reference-history-item ${point.status}");
+    expect(historySource).not.toContain(
       "<span className={point.status}>{formatStatus(point.status)}</span>"
     );
     expect(source).not.toContain('empty="Нет ключей теста"');
@@ -470,7 +475,7 @@ describe("settings table readability contracts", () => {
     expect(railBlock).not.toContain("max-height: calc(100vh - 154px)");
     expect(railBlock).toContain("background: transparent");
     expect(railHeadingBlock).toContain("text-transform: none");
-    expect(source).toContain('"is-empty"');
+    expect(historySource).toContain('"is-empty"');
     expect(railValuesBlock).toContain("display: grid");
     expect(railValuesBlock).toContain("gap: 0");
     expect(railValueRowBlock).toContain("min-height: 30px");

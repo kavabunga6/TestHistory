@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { demoM1Workspace, type TestCaseHistoryPoint, type TestResult } from "../m1Workspace.js";
 import { writeCase } from "../workspaceMutations.js";
 import { CaseActions, useCaseManagement, changedCaseFields } from "./CaseManagement.js";
-import { HistoryTab, RunSummary } from "./CaseRunHistory.js";
+import { HistoryRail, HistoryTab, RunSummary } from "./CaseRunHistory.js";
 import { collapseHistoryToFinalRunResults } from "../resultHistory.js";
 import { CaseLinks } from "./CaseSpecification.js";
 
@@ -224,6 +224,7 @@ it("filters one launch by its linked tests and opens the actual automation for a
       attemptKey: "launch::" + id,
       launchId: "launch",
       launchName: "Сборка",
+      variant: "browser=Chrome",
       startedAt: "2026-02-01T10:00:00Z",
       duration: "1s",
       status: "failed" as const,
@@ -238,6 +239,19 @@ it("filters one launch by its linked tests and opens the actual automation for a
   expect(host.querySelectorAll(".case-linked-automations button")).toHaveLength(2);
   await click(".case-linked-automations button:last-child");
   expect(open).toHaveBeenCalledWith("login", "archived");
+  await act(async () =>
+    root.render(<HistoryRail result={result} onOpenResult={open} onHistory={vi.fn()} />)
+  );
+  const rail = host.querySelectorAll(".tc-detail-reference-history-item");
+  expect(rail).toHaveLength(2);
+  for (const id of ["login", "pay"]) {
+    const row = Array.from(rail).find((item) =>
+      item.getAttribute("aria-label")?.includes("AT " + id)
+    );
+    expect(row?.querySelector("strong")?.textContent).toBe("Сборка");
+    expect(row?.querySelector(".case-run-context")?.textContent).toBe(id + " · browser=Chrome");
+    expect(row?.getAttribute("title")).toContain("Сборка · AT " + id + " · browser=Chrome");
+  }
   await act(async () => root.render(<HistoryTab result={result} onOpenResult={open} />));
   const rows = () => host.querySelectorAll(".tc-detail-reference-history-table button");
   expect(rows()).toHaveLength(2);

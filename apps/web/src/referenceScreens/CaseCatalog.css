@@ -519,8 +519,13 @@ html[data-testhistory-typography="enabled"]
 }
 .tc-detail-reference-history .case-run-name {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 3px;
+}
+.tc-detail-reference-history .case-run-context {
+  color: #415678;
+  font-weight: 500;
 }
 .tc-detail-reference-history .case-run-name small {
   color: #60718b;
@@ -775,10 +780,6 @@ html[data-testhistory-typography="enabled"] body .case-run-ratio strong {
     background: white;
     padding: 9px;
     min-height: 48px;
-  }
-  .tc-detail-reference-history-card .tc-detail-reference-history-item strong {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   .tc-detail-reference-history-card .case-show-history {
     margin-top: 0;

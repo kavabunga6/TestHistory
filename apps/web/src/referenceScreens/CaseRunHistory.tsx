@@ -1,14 +1,18 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { TestResult } from "../m1Workspace.js";
 import { collapseHistoryToFinalRunResults, getCurrentRunAttempts } from "../resultHistory.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
-import { formatHistoryDate, formatStatus } from "./TestCaseDetailReferenceUtils.js";
+import {
+  formatHistoryDate,
+  formatHistoryRailLabel,
+  formatStatus
+} from "./TestCaseDetailReferenceUtils.js";
 import "./CaseAutomationLinks.css";
 
 export type OpenTestResult = (resultId: string, launchId?: string, testCaseId?: string) => void;
-export function isHistoryPointNavigable(
+function isHistoryPointNavigable(
   point: NonNullable<TestResult["historyPoints"]>[number],
   onOpenResult: OpenTestResult | undefined
 ): boolean {
@@ -62,6 +66,75 @@ export function RunSummary({ points }: { points: NonNullable<TestResult["history
         ))}
       </div>
     </div>
+  );
+}
+
+export function HistoryRail({
+  result,
+  onOpenResult,
+  onHistory
+}: RunProps & { onHistory: () => void }) {
+  const points = collapseHistoryToFinalRunResults(result.historyPoints ?? []);
+  const multiple = (result.automations?.length ?? 0) > 1;
+  return (
+    <section
+      className={`tc-detail-reference-rail-card tc-detail-reference-history-card ${points.length ? "" : "is-empty"}`}
+    >
+      <h3>Запуски АТ</h3>
+      {points.length > 0 && (
+        <>
+          <RunSummary points={points} />
+          <div className="tc-detail-reference-history">
+            {points.slice(0, 7).map((point, index) => {
+              const navigable = isHistoryPointNavigable(point, onOpenResult);
+              const targetId = multiple ? point.testCaseId : undefined;
+              const target = targetId
+                ? result.automations?.find((item) => item.id === targetId)
+                : undefined;
+              const context = [targetId, point.variant].filter(Boolean).join(" · ");
+              const label = [point.launchName, target?.name ?? targetId, point.variant]
+                .filter(Boolean)
+                .join(" · ");
+
+              return (
+                <button
+                  className={`tc-detail-reference-history-item ${point.status}`}
+                  disabled={!navigable}
+                  key={`${point.resultUuid}-${index}`}
+                  type="button"
+                  aria-label={`Открыть результат ${label}: ${formatStatus(point.status)}`}
+                  title={
+                    navigable
+                      ? `Открыть результат ${label}`
+                      : "Для этой записи нет ссылки на конкретный результат запуска"
+                  }
+                  onClick={() =>
+                    openHistoryPoint(point, onOpenResult, result.automationId ?? result.id)
+                  }
+                >
+                  <span className={`tc-detail-reference-status-mark ${point.status}`}>
+                    <StatusIcon status={point.status} />
+                  </span>
+                  <span className="case-run-name">
+                    <strong>{point.launchName}</strong>
+                    {context && <span className="case-run-context">{context}</span>}
+                    <small>
+                      <time>{formatHistoryRailLabel(point)}</time>
+                      {point.duration && " · " + formatResultDuration(point.duration)}
+                    </small>
+                  </span>
+                  <ChevronRight className="case-run-chevron" aria-hidden="true" size={14} />
+                </button>
+              );
+            })}
+          </div>
+
+          <button className="case-show-history" type="button" onClick={onHistory}>
+            Все результаты <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </>
+      )}
+    </section>
   );
 }
 

@@ -23,7 +23,6 @@ import { formatResultDuration } from "./LaunchesResultDuration.js";
 import {
   collectAttachments,
   filterResults,
-  formatHistoryRailLabel,
   formatStatus,
   getTestCaseState,
   isResultQuarantined,
@@ -43,9 +42,8 @@ import type { CaseView } from "../workspaceRouting.js";
 import { CaseActions, useCaseManagement, type OnCaseSaved } from "./CaseManagement.js";
 import {
   HistoryTab,
-  RunSummary,
+  HistoryRail,
   RetriesTab,
-  isHistoryPointNavigable,
   openHistoryPoint,
   type OpenTestResult
 } from "./CaseRunHistory.js";
@@ -652,7 +650,6 @@ function OverviewTab({
   const [railCollapsed, setRailCollapsed] = useState(false);
   const stackedRail = useMobileWidth(790);
   const scenarioRef = useRef<HTMLDivElement>(null);
-  const hasHistory = collapseHistoryToFinalRunResults(result.historyPoints ?? []).length > 0;
   const terminalFailurePaths = collectTerminalFailurePaths(result.steps);
   const fallbackPath =
     (result.status === "failed" || result.status === "broken") && terminalFailurePaths.length === 1
@@ -736,17 +733,7 @@ function OverviewTab({
         aria-label="Свойства тест-кейса"
         hidden={railCollapsed}
       >
-        <section
-          className={`tc-detail-reference-rail-card tc-detail-reference-history-card ${hasHistory ? "" : "is-empty"}`}
-        >
-          <h3>Запуски АТ</h3>
-          <HistoryRail result={result} onOpenResult={onOpenResult} />
-          {hasHistory && (
-            <button className="case-show-history" type="button" onClick={onHistory}>
-              Все результаты <ChevronRight size={14} aria-hidden="true" />
-            </button>
-          )}
-        </section>
+        <HistoryRail result={result} onOpenResult={onOpenResult} onHistory={onHistory} />
 
         <TestCaseMetadataSections
           integrationProviders={integrationProviders}
@@ -755,62 +742,6 @@ function OverviewTab({
         />
       </aside>
     </div>
-  );
-}
-
-function HistoryRail({
-  onOpenResult,
-  result
-}: {
-  onOpenResult: OpenTestResult | undefined;
-  result: TestResult;
-}) {
-  const points = collapseHistoryToFinalRunResults(result.historyPoints ?? []);
-  if (!points.length) return null;
-  return (
-    <>
-      <RunSummary points={points} />
-      <div className="tc-detail-reference-history">
-        {points.slice(0, 7).map((point, index) => {
-          const navigable = isHistoryPointNavigable(point, onOpenResult);
-          const target =
-            result.automations && result.automations.length > 1
-              ? result.automations.find((item) => item.id === point.testCaseId)?.name
-              : undefined;
-          const label = [point.launchName, target, point.variant].filter(Boolean).join(" · ");
-
-          return (
-            <button
-              className={`tc-detail-reference-history-item ${point.status}`}
-              disabled={!navigable}
-              key={`${point.resultUuid}-${index}`}
-              type="button"
-              aria-label={`Открыть результат ${label}: ${formatStatus(point.status)}`}
-              title={
-                navigable
-                  ? `Открыть результат ${label}`
-                  : "Для этой записи нет ссылки на конкретный результат запуска"
-              }
-              onClick={() =>
-                openHistoryPoint(point, onOpenResult, result.automationId ?? result.id)
-              }
-            >
-              <span className={`tc-detail-reference-status-mark ${point.status}`}>
-                <StatusIcon status={point.status} />
-              </span>
-              <span className="case-run-name">
-                <strong>{label}</strong>
-                <small>
-                  <time>{formatHistoryRailLabel(point)}</time>
-                  {point.duration && " · " + formatResultDuration(point.duration)}
-                </small>
-              </span>
-              <ChevronRight className="case-run-chevron" aria-hidden="true" size={14} />
-            </button>
-          );
-        })}
-      </div>
-    </>
   );
 }
 
