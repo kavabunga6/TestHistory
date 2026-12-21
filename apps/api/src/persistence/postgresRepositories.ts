@@ -32,6 +32,8 @@ import {
 } from "./postgresTestRunRepositories.js";
 import { createCaseAuthoringRepository } from "./postgresCaseAuthoring.js";
 import { createPostgresDashboardPreferences } from "./postgresDashboardPreferences.js";
+import { createPostgresInventory } from "./postgresInventory.js";
+import { createPostgresRailMigration } from "./postgresRailMigration.js";
 
 export function createPostgresRepositories(
   queryable: PostgresQueryable,
@@ -55,6 +57,8 @@ export function createPostgresRepositories(
     cleanupRules: createCleanupRuleRepository(queryable, config),
     testPlans: createTestPlanRepository(queryable, config),
     testRuns: createTestRunRepository(queryable, config),
+    testInventory: createPostgresInventory(queryable, config),
+    railMigration: createPostgresRailMigration(queryable, config),
     milestones: createMilestoneRepository(queryable, config),
     automationJobs: createAutomationJobRepository(queryable, config),
     integrationDeliveries: createIntegrationDeliveryRepository(queryable, config)

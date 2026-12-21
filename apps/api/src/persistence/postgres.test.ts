@@ -18,6 +18,29 @@ import {
 } from "./postgresTestUtils.js";
 
 describe("PostgreSQL persistence boundary", () => {
+  it("filters launches before grouping their result counts during project hydration and lookup", async () => {
+    const client = createRecordingClient();
+    const { launches } = createPostgresRepositories(client, testConfig());
+    for (let i = 0; i < 8; i++) {
+      const branch = "source-" + i;
+      await launches.listByProject("target", {
+        ...(i & 1 ? { branch } : {}),
+        ...(i & 2 ? { status: "closed" as const } : {}),
+        ...(i & 4 ? { limit: 10 } : {})
+      });
+      const query = client.queries.at(-1)!;
+      expect(query.sql).toMatch(
+        /WHERE launches\.project_id = \$1 AND launches\.deleted_at IS NULL .*GROUP BY launches\.id ORDER BY/
+      );
+      expect(query.sql).not.toContain(branch);
+      if (i & 1) expect(query.params).toContain(branch);
+    }
+    await launches.findById("launch");
+    expect(client.queries.at(-1)?.sql).toContain(
+      "WHERE launches.id = $1 AND launches.deleted_at IS NULL GROUP BY launches.id"
+    );
+  });
+
   it("upserts upload sessions, files, and chunks with stable parameterized SQL", async () => {
     const client = createRecordingClient();
     const repositories = createPostgresRepositories(client, testConfig());
@@ -478,7 +501,8 @@ describe("PostgreSQL persistence boundary", () => {
       testCase.precondition,
       JSON.stringify(testCase.manualSteps),
       JSON.stringify(testCase.caseProperties),
-      testCase.automationIds
+      testCase.automationIds,
+      null
     ]);
     expect(JSON.stringify(firstSave)).not.toContain("supersecret");
     expect(JSON.stringify(firstSave)).not.toContain("never-store-me");
@@ -496,6 +520,14 @@ describe("PostgreSQL persistence boundary", () => {
 
   it("reads paged project test cases and preserves optional manual fields", async () => {
     const testCase = testCaseFixture();
+    const testRailImport = {
+      sourceProjectId: 1,
+      caseId: 42,
+      sectionId: 15,
+      updatedAt: testCase.updatedAt,
+      digest: "source",
+      fileDigests: ["file"]
+    };
     const caseFiles = [
       {
         id: "40000000-0000-4000-8000-000000000001",
@@ -510,6 +542,7 @@ describe("PostgreSQL persistence boundary", () => {
         if (normalized.includes('FROM "testhistory"."test_cases"')) {
           expect(normalized).toContain('FROM "testhistory"."test_case_files" AS file');
           expect(normalized).toContain("case_properties");
+          expect(normalized).toContain("testrail_import");
           expect(normalized).toContain("automation_ids");
           expect(normalized).toContain("octet_length(file.content)");
           expect(normalized).toContain("file.project_id = test_cases.project_id");
@@ -541,6 +574,7 @@ describe("PostgreSQL persistence boundary", () => {
                 precondition: "User created",
                 manual_steps: [{ action: "Log in", expected: "Dashboard" }],
                 case_properties: { section: "Checkout" },
+                testrail_import: testRailImport,
                 automation_ids: ["login", "refresh"],
                 case_files: caseFiles,
                 edited_fields: [],
@@ -616,6 +650,7 @@ describe("PostgreSQL persistence boundary", () => {
           precondition: "User created",
           manualSteps: [{ action: "Log in", expected: "Dashboard" }],
           caseProperties: { section: "Checkout" },
+          testRailImport,
           automationIds: ["login", "refresh"],
           caseFiles,
           scenario: testCase.scenario,

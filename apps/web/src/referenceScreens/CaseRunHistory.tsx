@@ -167,7 +167,7 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
     <div className="tc-detail-reference-tab-panel">
       <section>
         <div className="case-history-controls">
-          <h3>История результатов · {historyPoints.length}</h3>
+          <h3>История результатов ({historyPoints.length})</h3>
           {multiple && (
             <label className="case-automation-filter">
               <select

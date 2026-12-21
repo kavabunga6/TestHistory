@@ -131,12 +131,12 @@ it("selects ranges, preserves across pages, skips read-only items and clears sel
   expect(checkPage().checked).toBe(true);
   await render(3);
   await click(checkPage());
-  expect(host.textContent).toContain("Выбрано · 5");
+  expect(host.textContent).toContain("Выбрано (5)");
   expect(rows()[1]!.checked).toBe(false);
   await click(checkPage());
-  expect(host.textContent).toContain("Выбрано · 3");
+  expect(host.textContent).toContain("Выбрано (3)");
   await render(0, "Оплата");
-  expect(host.textContent).not.toContain("Выбрано ·");
+  expect(host.textContent).not.toContain("Выбрано (");
   await click(checkPage());
   await click(host.querySelector(".case-batch__clear")!);
   expect(checkPage().checked).toBe(false);
@@ -167,8 +167,8 @@ it("confirms a move, reads current metadata, retains failed selection and refres
   );
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(rows().map((item) => item.checked)).toEqual([false, true, false]);
-  expect(host.textContent).toContain("Изменено · 1");
-  expect(host.textContent).toContain("Ошибки · 1");
+  expect(host.textContent).toContain("Изменено (1)");
+  expect(host.textContent).toContain("Ошибки (1)");
   expect(host.textContent).toContain("Кейс 1");
   expect(host.textContent).toContain("Данные изменились");
 });

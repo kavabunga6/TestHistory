@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T16:46:57.011Z",
+  "generatedAt": "2026-12-20T23:38:44.668Z",
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -303,7 +303,7 @@
     {
       "file": "settings-integrations.png",
       "hash": "#settings/integrations",
-      "bytes": 140117,
+      "bytes": 147326,
       "auth": true,
       "dialog": false
     },

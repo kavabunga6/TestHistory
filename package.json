@@ -91,6 +91,7 @@
     "test": "npm run guard:sensitive && npm run licenses:check && npm run test:cli && npm run production:evidence:test && npm run test:seed:allure && npm run test:ui:fixtures && npm run test -w @testhistory/allure-parser && npm run test -w @testhistory/artifacts && npm run test -w @testhistory/domain && npm run test -w @testhistory/api && npm run test -w @testhistory/worker && npm run test -w @testhistory/mcp && npm run test -w @testhistory/web",
     "typecheck": "npm run build",
     "cli": "node scripts/testhistory-cli.mjs",
+    "testrail:analyze": "node --import tsx scripts/analyze-testrail.mjs",
     "build:cli": "node scripts/build-testhistory-cli.mjs",
     "test:cli": "node --test scripts/testhistory-cli*.test.mjs"
   },

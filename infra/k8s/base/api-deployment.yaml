@@ -92,6 +92,12 @@ spec:
                 secretKeyRef:
                   name: testhistory-runtime
                   key: AUTH_SESSION_SIGNING_KEY
+            - name: TESTHISTORY_INTEGRATION_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: testhistory-runtime
+                  key: TESTHISTORY_INTEGRATION_MASTER_KEY
+                  optional: true
             - name: TESTHISTORY_BOOTSTRAP_ADMIN_EMAIL
               valueFrom:
                 secretKeyRef:

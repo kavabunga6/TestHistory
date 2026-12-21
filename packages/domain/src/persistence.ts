@@ -181,6 +181,16 @@ export type TestCaseFile = {
 };
 
 export type TestCaseAuthoring = {
+  testRailImport?: {
+    sourceProjectId: number;
+    caseId: number;
+    suiteId?: number;
+    sectionId: number;
+    authoring?: import("@testhistory/contracts").TestRailCaseAuthoring;
+    updatedAt: string;
+    digest: string;
+    fileDigests: string[];
+  };
   manual?: boolean;
   automationId?: string;
   automationIds?: string[];
@@ -342,7 +352,7 @@ export type TestCaseRepository = {
     query?: RepositoryListQuery
   ): Promise<RepositoryPage<PersistentTestCase>>;
   findById(projectId: string, id: string): Promise<PersistentTestCase | undefined>;
-  save(testCase: PersistentTestCase): Promise<void>;
+  save(testCase: PersistentTestCase, expectedUpdatedAt?: string | null): Promise<void>;
   files?: {
     replace(
       projectId: string,
@@ -424,11 +434,24 @@ export type TestPlanRepository = {
     projectId: string,
     query?: RepositoryListQuery & { status?: TestPlan["status"] }
   ): Promise<RepositoryPage<PersistentTestPlan>>;
-  findById(projectId: string, id: string): Promise<PersistentTestPlan | undefined>;
-  save(plan: PersistentTestPlan): Promise<void>;
+  findById(
+    projectId: string,
+    id: string,
+    forUpdate?: boolean
+  ): Promise<PersistentTestPlan | undefined>;
+  save(plan: PersistentTestPlan, expectedVersion?: number | null): Promise<void>;
 };
 
 export type Milestone = {
+  testRail?: {
+    sourceProjectId: number;
+    milestoneId: number;
+    parentId?: number;
+    startsAt?: string;
+    completedAt?: string;
+    digest: string;
+  };
+  parentId?: string;
   id: string;
   projectId: string;
   name: string;
@@ -443,7 +466,7 @@ export type TestRunCase = {
   name: string;
   automationId?: string;
   automationIds?: string[];
-  result: "untested" | "passed" | "failed" | "blocked" | "skipped";
+  result: "untested" | "passed" | "failed" | "blocked" | "skipped" | "retest";
   comment?: string;
 };
 
@@ -456,9 +479,39 @@ export type TestRun = {
   testPlanId?: string;
   milestoneId?: string;
   cases: TestRunCase[];
+  context?: import("./testInventory.js").RunContext;
 };
 
 export type TestRunRepository = {
+  listRailTargets(
+    projectId: string,
+    sourceId: string,
+    offset: number,
+    limit: number
+  ): Promise<{ runId: number; testId: number; caseId: number }[]>;
+  listRailMilestones(
+    projectId: string,
+    sourceId: string
+  ): Promise<{
+    plans: { planId: number; milestoneId: number }[];
+    runs: { runId: number; milestoneId: number; currentId?: string }[];
+  }>;
+  linkRailMilestone(
+    projectId: string,
+    runId: string,
+    milestoneId: string,
+    digest: string
+  ): Promise<void>;
+  listHistory(
+    projectId: string,
+    runId: string,
+    testIds?: number[]
+  ): Promise<import("./testInventory.js").ManualResult[]>;
+  saveImported(
+    run: TestRun,
+    results: import("./testInventory.js").ManualResult[],
+    create: boolean
+  ): Promise<void>;
   listByProject(projectId: string, milestoneId?: string): Promise<TestRun[]>;
   findById(projectId: string, id: string, forUpdate?: boolean): Promise<TestRun | undefined>;
   create(run: TestRun): Promise<void>;
@@ -510,6 +563,8 @@ export type DashboardPreferencesRepository = {
 };
 
 export type TestHistoryRepositories = {
+  railMigration: import("./railMigration.js").RailMigrationRepository;
+  testInventory: import("./testInventory.js").TestInventoryRepository;
   dashboardPreferences: DashboardPreferencesRepository;
   caseAuthoring: import("./caseAuthoring.js").CaseAuthoringRepository;
   projects: ProjectRepository;

@@ -145,7 +145,7 @@ export function AutomationPicker({
   return (
     <div className="case-editor__link">
       <label htmlFor="case-automation">
-        Связанные автотесты{selected.length ? " · " + selected.length : ""}
+        Связанные автотесты{selected.length ? " (" + selected.length + ")" : ""}
       </label>
       <input type="hidden" name="automationId" value={selected[0]?.id ?? ""} />
       {selected.length > 0 && (

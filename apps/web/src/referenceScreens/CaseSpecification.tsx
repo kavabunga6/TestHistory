@@ -89,6 +89,8 @@ export function CaseSpecification({
   projectId: string;
 }) {
   const template = result.caseProperties?.template;
+  const source = result.testRailAuthoring;
+  const groups = new Map(source?.sharedSteps.map((step) => [step.stepIndex, step]));
   const steps = result.manualSteps?.length
     ? result.manualSteps
     : result.scenario
@@ -102,7 +104,7 @@ export function CaseSpecification({
           <p>{result.precondition}</p>
         </section>
       )}
-      {(steps.length > 0 || result.caseType === "manual") && (
+      {(steps.length > 0 || result.caseType === "manual" || source?.template) && (
         <section>
           <div className="tc-detail-reference-scenario-heading">
             <h3>
@@ -114,29 +116,44 @@ export function CaseSpecification({
             </h3>
             {steps.length > 0 && <CopySteps steps={steps} />}
           </div>
+          {source?.template && (
+            <p className="muted">
+              Шаблон TestRail #{source.template.templateId} · {source.template.name}
+            </p>
+          )}
           {steps.length > 0 ? (
             <ol className="case-specification" data-template={template}>
-              {steps.map(({ action, expected }, index) => (
-                <li key={index}>
-                  <span aria-hidden="true">
-                    {template === "checklist" ? <Square size={15} /> : index + 1}
-                  </span>
-                  <div>
-                    <p>{action}</p>
-                    {expected && (
-                      <p className="case-expectation">
-                        <strong>Ожидание</strong> {expected}
-                      </p>
-                    )}
-                    <CaseFileList
-                      projectId={projectId}
-                      testCaseId={result.id}
-                      stepIndex={index}
-                      caseFiles={result.caseFiles?.filter((file) => file.stepIndex === index)}
-                    />
-                  </div>
-                </li>
-              ))}
+              {steps.map(({ action, expected }, index) => {
+                const group = groups.get(index);
+                return (
+                  <li key={index}>
+                    <span aria-hidden="true">
+                      {template === "checklist" ? <Square size={15} /> : index + 1}
+                    </span>
+                    <div>
+                      {group && (
+                        <p className="muted">
+                          Общий шаг TestRail #{group.sharedStepId} · {group.name}
+                          {group.count > 1 &&
+                            " · Шаги " + (index + 1) + "–" + (index + group.count)}
+                        </p>
+                      )}
+                      <p>{action}</p>
+                      {expected && (
+                        <p className="case-expectation">
+                          <strong>Ожидание</strong> {expected}
+                        </p>
+                      )}
+                      <CaseFileList
+                        projectId={projectId}
+                        testCaseId={result.id}
+                        stepIndex={index}
+                        caseFiles={result.caseFiles?.filter((file) => file.stepIndex === index)}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <p className="muted">Шаги пока не добавлены.</p>

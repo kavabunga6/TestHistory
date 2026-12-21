@@ -23,12 +23,22 @@ export async function getBinary(url: string, init?: RequestInit): Promise<Blob> 
   }
 }
 
-export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await requestResponse(url, init);
+type FailureHandler = (response: Response) => Promise<void>;
+
+export async function requestJson<T>(
+  url: string,
+  init?: RequestInit,
+  onFailure?: FailureHandler
+): Promise<T> {
+  const response = await requestResponse(url, init, onFailure);
   return readJsonForUi<T>(response);
 }
 
-export async function requestResponse(url: string, init?: RequestInit): Promise<Response> {
+export async function requestResponse(
+  url: string,
+  init?: RequestInit,
+  onFailure?: FailureHandler
+): Promise<Response> {
   const response = await fetchForUi(url, withDefaultApiHeaders(init));
   if (!response.ok) {
     const denied = await readPermissionDeniedError(response);
@@ -36,6 +46,7 @@ export async function requestResponse(url: string, init?: RequestInit): Promise<
       throw new PermissionDeniedHttpError(denied);
     }
 
+    await onFailure?.(response);
     requireOkForUi(response);
   }
   return response;

@@ -60,7 +60,9 @@ describe("PostgreSQL test planning", () => {
       null,
       "2027-01-03",
       "open",
-      createdAt
+      createdAt,
+      null,
+      null
     ]);
     expect(save?.sql).toContain("WHERE existing.project_id = EXCLUDED.project_id");
     expect(insert?.sql).toContain('INSERT INTO "testhistory"."test_runs"');
@@ -75,7 +77,8 @@ describe("PostgreSQL test planning", () => {
       milestone.id,
       run.status,
       createdAt,
-      JSON.stringify(run.cases)
+      JSON.stringify(run.cases),
+      null
     ]);
     expect(filtered?.sql).toContain("ORDER BY c.position");
     expect(filtered?.sql).toContain("'automationIds', c.automation_ids");

@@ -43,7 +43,7 @@
 .project-settings__summary-item {
   display: grid;
   min-width: 0;
-  justify-items: start;
+  justify-items: center;
   gap: 3px;
   padding-inline: 16px;
   font-variant-numeric: tabular-nums;

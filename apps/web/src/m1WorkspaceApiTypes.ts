@@ -300,6 +300,7 @@ export type ApiTestCaseMetadataReadModel = {
   automationIds?: string[];
   precondition?: string;
   caseProperties?: CaseProperties;
+  testRailAuthoring?: import("@testhistory/contracts").TestRailCaseAuthoring;
   manualSteps?: Array<{ action: string; expected: string }>;
   previousWorkflowStatus?: "draft" | "active";
   scenario?: string;

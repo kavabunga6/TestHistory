@@ -1,0 +1,97 @@
+.rail-log-container {
+  border-block-start: 1px solid var(--project-line);
+}
+.rail-migration-log > summary {
+  color: var(--project-ink);
+}
+.rail-migration-log[open] > summary {
+  margin-block-end: 12px;
+}
+.rail-log-attempt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block-start: 16px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--project-line);
+  gap: 12px;
+}
+.rail-log-stages {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rail-log-stages > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 10px;
+  gap: 4px;
+  border-block-end: 1px solid var(--project-line);
+}
+.rail-log-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 4px 16px;
+  align-items: baseline;
+}
+.rail-log-stage span:last-child {
+  font-weight: 600;
+}
+.rail-log-issues > summary {
+  color: var(--project-accent);
+}
+.rail-log-issues li + li {
+  margin-block-start: 8px;
+}
+.rail-log-issues .project-settings__button {
+  margin-block-start: 8px;
+}
+.rail-log-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.rail-log-actions .project-settings__button {
+  min-width: 0;
+  white-space: normal;
+  padding-block: 6px;
+  height: auto;
+  min-height: calc(40px + var(--th-font-body-delta, 0px));
+}
+@container settings-panel (max-width:38em) {
+  .rail-log-stage,
+  .rail-log-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.rail-job-state,
+.rail-job-journal > .rail-row {
+  justify-content: space-between;
+}
+.rail-job-journal,
+.rail-archive-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.rail-archive > summary {
+  margin-bottom: 0;
+}
+.rail-archive[open] > summary {
+  margin-bottom: 16px;
+}
+.rail-archive-items {
+  max-height: 28em;
+  overflow: auto;
+}
+.rail-archive-items details {
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--project-line);
+}
+.rail-archive-items pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--project-muted);
+  max-height: 14em;
+  overflow: auto;
+}

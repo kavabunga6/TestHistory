@@ -746,7 +746,8 @@ Archiving a case preserves its files. Linked cases and automated results have in
 ### Library and edit history
 
 Use `GET` and `POST /api/v1/projects/{projectId}/case-library` for reusable steps and templates.
-A `step` contains one action and expectation. A `template` can include several steps and metadata.
+A manually created `step` contains one action and expectation. A TestRail `step` can contain
+an entire shared group. A `template` can include several steps and metadata.
 Use `PATCH /api/v1/projects/{projectId}/case-library/{itemId}` to edit or archive an item.
 Inserting an item copies the content into the editor. Later library updates leave existing cases intact.
 
@@ -755,16 +756,66 @@ Append `/{revisionId}` to read a snapshot for comparison. File references preser
 without retaining copies of deleted bytes. The separate `/api/v1/test-cases/{testCaseId}/history`
 endpoint returns automation attempts.
 
+### TestRail project migration
+
+Start a [background migration](testrail.md#переезд-проекта) with `POST /api/v1/projects/{projectId}/integrations/testrail/jobs`.
+All job and archive operations require `settings:write` and `test-cases:write`. The paths below are relative to the project's `integrations/testrail` endpoint.
+
+1. Send `deployment`, `baseUrl`, `email`, `apiKey`, `sourceProjectId` and `mode: "preview"`. The optional `stages` list defaults to `cases`, `authoring`, `runs`, `details` and `extras` in that order. HTTP 202 returns an accepted job in `job`. Record `job.id`.
+2. Read `GET /jobs/{jobId}` while `job.status` is `running`. Check `job.reports`, `job.log` and `job.omitted` before proceeding. After a lost response, use `GET /jobs` to locate the job among the latest 20 summaries before submitting another request.
+3. After confirmation, send a new `POST /jobs` with the connection and `mode: "apply"`. The optional `previousJobId` checks the source and limits the new job to stages selected previously. It does not supply credentials. Both `completed` and `partial` remove the encrypted connection.
+4. Send `{}` to `POST /jobs/{jobId}/pause`. Wait for `paused` if `pauseRequested` is set. To continue a `paused` or `failed` job, send `{}` to `POST /jobs/{jobId}/resume` unless `job.needsConnection` is true. In that case send the four connection fields for the original installation.
+5. Use `GET /archive` with optional `sourceId`, `kind` and `ownerId` filters to browse and `GET /archive/{assetId}/file` to download.
+
+Running jobs automatically resume after restart with an [encrypted connection](operations.md#testrail-background-imports-and-recovery).
+File and PostgreSQL deployments require a stable `TESTHISTORY_INTEGRATION_MASTER_KEY` of at least 32 random characters.
+HTTP 503 with `encryption_required` means encryption has not been configured. Manually paused jobs stay paused.
+
+#### Existing batch clients
+
+Use `POST /api/v1/projects/{projectId}/integrations/testrail/import-project` for client-driven pagination.
+Both modes require `settings:write` and `test-cases:write`. Supply `deployment`, `baseUrl`, `email`, `apiKey`,
+`sourceProjectId` and `mode`. The optional `stages` array selects one or more distinct groups from
+`cases`, `authoring`, `runs` and `details`. The default includes all four. Keep the request body and credentials out of logs.
+
+1. Start with `mode: "preview"` and omit `continuation`. Preview uses projected cases and runs to resolve dependent records without writing project data.
+2. Each response contains `stage`, the stage's batch `report` and an optional `continuation`. When present, send that single-use value with the same request to fetch the next batch. Follow only the top-level `continuation`, including at stage boundaries. The API runs `cases`, `authoring`, `runs` and `details` in order. Aggregate reports by stage until the response omits `continuation`.
+3. Review issues and confirm once. Start a fresh sequence with `mode: "apply"` and no `continuation`. The API reads TestRail again. Changes are saved incrementally and survive interruption.
+
+Keep the same actor, destination project, source connection, source project, stage selection and mode throughout each sequence.
+Route consecutive requests to the same API process within ten minutes. An expired, reused or mismatched
+continuation returns HTTP 409. Restart from preview after interruption. Existing source IDs prevent duplicates.
+
+To resume, start a new sequence including the interrupted stage and selected subsequent stages.
+Previously imported dependencies remain available. The separate `import-cases`, `import-authoring`, `import-runs` and `import-details`
+endpoints retain their own pagination contracts.
+
+### TestRail case fields, templates and shared steps
+
+To refresh only these links, call `POST /api/v1/projects/{projectId}/integrations/testrail/import-authoring`
+with the same Cloud or Server connection and `sourceProjectId`. Both `preview` and `apply` require
+`settings:write` and `test-cases:write`. Start each mode at `offset: 0` and pass `report.nextOffset`
+and `report.nextCursor` as `offset` and `cursor` while more batches remain. The default and maximum
+batch size is 100 cases. The first batch counts catalog changes. Each batch reports case updates,
+missing cases and conflicts. The importer only links cases previously imported from that source.
+
+`GET /api/v1/projects/{projectId}/integrations/testrail/fields` returns the project's saved case field
+definitions in `items` with `test-cases:read` access. It requires no TestRail credentials. Each
+definition carries the source project and field IDs, type, label and system name. When present,
+`key` identifies the entry in the case's `customFields`, and `templateIds` restricts the applicable
+source templates. See [field values and link conflicts](testrail.md#пользовательские-поля-шаблоны-и-общие-шаги).
+
 ## Test runs and milestones
 
 Select cases before pagination with `GET /api/v1/test-cases?projectId=…&thql=…`. To preview a plan, send
 `{ "selector": { "thql": "totalResults = 0" } }` to `POST /api/v1/projects/{projectId}/test-plans/preview`.
-The same selector works on plans and runs. Send exactly one of `testPlanId` and `selector` when creating a run.
+The same selector works on plans and runs. Send exactly one of `testPlanId`, `selector`, `suiteId` and `baselineId` when creating a run.
 Omit unused selector fields. Empty arrays, blank conditions and unknown selector keys are invalid.
 Each run records the selected IDs, titles and automation links. The manual verdict belongs to one
 case in one run. Reopen a closed run with a separate PATCH before grading a case.
 
 See [test runs and milestones](test-runs.md) for the UI, API examples and scope rules.
+See [TestRail analysis and import](testrail.md) for repeatable imports of cases, plans, runs, results, milestones, project identities and evidence, plus configuration groups, frozen cases and manual history.
 See [TMS tools](tms-mcp.md) for MCP configuration.
 
 ## Endpoint Catalog
@@ -843,6 +894,21 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 - `POST /api/v1/projects/{projectId}/integrations/issue-trackers` - `createIssueTrackerIntegration`
 - `GET /api/v1/projects/{projectId}/integrations/notifications` - `listNotificationIntegrations`
 - `POST /api/v1/projects/{projectId}/integrations/notifications` - `createNotificationIntegration`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/analyze` - `analyzeTestRail`
+- `GET /api/v1/projects/{projectId}/integrations/testrail/archive` - `listTestRailAssets`
+- `GET /api/v1/projects/{projectId}/integrations/testrail/archive/{assetId}/file` - `downloadTestRailAsset`
+- `GET /api/v1/projects/{projectId}/integrations/testrail/fields` - `listTestRailFields`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/import-authoring` - `importTestRailAuthoring`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/import-cases` - `importTestRailCases`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/import-details` - `importTestRailDetails`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/import-project` - `importTestRailProject`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/import-runs` - `importTestRailRuns`
+- `GET /api/v1/projects/{projectId}/integrations/testrail/jobs` - `listTestRailJobs`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/jobs` - `startTestRailJob`
+- `GET /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}` - `getTestRailJob`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/pause` - `pauseTestRailJob`
+- `POST /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/resume` - `resumeTestRailJob`
+- `GET /api/v1/projects/{projectId}/integrations/testrail/users` - `listTestRailUsers`
 - `POST /api/v1/projects/{projectId}/issues` - `createExternalIssue`
 - `POST /api/v1/webhooks/ci/{integrationId}` - `receiveCiWebhook`
 
@@ -950,10 +1016,19 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 
 ### test-runs
 
+- `GET /api/v1/projects/{projectId}/configuration-groups` - `listConfigurationGroups`
+- `POST /api/v1/projects/{projectId}/configuration-groups` - `createConfigurationGroup`
+- `GET /api/v1/projects/{projectId}/suite-baselines` - `listSuiteBaselines`
+- `POST /api/v1/projects/{projectId}/suite-baselines` - `createSuiteBaseline`
+- `GET /api/v1/projects/{projectId}/suite-baselines/{baselineId}` - `getSuiteBaseline`
 - `GET /api/v1/projects/{projectId}/test-runs` - `listTestRuns`
 - `POST /api/v1/projects/{projectId}/test-runs` - `createTestRun`
 - `GET /api/v1/projects/{projectId}/test-runs/{runId}` - `getTestRun`
 - `PATCH /api/v1/projects/{projectId}/test-runs/{runId}` - `updateTestRun`
+- `GET /api/v1/projects/{projectId}/test-runs/{runId}/result-files/{fileId}` - `getManualResultFile`
+- `GET /api/v1/projects/{projectId}/test-runs/{runId}/results` - `listManualResults`
+- `GET /api/v1/projects/{projectId}/test-suites` - `listTestSuites`
+- `POST /api/v1/projects/{projectId}/test-suites` - `createTestSuite`
 
 ### uploads
 

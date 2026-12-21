@@ -1,5 +1,7 @@
 export * from "./persistence.js";
 export * from "./caseAuthoring.js";
+export * from "./testInventory.js";
+export * from "./railMigration.js";
 export * from "./defects.js";
 export * from "./defect-dispositions.js";
 export * from "./defect-mutes.js";

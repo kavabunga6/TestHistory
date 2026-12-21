@@ -7,6 +7,14 @@ export type AutomatedTestSelector = {
 };
 
 export type TestPlan = {
+  testRail?: {
+    planId: number;
+    sourceProjectId: number;
+    importedVersion: number;
+    runIds?: number[];
+    milestoneId?: number;
+    completedAt?: string;
+  };
   id: string;
   projectId: string;
   name: string;

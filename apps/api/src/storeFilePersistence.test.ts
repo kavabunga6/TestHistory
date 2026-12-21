@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createFileBackedAppStore } from "./storeFilePersistence.js";
 import { newTestCaseRecord } from "./storeTestCaseSync.js";
@@ -15,6 +15,20 @@ afterEach(() => {
 });
 
 describe("file-backed store safety", () => {
+  it("keeps the previous snapshot when the new payload exceeds the restart limit", () => {
+    const file = createTemporaryStorePath();
+    const store = createFileBackedAppStore(file);
+    const before = readFileSync(file, "utf8");
+    store.testCases.set("large", newTestCaseRecord("p", "large", { name: "Big case" }));
+    const size = vi.spyOn(Buffer, "byteLength").mockReturnValue(256 * 1024 * 1024 + 1);
+    try {
+      expect(() => store.flushPersistence?.()).toThrow("byte safety limit");
+      expect(readFileSync(file, "utf8")).toEqual(before);
+    } finally {
+      size.mockRestore();
+      store.closePersistence?.();
+    }
+  });
   it("replays only the last manual automation state per day after a restart", async () => {
     const file = createTemporaryStorePath();
     const first = createFileBackedAppStore(file);
@@ -182,6 +196,37 @@ describe("file-backed store safety", () => {
     try {
       await first.repositories.milestones.save(milestone);
       await first.repositories.testRuns.create(run);
+      const repo = first.repositories.testInventory;
+      await repo.addSuite({ id: "suite", projectId, name: "App", caseIds: ["c"], createdAt });
+      await repo.addBaseline({
+        id: "base",
+        suiteId: "suite",
+        projectId,
+        name: "Release",
+        createdAt,
+        cases: [{ id: "c", name: "Login", precondition: "Ready" }]
+      });
+      await repo.addGroup({
+        id: "os",
+        projectId,
+        name: "OS",
+        createdAt,
+        values: [{ id: "ios", name: "iOS" }]
+      });
+      await repo.appendResults(
+        projectId,
+        run.id,
+        [
+          {
+            id: "grade",
+            kind: "result",
+            caseId: "c",
+            result: "failed",
+            files: [{ id: "a", name: "a", size: 1 }]
+          }
+        ],
+        new Map([["a", "AQ=="]])
+      );
     } finally {
       first.closePersistence?.();
     }
@@ -192,6 +237,12 @@ describe("file-backed store safety", () => {
       expect(await second.repositories.testRuns.listByProject(projectId, milestone.id)).toEqual([
         run
       ]);
+      const repo = second.repositories.testInventory;
+      expect(readFileSync(filePath, "utf8")).not.toContain("AQ==");
+      expect((await repo.findBaseline(projectId, "base"))?.cases[0]?.precondition).toBe("Ready");
+      expect((await repo.listGroups(projectId))[0]?.values[0]?.id).toBe("ios");
+      expect((await repo.listResults(projectId, run.id, "c", 1, 0))[0]?.files?.[0]?.id).toBe("a");
+      expect(await repo.readFile(projectId, run.id, "a")).toBe("AQ==");
     } finally {
       second.closePersistence?.();
     }

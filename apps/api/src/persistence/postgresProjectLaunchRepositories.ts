@@ -116,6 +116,7 @@ export function createLaunchRepository(
         `
           ${launchSelect(config)}
           WHERE ${filters.join(" AND ")}
+          GROUP BY launches.id
           ORDER BY launches.created_at DESC, launches.id ASC
           ${paginationSql(query, params.length - paginationParamCount(query))}
         `,
@@ -128,6 +129,7 @@ export function createLaunchRepository(
         `
           ${launchSelect(config)}
           WHERE launches.id = $1 AND launches.deleted_at IS NULL
+          GROUP BY launches.id
         `,
         [id]
       );

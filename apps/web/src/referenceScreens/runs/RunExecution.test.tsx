@@ -9,6 +9,72 @@ vi.mock(import("./runApi.js"), async (original) => ({ ...(await original()), cha
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+it("keeps TestRail case and test IDs aligned when filtering an imported run by local verdict", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const outcomes = ["passed", "skipped", "failed", "blocked", "retest", "untested"] as const;
+  const tests = Array.from({ length: 48 }, (_, index) => ({
+    testId: 100 + index,
+    caseId: index + 1,
+    statusId: 9,
+    status: "В очереди",
+    ...(index % 2 ? { assignedTo: index + 3, assignedToName: "Пользователь " + (index + 3) } : {})
+  }));
+  const run: TestRun = {
+    id: "rail-R3",
+    name: "Импорт",
+    status: "closed",
+    createdAt: "2026-01-03T00:00:00Z",
+    context: {
+      testRail: { runId: 3, planId: 12, config: "Android", createdByName: "Светлана", tests }
+    },
+    cases: tests.map(({ caseId }, i) => ({
+      id: "rail-C" + caseId,
+      name: "Кейс " + caseId,
+      result: outcomes[i % outcomes.length]!
+    }))
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <RunExecution
+          projectId="p"
+          milestones={[]}
+          run={run}
+          writable={false}
+          onChange={vi.fn()}
+          onRepeat={vi.fn()}
+        />
+      )
+    );
+    expect(host.querySelector(".runs-summary")?.textContent).toContain(
+      "TestRail R3 · P12 · Android · Автор · Светлана"
+    );
+    expect(host.querySelectorAll(".runs-case")).toHaveLength(40);
+    for (const result of outcomes) {
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>(".runs-outcomes ." + result)!.click()
+      );
+      const expected = tests.filter((_, index) => run.cases[index]?.result === result);
+      expect(Array.from(host.querySelectorAll(".runs-case small"), (el) => el.textContent)).toEqual(
+        expected.map(
+          ({ testId, caseId, assignedTo }) =>
+            "TestRail C" +
+            caseId +
+            " · T" +
+            testId +
+            " · В очереди (#9)" +
+            (assignedTo
+              ? " · Исполнитель · Пользователь " + assignedTo + " (#" + assignedTo + ")"
+              : "")
+        )
+      );
+    }
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("repeats all failed and blocked cases even while inspecting a narrower verdict filter", async () => {
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -23,7 +89,8 @@ it("repeats all failed and blocked cases even while inspecting a narrower verdic
       { id: "a", name: "Вход", result: "blocked" },
       { id: "b", name: "Оплата", result: "failed" },
       { id: "c", name: "Чек", result: "skipped" },
-      { id: "d", name: "Выход", result: "untested" }
+      { id: "d", name: "Выход", result: "untested" },
+      { id: "e", name: "Код", result: "retest" }
     ]
   };
   try {
@@ -43,13 +110,13 @@ it("repeats all failed and blocked cases even while inspecting a narrower verdic
     expect(host.querySelectorAll(".runs-case")).toHaveLength(1);
     expect(host.querySelector(".runs-marks")).toBeNull();
     await act(async () =>
-      host.querySelector<HTMLButtonElement>('[aria-label="Повторить проблемные (2)"]')!.click()
+      host.querySelector<HTMLButtonElement>('[aria-label="Повторить проблемные (3)"]')!.click()
     );
     expect(repeat).toHaveBeenCalledWith({
       kind: "run",
       initialName: "Повтор · Проверка",
       milestoneId: "release",
-      ids: ["a", "b"]
+      ids: ["a", "b", "e"]
     });
   } finally {
     await act(async () => root.unmount());
@@ -162,7 +229,7 @@ it("opens all snapshot automation histories and preserves the return route on a 
         a.getAttribute("href")
       );
     const toggle = host.querySelector<HTMLButtonElement>(".runs-link")!;
-    expect(toggle.textContent).toContain("АТ · 2");
+    expect(toggle.textContent).toContain("Запуски АТ (2)");
     expect(links()).toContain("#case/AT%2F3/history?run=run%2F1");
     await act(async () => toggle.click());
     expect(links()).toEqual([

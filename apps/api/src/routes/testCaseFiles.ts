@@ -12,12 +12,12 @@ export type CaseFileInput = (
 ) & {
   stepIndex?: number;
 };
-const maxFileBytes = 5 * 1024 * 1024;
-const maxTotalBytes = 10 * 1024 * 1024;
-const maxFiles = 10;
+export const maxFileBytes = 5 * 1024 * 1024;
+export const maxTotalBytes = 10 * 1024 * 1024;
+export const maxFiles = 10;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const invalidFileName = /[\\/:|\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u;
-const mime = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
+export const invalidFileName = /[\\/:|\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u;
+export const mime = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 
 export const caseFileFields = {
   caseFiles: {
@@ -146,7 +146,11 @@ export async function saveTestCase(
     const persistent = toPersistentTestCase(record);
     try {
       await store.transaction(async ({ testCases, caseAuthoring }) => {
-        await testCases.save(persistent);
+        // A null expectation is insert-only. A stale importer cannot replace a
+        // case edited on another API instance, even with the same external ID.
+        if (record.testRailImport)
+          await testCases.save(persistent, previousCase?.updatedAt ?? null);
+        else await testCases.save(persistent);
         if (plan) {
           if (!testCases.files) throw new Error("Missing test case file repository");
           await testCases.files.replace(record.projectId, record.id, plan.files, plan.bodies);

@@ -3,13 +3,24 @@ import { getHashFromRoute, getRouteFromHash } from "../../workspaceRouting.js";
 import { getAvailableThqlFilters } from "../../thqlSavedFilters.js";
 import { isLikelyThqlQuery } from "../../thqlQueryDetection.js";
 import { fetchM1Workspace } from "../../m1Workspace.js";
-import { asThql, buildQuery, newCondition, runProgress } from "./runFilters.js";
+import { asThql, buildQuery, newCondition, runProgress, needsRepeat } from "./runFilters.js";
 import type { TestRun } from "./runApi.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("planning and test runs", () => {
+  it("includes retest-only runs in the problems filter and counter", () => {
+    const run: TestRun = {
+      id: "r",
+      createdAt: "",
+      status: "open",
+      name: "App",
+      cases: [{ id: "c", name: "Login", result: "retest" }]
+    };
+    expect(run.cases.some(needsRepeat)).toBe(true);
+    expect(runProgress([run])).toMatchObject({ issues: 1, counts: { retest: 1 } });
+  });
   it("uses the actor's name in My cases", () => {
     const mine = getAvailableThqlFilters({
       projectId: "my-project",
@@ -66,7 +77,7 @@ describe("planning and test runs", () => {
       percent: 67,
       done: 2,
       total: 3,
-      counts: { passed: 1, failed: 1, blocked: 0, skipped: 0, untested: 1 },
+      counts: { passed: 1, failed: 1, blocked: 0, skipped: 0, untested: 1, retest: 0 },
       issues: 1
     });
     expect(runProgress([]).percent).toBe(0);

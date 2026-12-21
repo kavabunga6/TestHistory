@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkAuthoringEditor } from "./check-testrail-authoring.mjs";
 
 export async function fixedBounds(locator) {
   const initial = await locator.boundingBox();
@@ -67,4 +68,5 @@ export async function checkCaseSearchDialogs(page) {
     await checkSearch();
   }
   await button("Закрыть библиотеку").click();
+  await checkAuthoringEditor(page);
 }

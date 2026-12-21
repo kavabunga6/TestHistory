@@ -22,6 +22,7 @@ import { appendStoreSecurityAuditEvents } from "./projectSettings.js";
 import { validateCaseThql } from "./caseSelector.js";
 import { registerTestRunRoutes } from "./testRuns.js";
 import { planningWriteDenial } from "./testPlanningAccess.js";
+import { linkedPlans } from "../testrail/linkedDetails.js";
 import { projectParams, selectorSchema, validateSelectorInput } from "./testPlanningSchemas.js";
 
 const jobWriteRoles: readonly ProjectRole[] = ["owner", "maintainer", "editor", "ci"];
@@ -65,7 +66,12 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
       const denied = authorizeProjectVisibilityRead(request, project, "test-cases:read");
       if (denied) return reply.code(403).send(denied);
       const page = await store.repositories.testPlans.listByProject(project.id, request.query);
-      return { kind: "test-plan-list", ...page, canWrite: !planningWriteDenial(request, project) };
+      return {
+        kind: "test-plan-list",
+        ...page,
+        items: await linkedPlans(store, project.id, page.items),
+        canWrite: !planningWriteDenial(request, project)
+      };
     }
   );
 
@@ -121,7 +127,9 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
       const denied = authorizeProjectVisibilityRead(request, project, "test-cases:read");
       if (denied) return reply.code(403).send(denied);
       const plan = await store.repositories.testPlans.findById(project.id, request.params.planId);
-      return plan ?? reply.code(404).send({ message: "Test plan not found" });
+      return plan
+        ? (await linkedPlans(store, project.id, [plan]))[0]
+        : reply.code(404).send({ message: "Test plan not found" });
     }
   );
 
@@ -162,7 +170,8 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
         assignOptionalText(plan, "launchNameTemplate", request.body.launchNameTemplate);
         plan.updatedAt = new Date().toISOString();
         plan.version += 1;
-        await store.repositories.testPlans.save(plan);
+        if (current.testRail) await store.repositories.testPlans.save(plan, current.version);
+        else await store.repositories.testPlans.save(plan);
         store.testPlans.set(plan.id, plan);
         await auditAutomationMutation(
           store,
@@ -170,7 +179,7 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
           plan,
           plan.status === "archived" ? "test-plan.archived" : "test-plan.updated"
         );
-        return plan;
+        return (await linkedPlans(store, project.id, [plan]))[0];
       });
     }
   );
@@ -196,7 +205,8 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
         const plan: TestPlan = { ...current, status: "archived" };
         plan.updatedAt = new Date().toISOString();
         plan.version += 1;
-        await store.repositories.testPlans.save(plan);
+        if (current.testRail) await store.repositories.testPlans.save(plan, current.version);
+        else await store.repositories.testPlans.save(plan);
         store.testPlans.set(plan.id, plan);
         await auditAutomationMutation(store, request, plan, "test-plan.archived");
         return reply.code(204).send();

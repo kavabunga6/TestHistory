@@ -10,6 +10,13 @@ export type CaseLibraryContent = {
   customFields?: Record<string, string>;
 };
 export type CaseLibraryItem = {
+  testRail?: {
+    sourceProjectId: number;
+    sourceId: number;
+    digest: string;
+    isDefault?: boolean;
+    fieldIds?: number[];
+  };
   id: string;
   projectId: string;
   name: string;

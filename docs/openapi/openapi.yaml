@@ -5221,6 +5221,665 @@ paths:
           description: Test plan archived
         "403": { description: Missing project test case write access }
         "404": { description: Project or test plan not found }
+  /api/v1/projects/{projectId}/test-suites:
+    get:
+      tags: [test-runs]
+      operationId: listTestSuites
+      description: Lists ordered case sets for the project.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Lists ordered case sets for the project. }
+    post:
+      tags: [test-runs]
+      operationId: createTestSuite
+      description: Creates a suite with fixed case membership.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, caseIds]
+              properties:
+                name: { $ref: "#/components/schemas/PlanningName" }
+                caseIds:
+                  {
+                    type: array,
+                    uniqueItems: true,
+                    maxItems: 10000,
+                    items: { type: string, minLength: 1, maxLength: 2048 }
+                  }
+      responses:
+        "201": { description: Creates a suite with fixed case membership. }
+  /api/v1/projects/{projectId}/configuration-groups:
+    get:
+      tags: [test-runs]
+      operationId: listConfigurationGroups
+      description: Lists groups with their configuration IDs.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Lists groups with their configuration IDs. }
+    post:
+      tags: [test-runs]
+      operationId: createConfigurationGroup
+      description: Creates one group of mutually exclusive configurations.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, values]
+              properties:
+                name: { $ref: "#/components/schemas/PlanningName" }
+                values:
+                  {
+                    type: array,
+                    minItems: 1,
+                    maxItems: 200,
+                    items: { $ref: "#/components/schemas/PlanningName" }
+                  }
+      responses:
+        "201": { description: Creates one group of mutually exclusive configurations. }
+  /api/v1/projects/{projectId}/suite-baselines:
+    get:
+      tags: [test-runs]
+      operationId: listSuiteBaselines
+      description: Lists immutable baseline metadata for a suite.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: query, name: suiteId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Lists immutable baseline metadata for a suite. }
+    post:
+      tags: [test-runs]
+      operationId: createSuiteBaseline
+      description: Freezes a suite's current scenarios and file metadata.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, suiteId]
+              properties:
+                name: { $ref: "#/components/schemas/PlanningName" }
+                suiteId: { type: string, minLength: 1 }
+      responses:
+        "201": { description: Freezes a suite's current scenarios and file metadata. }
+  /api/v1/projects/{projectId}/suite-baselines/{baselineId}:
+    get:
+      tags: [test-runs]
+      operationId: getSuiteBaseline
+      description: Reads the frozen case snapshots for a baseline.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: baselineId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Reads the frozen case snapshots for a baseline. }
+  /api/v1/projects/{projectId}/test-runs/{runId}/results:
+    get:
+      tags: [test-runs]
+      operationId: listManualResults
+      description: Returns manual results and comment events newest first. Limit defaults to 50 and cannot exceed 100.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: runId, required: true, schema: { type: string } }
+        - { in: query, name: caseId, required: true, schema: { type: string } }
+        - { in: query, name: limit, required: false, schema: { type: integer } }
+        - { in: query, name: offset, required: false, schema: { type: integer } }
+      responses:
+        "200":
+          {
+            description: Returns manual results and comment events newest first. Limit defaults to 50 and cannot exceed 100.
+          }
+  /api/v1/projects/{projectId}/test-runs/{runId}/result-files/{fileId}:
+    get:
+      tags: [test-runs]
+      operationId: getManualResultFile
+      description: Downloads a file attached to a manual history entry.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: runId, required: true, schema: { type: string } }
+        - { in: path, name: fileId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Downloads a file attached to a manual history entry. }
+  /api/v1/projects/{projectId}/integrations/testrail/analyze:
+    post:
+      tags: [integrations]
+      operationId: analyzeTestRail
+      description: Lists accessible TestRail projects or analyzes a sourceProjectId without importing any data.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deployment, baseUrl, email, apiKey]
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri }
+                email: { type: string, maxLength: 320 }
+                apiKey: { type: string, maxLength: 2048, writeOnly: true }
+                sourceProjectId: { type: integer, minimum: 1 }
+                detailed: { type: boolean, default: false }
+      responses:
+        "200":
+          {
+            description: Source projects or analysis report including coverage and compatibility findings
+          }
+  /api/v1/projects/{projectId}/integrations/testrail/jobs:
+    get:
+      tags: [integrations]
+      operationId: listTestRailJobs
+      description: >-
+        Latest 20 project jobs without issue details.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TestRailJob' }
+        "403": { description: Missing project permission }
+    post:
+      tags: [integrations]
+      operationId: startTestRailJob
+      description: >-
+        Run selected stages on the server after disconnection. Both settings:write and test-cases:write are required.
+        Durable jobs save an encrypted connection for automatic recovery after a server restart.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deployment, baseUrl, email, apiKey, sourceProjectId, mode]
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri, maxLength: 2048 }
+                email: { type: string, minLength: 1, maxLength: 320 }
+                apiKey: { type: string, writeOnly: true, minLength: 1, maxLength: 2048 }
+                sourceProjectId: { type: integer, minimum: 1 }
+                mode: { type: string, enum: [preview, apply] }
+                previousJobId: { type: string, format: uuid }
+                stages:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/TestRailStage' }
+                estimates:
+                  type: object
+                  additionalProperties: { type: integer, minimum: 0 }
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: '#/components/schemas/TestRailJob' }
+        "403": { description: Missing project permission }
+        "409": { description: Job busy, source mismatch or invalid state }
+        "503": { description: The deployment requires a master key for encrypted TestRail connections (encryption_required) }
+  /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}:
+    get:
+      tags: [integrations]
+      operationId: getTestRailJob
+      description: >-
+        Read the checkpoint, totals and bounded issue log.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: jobId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: '#/components/schemas/TestRailJob' }
+        "403": { description: Missing project permission }
+  /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/pause:
+    post:
+      tags: [integrations]
+      operationId: pauseTestRailJob
+      description: >-
+        Pause before the next batch.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: jobId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: '#/components/schemas/TestRailJob' }
+        "403": { description: Missing project permission }
+        "409": { description: Job busy, source mismatch or invalid state }
+  /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/resume:
+    post:
+      tags: [integrations]
+      operationId: resumeTestRailJob
+      description: >-
+        Continue a paused or failed job. Supply credentials for the same installation if needsConnection is true.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: jobId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri, maxLength: 2048 }
+                email: { type: string, minLength: 1, maxLength: 320 }
+                apiKey: { type: string, writeOnly: true, minLength: 1, maxLength: 2048 }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job: { $ref: '#/components/schemas/TestRailJob' }
+        "403": { description: Missing project permission }
+        "409": { description: Job busy, source mismatch or invalid state }
+        "503": { description: The deployment requires a master key for encrypted TestRail connections (encryption_required) }
+  /api/v1/projects/{projectId}/integrations/testrail/archive:
+    get:
+      tags: [integrations]
+      operationId: listTestRailAssets
+      description: >-
+        Read archived records linked to the source and local owners.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: query, name: kind, schema: { type: string } }
+        - { in: query, name: sourceId, schema: { type: string } }
+        - { in: query, name: ownerId, schema: { type: string } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        projectId: { type: string }
+                        kind: { type: string }
+                        ownerId: { type: string }
+                        sourceId: { type: string }
+                        sourceKey: { type: string }
+                        digest: { type: string }
+                        data: { type: object }
+                        size: { type: integer }
+                        name: { type: string }
+                  nextOffset: { type: integer }
+        "403": { description: Missing project permission }
+  /api/v1/projects/{projectId}/integrations/testrail/archive/{assetId}/file:
+    get:
+      tags: [integrations]
+      operationId: downloadTestRailAsset
+      description: >-
+        Download a verified archive attachment.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+        - { in: path, name: assetId, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "403": { description: Missing project permission }
+  /api/v1/projects/{projectId}/integrations/testrail/import-project:
+    post:
+      tags: [integrations]
+      operationId: importTestRailProject
+      description: >-
+        Runs the next batch of a Cloud or Server project migration. Both modes require settings:write
+        and test-cases:write. Start preview without a continuation. Preview resolves links using projected
+        cases and runs without changing project data. After reviewing all batches, start apply without
+        a continuation. Changes are saved incrementally and survive interruption.
+        Repeat each request with the latest continuation until the response omits it.
+        Keep the actor, destination, source connection, source project, stage selection, mode and API process unchanged.
+        Each API process supports up to four sessions, including those waiting for the next batch.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deployment, baseUrl, email, apiKey, sourceProjectId, mode]
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri, minLength: 1, maxLength: 2048 }
+                email: { type: string, minLength: 1, maxLength: 320 }
+                apiKey: { type: string, minLength: 1, maxLength: 2048, writeOnly: true }
+                sourceProjectId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                mode: { type: string, enum: [preview, apply] }
+                stages:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  uniqueItems: true
+                  items: { type: string, enum: [cases, authoring, runs, details] }
+                  default: [cases, authoring, runs, details]
+                  description: Selected stages are always processed in dependency order. Omitted stages can supply previously imported records.
+                continuation:
+                  type: string
+                  format: uuid
+                  description: Single-use continuation from the preceding response, valid for ten minutes.
+      responses:
+        "200":
+          description: >-
+            A stage report for one batch and a continuation when work remains.
+            When TestRail Server field or template catalogs are unavailable, the authoring stage
+            reports partial status with issue reason authoring_unavailable. Follow the continuation
+            to process the remaining stages.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestRailProjectBatch" }
+        "400": { description: Invalid source address or import parameters. }
+        "401": { description: Authentication required. }
+        "403": { description: Missing project integration or test case write access. }
+        "404": { description: Target project not found. }
+        "409":
+          description: >-
+            Another operation is running, the four-session limit was reached (migration_busy),
+            or the continuation is expired, reused or mismatched (invalid_continuation).
+        "413":
+          description: >-
+            Projecting new or changed cases and runs exceeded the preview limit of 64 MiB,
+            excluding attachment content. Retry with one stage at a time in dependency order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reason]
+                properties:
+                  reason: { type: string, const: projection_limit }
+        "422": { description: TestRail authentication failed or access was denied. }
+        "429": { description: TestRail rate limit reached. }
+        "500": { description: The target API could not process or save this batch. }
+        "502": { description: Source data could not be read or processed. }
+  /api/v1/projects/{projectId}/integrations/testrail/import-cases:
+    post:
+      tags: [integrations]
+      operationId: importTestRailCases
+      description: Previews or applies one batch of TestRail cases and attachments. Requires settings and test case write access.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deployment, baseUrl, email, apiKey, sourceProjectId, mode]
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri, minLength: 1, maxLength: 2048 }
+                email: { type: string, minLength: 1, maxLength: 320 }
+                apiKey: { type: string, minLength: 1, maxLength: 2048, writeOnly: true }
+                sourceProjectId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                mode: { type: string, enum: [preview, apply] }
+                offset: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+                limit: { type: integer, minimum: 1, maximum: 100, default: 50 }
+                cursor: { $ref: "#/components/schemas/TestRailCaseCursor" }
+                detailed:
+                  {
+                    type: boolean,
+                    description: Accepted for compatibility with analysis requests. Ignored during import.
+                  }
+      responses:
+        "200":
+          description: Batch report with per-case issues and a nextOffset when more cases are available.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report]
+                properties:
+                  report: { $ref: "#/components/schemas/TestRailCaseImportReport" }
+        "409": { description: Another TestRail operation is running. }
+  /api/v1/projects/{projectId}/integrations/testrail/import-authoring:
+    post:
+      tags: [integrations]
+      operationId: importTestRailAuthoring
+      description: >-
+        Previews or imports TestRail Cloud or Server case field definitions, templates and shared step groups.
+        Updates only cases imported from the same installation and source project.
+        Both modes require settings:write and test-cases:write. Start each mode at offset zero.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deployment, baseUrl, email, apiKey, sourceProjectId, mode]
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri, minLength: 1, maxLength: 2048 }
+                email: { type: string, minLength: 1, maxLength: 320 }
+                apiKey: { type: string, minLength: 1, maxLength: 2048, writeOnly: true }
+                sourceProjectId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+                mode: { type: string, enum: [preview, apply] }
+                offset: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+                limit: { type: integer, minimum: 1, maximum: 100, default: 100 }
+                cursor: { $ref: "#/components/schemas/TestRailCaseCursor" }
+                detailed:
+                  {
+                    type: boolean,
+                    description: Accepted for compatibility with analysis requests. Ignored during import.
+                  }
+      responses:
+        "200":
+          description: >-
+            The first batch counts catalog changes. Each batch reports case changes, missing cases
+            and conflicts. Pass nextOffset and nextCursor as offset and cursor while nextOffset is present.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report]
+                properties:
+                  report: { $ref: "#/components/schemas/TestRailAuthoringImportReport" }
+        "400": { description: Invalid source address or import parameters. }
+        "401": { description: Authentication required. }
+        "403": { description: Missing project integration or test case write access. }
+        "404": { description: Target project not found. }
+        "409": { description: Another TestRail operation is running. }
+        "422": { description: TestRail authentication failed or access was denied. }
+        "429": { description: TestRail rate limit reached. }
+        "502": { description: Source data could not be read or processed. }
+  /api/v1/projects/{projectId}/integrations/testrail/fields:
+    get:
+      tags: [integrations]
+      operationId: listTestRailFields
+      description: >-
+        Lists locally stored TestRail case field definitions for a visible project.
+        Requires test-cases:read. No TestRail connection is used.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Project field directory including source IDs, options and template restrictions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/TestRailField" }
+        "403": { description: The caller cannot read project test cases. }
+        "404": { description: Target project not found. }
+  /api/v1/projects/{projectId}/integrations/testrail/import-runs:
+    post:
+      tags: [integrations]
+      operationId: importTestRailRuns
+      description: Previews or imports TestRail plans, standalone runs and full result histories linked to previously imported cases. Requires settings and test case write access.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deployment, baseUrl, email, apiKey, sourceProjectId, mode]
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri, maxLength: 2048 }
+                email: { type: string, maxLength: 320 }
+                apiKey: { type: string, maxLength: 2048, writeOnly: true }
+                sourceProjectId: { type: integer, minimum: 1 }
+                mode: { type: string, enum: [preview, apply] }
+                offset: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+                limit: { type: integer, minimum: 1, maximum: 25, default: 5 }
+                cursor: { $ref: "#/components/schemas/TestRailRunCursor" }
+      responses:
+        "200":
+          description: Per-batch totals, skipped links, conflicts and continuation for a preview or import.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report]
+                properties:
+                  report: { $ref: "#/components/schemas/TestRailRunImportReport" }
+        "409": { description: Another TestRail operation is running. }
+        "429": { description: TestRail rate limit reached. Retry after the source allows requests. }
+  /api/v1/projects/{projectId}/integrations/testrail/import-details:
+    post:
+      tags: [integrations]
+      operationId: importTestRailDetails
+      description: Previews or imports TestRail milestones, project users without login access, and result attachments for previously imported tests. Requires settings and test case write access.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deployment, baseUrl, email, apiKey, sourceProjectId, mode]
+              properties:
+                deployment: { type: string, enum: [cloud, server] }
+                baseUrl: { type: string, format: uri, maxLength: 2048 }
+                email: { type: string, maxLength: 320 }
+                apiKey: { type: string, maxLength: 2048, writeOnly: true }
+                sourceProjectId: { type: integer, minimum: 1 }
+                mode: { type: string, enum: [preview, apply] }
+                offset: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+                limit: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        "200":
+          description: Per-batch totals, skipped links, conflicts and continuation for a preview or import.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report]
+                properties:
+                  report: { $ref: "#/components/schemas/TestRailDetailsImportReport" }
+        "409": { description: Another TestRail operation is running. }
+        "429": { description: TestRail rate limit reached. Retry after the source allows requests. }
+  /api/v1/projects/{projectId}/integrations/testrail/users:
+    get:
+      tags: [integrations]
+      operationId: listTestRailUsers
+      description: Returns the imported project directory to integration managers with settings write access.
+      parameters:
+        - { in: path, name: projectId, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: External TestRail identities without sign-in rights.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, projectId, userId, sourceProjectId, name, active]
+                      properties:
+                        id: { type: string }
+                        projectId: { type: string }
+                        userId: { type: integer }
+                        sourceProjectId: { type: integer }
+                        name: { type: string }
+                        active: { type: boolean }
+                        email: { type: string }
+        "403": { description: The caller cannot manage project integrations. }
   /api/v1/projects/{projectId}/test-runs:
     get:
       tags: [test-runs]
@@ -5597,6 +6256,261 @@ components:
         minLength: 1
         maxLength: 200
   schemas:
+    TestRailStage:
+      type: string
+      enum: [cases, authoring, runs, details, extras]
+    TestRailJob:
+      type: object
+      required: [id, projectId, sourceProjectId, deployment, mode, stages, stage, status, createdAt, updatedAt, batches, reports, log, omitted]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string }
+        sourceProjectId: { type: integer }
+        deployment: { type: string, enum: [cloud, server] }
+        mode: { type: string, enum: [preview, apply] }
+        stages:
+          type: array
+          items: { $ref: '#/components/schemas/TestRailStage' }
+        stage: { $ref: '#/components/schemas/TestRailStage' }
+        status: { type: string, enum: [running, paused, failed, completed, partial] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        batches: { type: integer }
+        reports:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              noticeCount:
+                type: integer
+                minimum: 0
+                description: >
+                  Total notices for this stage across confirmed batches, including notices
+                  omitted from the log. Excludes errors and job events. May be absent for
+                  stages started before this counter was available.
+        estimates: { type: object }
+        omitted: { type: integer }
+        needsConnection: { type: boolean }
+        pauseRequested: { type: boolean }
+        reason: { type: string }
+        log:
+          type: array
+          maxItems: 2000
+          items:
+            type: object
+            required: [stage, batch, reason]
+            properties:
+              stage: { $ref: '#/components/schemas/TestRailStage' }
+              batch: { type: integer }
+              reason: { type: string }
+              kind:
+                type: string
+                enum: [error, notice, event]
+                description: >
+                  An error counts towards the stage's failed total. Notices include conflicts and
+                  skipped objects. Events describe job stops or recovery. Older entries can omit kind.
+    TestRailCaseCursor:
+      type: object
+      additionalProperties: false
+      required: [suiteId, pageOffset, skip]
+      properties:
+        suiteId: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        pageOffset: { type: integer, minimum: 0, maximum: 1000000 }
+        skip: { type: integer, minimum: 0, maximum: 1000000 }
+    TestRailProjectBatch:
+      type: object
+      required: [stage, report]
+      description: >-
+        Stages run in order, with one or more batches per stage. Accumulate counts by stage.
+        Follow the top-level continuation across stage boundaries, even when the stage report omits nextOffset.
+      properties:
+        stage: { type: string, enum: [cases, authoring, runs, details] }
+        continuation:
+          type: string
+          format: uuid
+          description: Omitted when this preview or apply sequence finishes.
+      oneOf:
+        - properties:
+            stage: { const: cases }
+            report: { $ref: "#/components/schemas/TestRailCaseImportReport" }
+        - properties:
+            stage: { const: authoring }
+            report: { $ref: "#/components/schemas/TestRailAuthoringImportReport" }
+        - properties:
+            stage: { const: runs }
+            report: { $ref: "#/components/schemas/TestRailRunImportReport" }
+        - properties:
+            stage: { const: details }
+            report: { $ref: "#/components/schemas/TestRailDetailsImportReport" }
+    TestRailCaseImportReport:
+      type: object
+      properties:
+        mode: { type: string, enum: [preview, apply] }
+        status: { type: string, enum: [complete, partial] }
+        processed: { type: integer }
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        conflicts: { type: integer }
+        skipped: { type: integer }
+        failed: { type: integer }
+        files: { type: integer }
+        folders: { type: integer }
+        nextOffset: { type: integer }
+        nextCursor: { $ref: "#/components/schemas/TestRailCaseCursor" }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [reason]
+            properties:
+              caseId: { type: integer }
+              reason: { type: string }
+              kind: { type: string, const: error }
+    TestRailAuthoringImportReport:
+      type: object
+      required:
+        [
+          mode,
+          status,
+          processed,
+          fields,
+          templates,
+          sharedSteps,
+          cases,
+          missingCases,
+          conflicts,
+          failed,
+          skipped,
+          issues
+        ]
+      properties:
+        mode: { type: string, enum: [preview, apply] }
+        status: { type: string, enum: [complete, partial] }
+        processed: { type: integer, minimum: 0 }
+        fields: { $ref: "#/components/schemas/TestRailImportCounts" }
+        templates: { $ref: "#/components/schemas/TestRailImportCounts" }
+        sharedSteps: { $ref: "#/components/schemas/TestRailImportCounts" }
+        cases: { $ref: "#/components/schemas/TestRailImportCounts" }
+        missingCases: { type: integer, minimum: 0 }
+        conflicts: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+        nextOffset: { type: integer, minimum: 0 }
+        nextCursor: { $ref: "#/components/schemas/TestRailCaseCursor" }
+        issues:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [reason]
+            properties:
+              fieldId: { type: integer, minimum: 1 }
+              templateId: { type: integer, minimum: 1 }
+              sharedStepId: { type: integer, minimum: 1 }
+              caseId: { type: integer, minimum: 1 }
+              reason: { type: string }
+              kind: { type: string, const: error }
+    TestRailRunImportReport:
+      type: object
+      properties:
+        mode: { type: string, enum: [preview, apply] }
+        status: { type: string, enum: [complete, partial] }
+        processed: { type: integer }
+        plans: { $ref: "#/components/schemas/TestRailImportCounts" }
+        runs: { $ref: "#/components/schemas/TestRailImportCounts" }
+        results: { $ref: "#/components/schemas/TestRailImportCounts" }
+        missingCases: { type: integer }
+        conflicts: { type: integer }
+        failed: { type: integer }
+        skipped: { type: integer }
+        nextOffset: { type: integer }
+        nextCursor: { $ref: "#/components/schemas/TestRailRunCursor" }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [reason]
+            properties:
+              planId: { type: integer }
+              runId: { type: integer }
+              caseId: { type: integer }
+              reason: { type: string }
+              kind: { type: string, const: error }
+    TestRailDetailsImportReport:
+      type: object
+      properties:
+        mode: { type: string, enum: [preview, apply] }
+        status: { type: string, enum: [complete, partial] }
+        processed: { type: integer }
+        milestones: { $ref: "#/components/schemas/TestRailImportCounts" }
+        users: { $ref: "#/components/schemas/TestRailImportCounts" }
+        files: { $ref: "#/components/schemas/TestRailImportCounts" }
+        linkedPlans: { type: integer }
+        linkedRuns: { type: integer }
+        unlinked: { type: integer }
+        conflicts: { type: integer }
+        failed: { type: integer }
+        skipped: { type: integer }
+        nextOffset: { type: integer }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [reason]
+            properties:
+              planId: { type: integer }
+              runId: { type: integer }
+              testId: { type: integer }
+              resultId: { type: integer }
+              userId: { type: integer }
+              milestoneId: { type: integer }
+              reason: { type: string }
+              kind: { type: string, const: error }
+    TestRailField:
+      type: object
+      required: [id, projectId, sourceProjectId, fieldId, label, systemName, typeId, required]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        sourceProjectId: { type: integer, minimum: 1 }
+        fieldId: { type: integer, minimum: 1 }
+        key:
+          { type: string, maxLength: 120, description: Local custom field name for scalar values. }
+        label: { type: string, maxLength: 120 }
+        systemName: { type: string, maxLength: 200 }
+        typeId: { type: integer, minimum: 1 }
+        required: { type: boolean }
+        description: { type: string, maxLength: 5000 }
+        defaultValue: { type: string, maxLength: 5000 }
+        options:
+          type: array
+          items:
+            type: object
+            required: [id, label]
+            properties:
+              id: { type: integer, minimum: 1 }
+              label: { type: string, maxLength: 5000 }
+        templateIds:
+          type: array
+          description: IDs of applicable source templates. Omitted when all templates apply.
+          items: { type: integer, minimum: 1 }
+    TestRailRunCursor:
+      type: object
+      required: [phase, pageOffset, skip, seenActive]
+      additionalProperties: false
+      properties:
+        phase: { type: string, enum: [plans, runs, active] }
+        pageOffset: { type: integer, minimum: 0, maximum: 1000000 }
+        skip: { type: integer, minimum: 0, maximum: 1000000 }
+        seenActive: { type: boolean }
+    TestRailImportCounts:
+      type: object
+      required: [created, updated, unchanged]
+      properties:
+        created: { type: integer, minimum: 0 }
+        updated: { type: integer, minimum: 0 }
+        unchanged: { type: integer, minimum: 0 }
     ProjectCreateRequest:
       type: object
       additionalProperties: false
@@ -13149,7 +14063,7 @@ components:
     TestRunCreate:
       type: object
       description: >
-        Select an active plan or supply a selector. The resolved snapshot must contain
+        Select an active plan, suite, baseline or selector. The resolved snapshot must contain
         1 to 10000 cases. Titles and automation links are captured at creation.
         Later edits to the plan or catalog do not change the run's membership.
       additionalProperties: false
@@ -13157,14 +14071,20 @@ components:
       oneOf:
         - required: [testPlanId]
         - required: [selector]
+        - required: [suiteId]
+        - required: [baselineId]
       properties:
+        suiteId: { type: string, minLength: 1 }
+        baselineId: { type: string, minLength: 1 }
+        configurationIds:
+          { type: array, uniqueItems: true, minItems: 1, maxItems: 100, items: { type: string } }
         name: { $ref: "#/components/schemas/PlanningName" }
         testPlanId: { type: string, minLength: 1, maxLength: 200, pattern: '\S' }
         milestoneId: { type: string, minLength: 1, maxLength: 200, pattern: '\S' }
         selector: { $ref: "#/components/schemas/AutomatedTestSelector" }
     TestRunResult:
       type: string
-      enum: [untested, passed, failed, blocked, skipped]
+      enum: [untested, passed, failed, blocked, skipped, retest]
       description: Manual result for this case in this run, independent of automation history.
     TestRunPatch:
       type: object
@@ -13176,6 +14096,7 @@ components:
       dependentRequired:
         result: [caseId]
         comment: [caseId]
+        files: [caseId]
       if: { required: [caseId] }
       then:
         anyOf:
@@ -13191,6 +14112,17 @@ components:
           description: ID of an open milestone in this project. Send null to detach the run.
         caseId: { type: string, minLength: 1, maxLength: 2048 }
         result: { $ref: "#/components/schemas/TestRunResult" }
+        files:
+          type: array
+          description: Attach up to 2 MiB of decoded data to this history entry.
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required: [name, contentBase64]
+            properties:
+              name: { $ref: "#/components/schemas/PlanningName" }
+              contentBase64: { type: string, contentEncoding: base64 }
         comment:
           type: string
           maxLength: 10000
@@ -13214,6 +14146,12 @@ components:
         createdAt: { type: string, format: date-time }
         testPlanId: { type: string }
         milestoneId: { type: string }
+        context:
+          type: object
+          properties:
+            suiteId: { type: string }
+            baselineId: { type: string }
+            configurations: { type: array, items: { type: object } }
         cases:
           type: array
           minItems: 1
@@ -13325,7 +14263,9 @@ components:
       required: [manualSteps]
       additionalProperties: false
       description: >
-        A reusable step contains only manualSteps with one item. A template can include
+        A locally authored reusable step contains one manual step. Imported TestRail groups
+        may contain up to 500 steps, and the API preserves the group's content on rename or archive.
+        A template can include
         authored fields and up to 500 steps. Text templates allow at most one step.
         The library stores no file contents or automation links.
       properties:
@@ -13361,7 +14301,18 @@ components:
       type: object
       required: [id, projectId, name, kind, content, archived, actorId, updatedAt]
       properties:
-        id: { type: string, format: uuid }
+        id: { type: string }
+        testRail:
+          type: object
+          required: [sourceProjectId, sourceId, digest]
+          properties:
+            sourceProjectId: { type: integer, minimum: 1 }
+            sourceId: { type: integer, minimum: 1 }
+            digest: { type: string }
+            isDefault: { type: boolean }
+            fieldIds:
+              type: array
+              items: { type: integer, minimum: 1 }
         projectId: { type: string }
         name: { $ref: "#/components/schemas/PlanningName" }
         kind: { type: string, enum: [step, template] }
@@ -13617,6 +14568,40 @@ components:
           $ref: "#/components/schemas/TestCaseManualSteps"
         caseFiles:
           $ref: "#/components/schemas/TestCaseFiles"
+        testRailAuthoring:
+          type: object
+          required: [fields, sharedSteps]
+          properties:
+            template:
+              type: object
+              required: [id, templateId, name]
+              properties:
+                id: { type: string }
+                templateId: { type: integer, minimum: 1 }
+                name: { type: string }
+            fields:
+              type: array
+              items:
+                type: object
+                required: [id, fieldId, key]
+                properties:
+                  id: { type: string }
+                  fieldId: { type: integer, minimum: 1 }
+                  key: { type: string }
+                  optionIds:
+                    type: array
+                    items: { type: integer, minimum: 1 }
+            sharedSteps:
+              type: array
+              items:
+                type: object
+                required: [id, sharedStepId, name, stepIndex, count]
+                properties:
+                  id: { type: string }
+                  sharedStepId: { type: integer, minimum: 1 }
+                  name: { type: string }
+                  stepIndex: { type: integer, minimum: 0 }
+                  count: { type: integer, minimum: 1 }
         previousWorkflowStatus:
           type: string
           enum: [draft, active]

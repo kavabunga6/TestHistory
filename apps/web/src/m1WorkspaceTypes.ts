@@ -360,6 +360,7 @@ export type TestResult = {
   canEdit?: boolean;
   precondition?: string;
   caseProperties?: CaseProperties;
+  testRailAuthoring?: import("@testhistory/contracts").TestRailCaseAuthoring;
   caseUpdatedAt?: string;
   caseFiles?: TestCaseFile[];
   manualSteps?: Array<{ action: string; expected: string }>;

@@ -99,13 +99,13 @@ function BatchDialog({
           </button>
         ) : (
           <button type="submit" className="runs-primary" disabled={!allow}>
-            {labels[action]} · {count}
+            {labels[action]} ({count})
           </button>
         )
       }
     >
       <p className="case-batch__names">
-        <strong>Выбрано · {count}</strong>
+        <strong>Выбрано ({count})</strong>
         {" — "}
         {batch.items
           .slice(0, 3)
@@ -374,7 +374,7 @@ export function useCaseSelection(props: SelectionProps) {
             type="checkbox"
             onChange={(event) => check(editable, event.target.checked)}
           />
-          {count ? <strong aria-live="polite">Выбрано · {count}</strong> : "Выбрать страницу"}
+          {count ? <strong aria-live="polite">Выбрано ({count})</strong> : "Выбрать страницу"}
         </label>
         {collecting ? (
           <button type="button" onClick={() => request.current?.abort()}>
@@ -385,7 +385,7 @@ export function useCaseSelection(props: SelectionProps) {
             <>
               {total > visible.length && count < total && total <= 10000 && (
                 <button type="button" disabled={disabled} onClick={() => void selectAll()}>
-                  Выбрать все · {total}
+                  Выбрать все ({total})
                 </button>
               )}
               {!archived && (
@@ -441,12 +441,11 @@ export function useCaseSelection(props: SelectionProps) {
       {report && (
         <div className="case-batch__summary" role="status">
           <div>
-            Изменено · {report.changed}
-            {" · "}Без изменений · {report.skipped}
-            {report.remaining.length > 0 && " · Не обработано · " + report.remaining.length}
+            Изменено ({report.changed}){" · "}Без изменений ({report.skipped})
+            {report.remaining.length > 0 && " · Не обработано (" + report.remaining.length + ")"}
             {report.failures.length > 0 && (
               <details open>
-                <summary>Ошибки · {report.failures.length}</summary>
+                <summary>Ошибки ({report.failures.length})</summary>
                 {report.failures.map((item) => (
                   <p key={item.id}>
                     <strong>{item.name}</strong> — {item.message}

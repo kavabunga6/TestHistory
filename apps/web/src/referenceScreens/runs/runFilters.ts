@@ -112,8 +112,12 @@ export const selectorLabel = (selector: Selector) =>
     .filter(Boolean)
     .join(" · ");
 
+export function needsRepeat({ result }: TestRun["cases"][number]) {
+  return result === "failed" || result === "blocked" || result === "retest";
+}
+
 export function runProgress(runs: TestRun[]) {
-  const counts = { passed: 0, failed: 0, blocked: 0, skipped: 0, untested: 0 };
+  const counts = { passed: 0, failed: 0, blocked: 0, skipped: 0, untested: 0, retest: 0 };
   let total = 0;
   for (const run of runs) {
     total += run.cases.length;
@@ -124,5 +128,5 @@ export function runProgress(runs: TestRun[]) {
   const percent = total
     ? Math.min(counts.untested ? 99 : 100, Math.round((done / total) * 100))
     : 0;
-  return { counts, done, total, issues: counts.failed + counts.blocked, percent };
+  return { counts, done, total, issues: counts.failed + counts.blocked + counts.retest, percent };
 }

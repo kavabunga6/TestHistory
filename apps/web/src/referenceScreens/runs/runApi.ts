@@ -1,4 +1,5 @@
 import { getJson, requestJson } from "../../apiHttp.js";
+import type { TestRailResultSource } from "@testhistory/contracts";
 import type { TestPlanReadModel } from "../../automationApi.js";
 
 export type Selector = TestPlanReadModel["selector"];
@@ -6,6 +7,8 @@ export type RunStatus = "open" | "closed";
 export type Milestone = {
   id: string;
   name: string;
+  testRail?: { milestoneId: number };
+  parentId?: string;
   description?: string;
   dueDate?: string;
   status: RunStatus;
@@ -17,10 +20,17 @@ export const verdicts = {
   passed: "Пройден",
   failed: "Провален",
   blocked: "Блокирован",
+  retest: "Перепроверить",
   skipped: "Пропущен"
 };
 export type Verdict = keyof typeof verdicts;
 export type RunCase = RunItem & { result: Verdict; comment?: string };
+export type RailTest = Pick<
+  TestRailResultSource,
+  "testId" | "statusId" | "status" | "assignedTo" | "assignedToName"
+> & {
+  caseId: number;
+};
 export type TestRun = {
   id: string;
   name: string;
@@ -29,7 +39,58 @@ export type TestRun = {
   milestoneId?: string;
   testPlanId?: string;
   cases: RunCase[];
+  context?: {
+    baselineId?: string;
+    configurations?: { group: string; name: string }[];
+    testRail?: {
+      runId: number;
+      planId?: number;
+      config?: string;
+      createdByName?: string;
+      tests: RailTest[];
+    };
+  };
 };
+
+export function planLabel(plan: TestPlanReadModel) {
+  return plan.testRail ? plan.name + " · TestRail P" + plan.testRail.planId : plan.name;
+}
+
+export function milestoneLabel(milestone: Milestone) {
+  return milestone.testRail
+    ? milestone.name + " · TestRail M" + milestone.testRail.milestoneId
+    : milestone.name;
+}
+
+export function assignedToLabel({
+  assignedTo,
+  assignedToName
+}: Pick<RailTest, "assignedTo" | "assignedToName">) {
+  if (assignedToName)
+    return "Исполнитель · " + assignedToName + (assignedTo ? " (#" + assignedTo + ")" : "");
+  if (assignedTo) return "Назначено #" + assignedTo;
+}
+
+export function runSourceLabel(run: TestRun) {
+  const source = run.context?.testRail;
+  return (
+    source &&
+    [
+      "TestRail R" + source.runId,
+      source.planId && "P" + source.planId,
+      source.config,
+      source.createdByName && "Автор · " + source.createdByName
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  );
+}
+
+export function customStatus({ statusId, status }: Pick<RailTest, "statusId" | "status">) {
+  if (statusId !== undefined && statusId > 5)
+    return (status || "Статус TestRail") + " (#" + statusId + ")";
+}
+
 export type RunChange = {
   status?: RunStatus;
   milestoneId?: string | null;
@@ -75,7 +136,7 @@ export async function loadPlans(projectId: string) {
         "/test-plans?limit=200" +
         (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")
     );
-    all.push(...page.items.filter((plan) => plan.status !== "archived"));
+    all.push(...page.items.filter((plan) => plan.status !== "archived" || plan.testRail));
     if (page.nextCursor === cursor) break;
     cursor = page.nextCursor;
   } while (cursor);

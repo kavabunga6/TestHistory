@@ -104,9 +104,20 @@ Run the normal migration job before updating the API and worker.
 | 0005–0006                    | Existing single links backfilled into ordered automation IDs, optional file step index |
 | 0007                         | Project library and case revision snapshots                                            |
 | 0008                         | Multiple automation targets in a run snapshot                                          |
+| 0009                         | Per-user dashboard preferences                                                         |
 
-Check the migration ledger through `202612160008_test_run_automation_ids`. Rerun the job on
-the copy and verify that checksums match. Exercise the [case-to-run walkthrough](local-development.md#try-test-management).
+Check the migration ledger through `202612210001_testrail_jobs`. The preceding migration
+`202612200005_testrail_fields` adds the `testrail_fields` table and project index for imported
+case field definitions. Verify suite baselines,
+configuration groups, manual result history and attached files using the [inventory API](testrail.md#сущности-testhistory).
+Preview the same TestRail project after a restart. Confirm stable plan and run IDs and no new events for unchanged result histories.
+Verify that inherited milestones, project users and downloaded result attachments survive a history refresh.
+Select cases and [fields, templates and shared steps](testrail.md#пользовательские-поля-шаблоны-и-общие-шаги)
+in the same job. Restart the API, read the field directory and check a case with a linked
+multi-step group. Preview the same data again. Unchanged data should produce no new library
+items or case revisions.
+File deployments must back up the matching `.objects` directory with the store snapshot.
+Rerun the job on the copy and verify that checksums match. Exercise the [case-to-run walkthrough](local-development.md#try-test-management).
 Restart the API and verify the file bytes, step order, revision comparison, both automation
 links, milestone date and grades for two different cases. Reimport a launch and check that
 manually edited fields survive. Repeat the check for an older case with one automation link.
@@ -116,6 +127,56 @@ For concurrent editing, test stale writes from two sessions on the target topolo
 case serialization alone cannot protect edits routed to different API replicas. If validation
 fails, stop the rollout and restore the matching database and application build on the test copy
 before trying again. Never rewrite a migration already applied to a shared database.
+
+### TestRail background imports and recovery
+
+`202612210001_testrail_jobs` adds two PostgreSQL tables. `testrail_jobs` stores each job's
+stage, cursor, progress, issue log and worker lease. A partial unique index allows one running
+job per destination project across API replicas. `testrail_assets` holds the source archive,
+including attachment bytes. Back up both tables with the project data at the same recovery
+point. Restrict backup access because the archive can contain project and user data.
+
+The API process runs the import. Closing the browser leaves the job running. With the file
+driver, use one API process and keep the snapshot and its `.objects` directory together.
+Older version 1 snapshots load with an empty job history. Memory mode loses jobs on exit.
+
+Set `TESTHISTORY_INTEGRATION_MASTER_KEY` on every API replica before enabling durable imports.
+Use the existing integration key if configured. Otherwise generate at least 32 random characters
+with a secret manager. Compose passes this variable to the API. In Kubernetes, add the same key
+to the `testhistory-runtime` Secret. Keep a recoverable copy outside the application database,
+snapshots and logs. All API replicas must use the same key and outbound host allowlist.
+Changing this key also affects existing encrypted webhook secrets.
+
+The private job record contains the TestRail URL, login and API key encrypted together using
+AES-256-GCM. Authenticated data binds the connection to the job, destination, source, grant,
+mode and stages. Manual pauses and retryable failures retain the encrypted connection.
+Completion, including completion with issues, removes it. Backups can contain earlier versions.
+After `202612210001_testrail_jobs` the encrypted fields fit the existing job record. Jobs
+created without a saved connection need credentials once when resumed. A TestRail 401 or 403
+that stops a job, or revoked project access, clears the saved connection. A different operator
+or a project token also needs to supply a connection for manual resume.
+
+1. A graceful API shutdown releases running jobs at the last confirmed batch. Startup and
+   periodic scans claim eligible jobs using version checks. Manually paused, failed and
+   completed jobs stay stopped. A preview never automatically becomes a write operation.
+2. After a crash, PostgreSQL replicas wait for the prior four-minute lease to expire. Scans
+   run every ten seconds and respect the four-worker limit. The single file-store process
+   can recover immediately. The last unconfirmed batch may replay. Stable source IDs
+   prevent duplicate rows. Preview jobs can reread earlier pages to rebuild temporary links.
+3. If recovery pauses, check the project, the initiating account or token, the master key
+   and the TestRail Server allowlist. The API must be able to resolve the account or token
+   on the recovering replica. An unavailable or revoked grant stops the job. Restore access,
+   then resume the same job. Supply credentials for the original installation when prompted.
+   Never enter the server master key into the TestRail form.
+4. To check recovery on a staging copy, start a multi-batch preview and record its ID and
+   confirmed batch count. Close the tab and restart the API before the preview finishes.
+   Open the [job log](testrail.md#прогресс-и-журнал). Look for `recovered` on the same ID,
+   a nondecreasing batch count and unchanged destination data. Repeat with a manually
+   paused job and confirm it stays paused. After an approved import, preview unchanged
+   data again and check for duplicate cases and result attempts.
+5. Review the issue log, verify the imported links and download a sample archived file.
+   If a restore is necessary, stop writes and restore the whole project backup with the
+   matching application version. Restoring a checkpoint independently can skip missing rows.
 
 ## Enterprise Auth And Audit
 

@@ -276,6 +276,7 @@ export function toPersistentTestCase(testCase: TestCaseRecord): PersistentTestCa
     ...(testCase.precondition !== undefined ? { precondition: testCase.precondition } : {}),
     ...(testCase.manualSteps !== undefined ? { manualSteps: testCase.manualSteps } : {}),
     ...(testCase.caseProperties !== undefined ? { caseProperties: testCase.caseProperties } : {}),
+    ...(testCase.testRailImport ? { testRailImport: testCase.testRailImport } : {}),
     ...(testCase.caseFiles !== undefined ? { caseFiles: testCase.caseFiles } : {}),
     ...(testCase.allureId !== undefined ? { allureId: testCase.allureId } : {}),
     name: testCase.name,

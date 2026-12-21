@@ -90,6 +90,9 @@
 .runs-page :is(.runs-track, .runs-outcomes) > .skipped {
   --outcome-color: #9981ce;
 }
+.runs-page :is(.runs-track, .runs-outcomes) > .retest {
+  --outcome-color: #4481d5;
+}
 .runs-page :is(.runs-track, .runs-outcomes) > .untested {
   --outcome-color: #e0e7f2;
 }
@@ -115,7 +118,7 @@
 }
 .runs-outcomes {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
 }
 .runs-page .runs-outcomes > * {
@@ -194,7 +197,7 @@
     padding: 6px 7px;
     text-align: center;
   }
-  .runs-outcomes > :last-child {
+  .runs-outcomes > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
   .runs-outcomes strong {
@@ -293,12 +296,8 @@
   .runs-row .runs-rest {
     min-width: 0;
   }
-  .runs-marks button {
-    padding-inline: 3px;
-  }
 }
 @container run-content (max-width: 16em) {
-  .runs-marks,
   .runs-index-header .runs-tabs {
     grid-template-columns: minmax(0, 1fr);
   }

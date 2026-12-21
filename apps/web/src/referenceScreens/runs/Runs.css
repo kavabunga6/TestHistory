@@ -342,6 +342,40 @@
   background: #f1ecff;
   color: #6848a1;
 }
+.runs-ui :is(.runs-verdict, button[aria-pressed="true"]).retest,
+.runs-marks button.retest:enabled:hover {
+  background: #e8f1ff;
+  color: #184894;
+}
+.runs-log {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--management-line);
+}
+.runs-log article {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.runs-log .runs-link {
+  text-align: start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.runs-log article ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-inline-start: 2em;
+  max-width: 100%;
+}
+.runs-log p {
+  white-space: pre-wrap;
+  margin: 0;
+}
 .runs-empty {
   display: grid;
   place-items: center;
@@ -553,12 +587,11 @@
     flex-basis: 100%;
   }
   .runs-marks {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
   }
-  .runs-marks .untested {
-    grid-column: 1/-1;
+  .runs-marks button {
+    /* Fit at most two verdicts per row and let a lone button fill the row. */
+    flex: 1 1 max(10em, 40%);
   }
 }
 @media (max-width: 620px) {

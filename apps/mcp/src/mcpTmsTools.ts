@@ -292,7 +292,7 @@ export const tmsDefinitions = {
       status: lifecycle,
       milestoneId: { anyOf: [id, { type: "null" }] },
       caseId: tmsId,
-      result: oneOf("untested", "passed", "failed", "blocked", "skipped"),
+      result: oneOf("untested", "passed", "failed", "blocked", "skipped", "retest"),
       comment: text(10000)
     },
     ["runId"]

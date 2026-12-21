@@ -9,6 +9,7 @@ const labels = {
   passed: "Пройдено",
   failed: "Провалено",
   blocked: "Блокировано",
+  retest: "На ретест",
   skipped: "Пропущено",
   untested: "Без проверки"
 };

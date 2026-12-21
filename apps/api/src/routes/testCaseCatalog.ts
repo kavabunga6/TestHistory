@@ -45,6 +45,7 @@ function summarizeRecord(record: TestCaseRecord, automation?: TestCaseSummary): 
   const metadata = { ...record };
   if (record.manual && record.automationId) metadata.automationIds = automationIds(record);
   delete metadata.caseFiles;
+  delete metadata.testRailImport;
   return {
     ...(automation ?? {
       historyIds: [],
