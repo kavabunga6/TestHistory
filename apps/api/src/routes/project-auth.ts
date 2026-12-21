@@ -244,7 +244,14 @@ function hashApiTokenSecret(secret: string): string {
   return `sha256:${createHash("sha256").update(secret).digest("hex")}`;
 }
 
-function projectMemberships(
+export function projectTokenId(request: FastifyRequest, project: Project) {
+  const token = parseBearerToken(request.headers.authorization);
+  if (!token) return;
+  const hash = hashApiTokenSecret(token);
+  return project.accessSettings?.apiTokens.find((item) => item.secretHash === hash)?.id;
+}
+
+export function projectMemberships(
   project: Project
 ): Array<{ role: ProjectRole; status: string; subject: string }> {
   return (
@@ -258,7 +265,7 @@ function projectMemberships(
   );
 }
 
-function principalMembership(project: Project, userId: string, email: string) {
+export function principalMembership(project: Project, userId: string, email: string) {
   return projectMemberships(project).find(
     (item) =>
       item.status === "active" && (item.subject === userId || item.subject.toLowerCase() === email)

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { launchChromiumWithFallback } from "./playwright-browser.mjs";
 import { checkCaseSearchDialogs, fixedBounds } from "./check-case-dialogs.mjs";
 import { checkDashboardPreferences } from "./guard-ui-interactions-dashboard.mjs";
+import { checkTestRail, checkManualHistory } from "./check-testrail.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,7 +44,9 @@ try {
   });
 
   await page.goto(`${baseUrl}/#settings/integrations`, { waitUntil: "domcontentloaded" });
-  await expectVisibleText(page, "Провайдеры ссылок");
+  await page.getByRole("button", { name: "Интеграции", pressed: true, exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Провайдеры ссылок", exact: true }).waitFor();
+  await checkTestRail(page);
   await expectCount(page, ".project-settings__integrations-table-row", 1);
 
   await page.getByRole("button", { name: "Добавить" }).click();
@@ -138,6 +141,7 @@ try {
     )}`
   );
 
+  await checkManualHistory(page, baseUrl);
   await checkCaseEditor(page);
   await checkDashboardPreferences(page, baseUrl);
   await browser.close();

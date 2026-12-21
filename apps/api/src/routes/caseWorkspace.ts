@@ -11,6 +11,7 @@ import { caseContentError, casePropertiesSchema } from "./testCaseProperties.js"
 function snapshot(record: TestCaseRecord) {
   const omit = new Set([
     "historyVersions",
+    "testRailImport",
     "createdAt",
     "updatedAt",
     "id",
@@ -19,11 +20,14 @@ function snapshot(record: TestCaseRecord) {
     "editedFields",
     "previousWorkflowStatus"
   ]);
-  return structuredClone(
-    Object.fromEntries(
+  return structuredClone({
+    ...Object.fromEntries(
       Object.entries(record).filter(([field, value]) => !omit.has(field) && value !== undefined)
-    )
-  ) as Record<string, unknown>;
+    ),
+    ...(record.testRailImport?.authoring
+      ? { testRailAuthoring: record.testRailImport.authoring }
+      : {})
+  }) as Record<string, unknown>;
 }
 
 export async function collectCaseRevisions(
@@ -135,9 +139,12 @@ async function validateLibraryInput(request: FastifyRequest, reply: FastifyReply
     return reply.code(400).send({ message: "Invalid library field or value" });
 }
 
-function valid(item: Entry) {
+function valid(item: Entry, importedGroup = false) {
   const steps = item.content.manualSteps;
-  if (item.kind === "step" && (steps.length !== 1 || Object.keys(item.content).length !== 1))
+  if (
+    item.kind === "step" &&
+    ((importedGroup ? !steps.length : steps.length !== 1) || Object.keys(item.content).length !== 1)
+  )
     return false;
   if (item.content.caseProperties?.template === "text" && steps.length > 1) return false;
   return steps.map((s) => s.action).join("\n").length <= 50000;
@@ -146,7 +153,8 @@ function valid(item: Entry) {
 export function registerCaseWorkspace(app: FastifyInstance, store: AppStore) {
   const repo = store.repositories.caseAuthoring;
   async function saveItem(item: CaseLibraryItem, previous?: CaseLibraryItem) {
-    await repo.saveLibrary(item);
+    if (previous?.testRail) await repo.saveLibrary(item, previous.updatedAt);
+    else await repo.saveLibrary(item);
     try {
       store.flushPersistence?.();
     } catch (error) {
@@ -227,11 +235,23 @@ export function registerCaseWorkspace(app: FastifyInstance, store: AppStore) {
           ...item,
           ...request.body,
           name: request.body.name?.trim() ?? item.name,
-          updatedAt: new Date().toISOString(),
+          updatedAt: new Date(Math.max(Date.now(), Date.parse(item.updatedAt) + 1)).toISOString(),
           actorId: actorIdHeader(request) ?? "system"
         };
-        if (!valid(next)) return reply.code(400).send({ message: "Invalid step or template" });
-        await saveItem(next, item);
+        const group =
+          !!item.testRail && item.kind === "step" && item.content.manualSteps.length > 1;
+        if (
+          !valid(next, group) ||
+          (group && request.body.content && !isDeepStrictEqual(request.body.content, item.content))
+        )
+          return reply.code(400).send({ message: "Invalid step or template" });
+        try {
+          await saveItem(next, item);
+        } catch (error) {
+          if (error instanceof Error && error.message === "Library version conflict")
+            return reply.code(409).send({ message: "Library item has changed" });
+          throw error;
+        }
         return next;
       });
     }

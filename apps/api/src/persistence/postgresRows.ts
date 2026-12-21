@@ -161,6 +161,7 @@ export type TestCaseRow = {
   precondition: string | null;
   manual_steps: NonNullable<PersistentTestCase["manualSteps"]> | null;
   case_properties: PersistentTestCase["caseProperties"] | null;
+  testrail_import: PersistentTestCase["testRailImport"] | null;
   automation_ids: string[];
   case_files: PersistentTestCase["caseFiles"] | null;
   allure_id: string | null;

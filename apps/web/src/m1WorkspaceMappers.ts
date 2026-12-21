@@ -183,6 +183,7 @@ export function mapApiTestCaseSummary(
     ...(metadata?.automationIds !== undefined ? { automationIds: metadata.automationIds } : {}),
     ...(metadata?.precondition !== undefined ? { precondition: metadata.precondition } : {}),
     ...(metadata?.caseProperties !== undefined ? { caseProperties: metadata.caseProperties } : {}),
+    ...(metadata?.testRailAuthoring ? { testRailAuthoring: metadata.testRailAuthoring } : {}),
     ...(metadata?.updatedAt ? { caseUpdatedAt: metadata.updatedAt } : {}),
     ...(metadata?.manualSteps !== undefined ? { manualSteps: metadata.manualSteps } : {}),
     ...(metadata?.previousWorkflowStatus !== undefined

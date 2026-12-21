@@ -2,6 +2,8 @@ import type { ArtifactDescriptor, ArtifactObjectStorePort } from "@testhistory/a
 import type {
   AllureStatus,
   DashboardPreferences,
+  TestRailAsset,
+  TestRailField,
   UploadResultReferenceReadModel
 } from "@testhistory/contracts";
 import {
@@ -296,6 +298,8 @@ export type AppStore = {
   launches: Map<string, DomainLaunch>;
   testCases: Map<string, TestCaseRecord>;
   caseLibrary: Map<string, import("@testhistory/domain").CaseLibraryItem>;
+  railFields: Map<string, TestRailField>;
+  caseFolderSets: Map<string, { projectId: string; sourceId: string; paths: string[] }>;
   caseRevisions: Map<string, import("@testhistory/domain").CaseRevision>;
   dashboards: Map<string, DashboardRecord>;
   dashboardPreferences: Map<string, DashboardPreferences>;
@@ -308,6 +312,15 @@ export type AppStore = {
   cleanupRules: Map<string, PersistentCleanupRule>;
   testPlans: Map<string, TestPlan>;
   testRuns: Map<string, TestRun>;
+  testSuites: Map<string, import("@testhistory/domain").TestSuite>;
+  configurationGroups: Map<string, import("@testhistory/domain").ConfigurationGroup>;
+  suiteBaselines: Map<string, import("@testhistory/domain").SuiteBaseline>;
+  manualResults: Map<string, import("@testhistory/domain").ManualResult[]>;
+  manualResultFiles: Map<string, string>;
+  railUsers: Map<string, import("@testhistory/domain").RailUser>;
+  railFiles: Map<string, import("@testhistory/domain").RailFile>;
+  railJobs: Map<string, import("@testhistory/domain").RailJobRecord>;
+  railAssets: Map<string, TestRailAsset>;
   milestones: Map<string, Milestone>;
   automationJobs: Map<string, AutomationJob>;
   integrationDeliveries: Map<string, PersistentIntegrationDelivery>;
@@ -329,6 +342,8 @@ export function createAppStore(): AppStore {
     launches: new Map(),
     testCases: new Map(),
     caseLibrary: new Map(),
+    railFields: new Map(),
+    caseFolderSets: new Map(),
     caseRevisions: new Map(),
     dashboards: new Map(),
     dashboardPreferences: new Map(),
@@ -341,6 +356,15 @@ export function createAppStore(): AppStore {
     cleanupRules: new Map(),
     testPlans: new Map(),
     testRuns: new Map(),
+    testSuites: new Map(),
+    configurationGroups: new Map(),
+    suiteBaselines: new Map(),
+    manualResults: new Map(),
+    manualResultFiles: new Map(),
+    railUsers: new Map(),
+    railFiles: new Map(),
+    railJobs: new Map(),
+    railAssets: new Map(),
     milestones: new Map(),
     automationJobs: new Map(),
     integrationDeliveries: new Map(),

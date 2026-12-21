@@ -1,3 +1,4 @@
+import type { TestRailField } from "@testhistory/contracts";
 import type {
   CaseAuthoringRepository,
   CaseCoverageChange,
@@ -5,6 +6,7 @@ import type {
   CaseRevision,
   CaseRevisionInfo
 } from "@testhistory/domain";
+import { validateRailFields } from "../railInventory.js";
 import type { PostgresPersistenceConfig, PostgresQueryable } from "./postgres.js";
 import { stringifyJson, table } from "./postgresRepositoryHelpers.js";
 
@@ -36,8 +38,43 @@ export function createCaseAuthoringRepository(
   config: PostgresPersistenceConfig
 ): CaseAuthoringRepository {
   const library = table(config, "case_library"),
+    railFields = table(config, "testrail_fields"),
     revisions = table(config, "case_revisions");
   return {
+    async listFolderSets(projectId) {
+      const { rows } = await db.query<{ sourceId: string; paths: string[] }>(
+        `SELECT source_id AS "sourceId", paths FROM ${table(config, "case_folder_sets")} WHERE project_id=$1`,
+        [projectId]
+      );
+      return rows;
+    },
+    async saveFolderSet(projectId, sourceId, paths) {
+      await db.query(
+        `INSERT INTO ${table(config, "case_folder_sets")}(project_id,source_id,paths) VALUES ($1,$2,$3::text[])
+          ON CONFLICT (project_id,source_id) DO UPDATE SET paths=EXCLUDED.paths`,
+        [projectId, sourceId, paths]
+      );
+    },
+    async listRailFields(projectId) {
+      const { rows } = await db.query<{ item: TestRailField }>(
+        `SELECT item FROM ${railFields} WHERE project_id=$1 ORDER BY id`,
+        [projectId]
+      );
+      return rows.map(({ item }) => item);
+    },
+    async saveRailFields(items) {
+      if (!items.length) return;
+      validateRailFields(items);
+      const saved = await db.query(
+        `INSERT INTO ${railFields}(project_id,id,source_project_id,field_id,item)
+         SELECT $1,d.data->>'id',$2,(d.data->>'fieldId')::bigint,d.data
+         FROM jsonb_array_elements($3::jsonb) AS d(data)
+         ORDER BY d.data->>'id'
+         ON CONFLICT (id) DO UPDATE SET item=EXCLUDED.item`,
+        [items[0]!.projectId, items[0]!.sourceProjectId, stringifyJson(items)]
+      );
+      if (saved.rowCount !== items.length) throw new Error("TestRail field identity conflict");
+    },
     async listLibrary(projectId) {
       const { rows } = await db.query<{ item: CaseLibraryItem }>(
         `SELECT item FROM ${library} WHERE project_id=$1 ORDER BY item->>'updatedAt' DESC, id`,
@@ -45,12 +82,22 @@ export function createCaseAuthoringRepository(
       );
       return rows.map(({ item }) => item);
     },
-    async saveLibrary(item) {
-      await db.query(
-        `INSERT INTO ${library}(project_id,id,item) VALUES ($1,$2,$3::jsonb)
-     ON CONFLICT (project_id,id) DO UPDATE SET item=EXCLUDED.item`,
-        [item.projectId, item.id, stringifyJson(item)]
-      );
+    async saveLibrary(item, expectedUpdatedAt) {
+      const params = [item.projectId, item.id, stringifyJson(item)];
+      const saved =
+        typeof expectedUpdatedAt === "string"
+          ? await db.query(
+              `UPDATE ${library} SET item=$3::jsonb
+           WHERE project_id=$1 AND id=$2 AND item->>'updatedAt'=$4`,
+              [...params, expectedUpdatedAt]
+            )
+          : await db.query(
+              `INSERT INTO ${library}(project_id,id,item) VALUES ($1,$2,$3::jsonb)
+           ON CONFLICT (project_id,id) DO ${expectedUpdatedAt === null ? "NOTHING" : "UPDATE SET item=EXCLUDED.item"}`,
+              params
+            );
+      if (expectedUpdatedAt !== undefined && saved.rowCount !== 1)
+        throw new Error("Library version conflict");
     },
     async hasRevisions(projectId, caseId) {
       const { rows } = await db.query(

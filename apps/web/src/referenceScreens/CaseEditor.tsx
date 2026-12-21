@@ -507,6 +507,7 @@ function EditorSession({
               />
             </label>
             <CaseCustomFields
+              projectId={projectId}
               initial={initial?.customFields}
               initialRows={restored?.rows}
               error={fieldError}

@@ -17,11 +17,14 @@ import { RunBuilder, type BuilderInput } from "./RunBuilder.js";
 import { RunDialog } from "./RunDialog.js";
 import { RunExecution } from "./RunExecution.js";
 import { Progress, RunOverview } from "./RunOverview.js";
-import { isDynamic, runProgress, selectorLabel } from "./runFilters.js";
+import { isDynamic, needsRepeat, runProgress, selectorLabel } from "./runFilters.js";
 import {
   loadMilestones,
   loadPlans,
   loadRuns,
+  milestoneLabel,
+  planLabel,
+  runSourceLabel,
   saveMilestone,
   type Milestone,
   type TestRun
@@ -204,21 +207,32 @@ export function RunsScreen({
   }, [tab]);
   const run = data?.runs.find((r) => r.id === route);
   const { plans = [], runs = [], milestones = [], writable = false } = data ?? {};
+  const milestoneLabels = new Map(milestones.map((m) => [m.id, milestoneLabel(m)]));
+  const planDetails = (plan: TestPlanReadModel) =>
+    [
+      plan.testRail?.createdByName && "Автор · " + plan.testRail.createdByName,
+      plan.testRail?.localMilestoneId && milestoneLabels.get(plan.testRail.localMilestoneId)
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const matches = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
   const byStatus = (closed: boolean) => status === "all" || (status === "closed") === closed;
   const filteredRuns = runs.filter(
     (r) =>
-      matches(r.name) &&
+      matches([r.name, runSourceLabel(r)].join(" ")) &&
       byStatus(r.status === "closed") &&
       (!milestone || r.milestoneId === milestone) &&
       (!planId || r.testPlanId === planId) &&
-      (!hasIssues || r.cases.some((c) => c.result === "failed" || c.result === "blocked"))
+      (!hasIssues || r.cases.some(needsRepeat))
   );
+  const planStatus = status === "open" ? "active" : status === "closed" ? "disabled" : status;
   const filteredPlans = plans.filter(
-    (p) => matches(p.name + " " + selectorLabel(p.selector)) && byStatus(p.status !== "active")
+    (p) =>
+      matches([planLabel(p), selectorLabel(p.selector), planDetails(p)].join(" ")) &&
+      (planStatus === "all" || p.status === planStatus)
   );
   const filteredMilestones = milestones.filter(
-    (m) => matches(m.name) && byStatus(m.status === "closed")
+    (m) => matches(milestoneLabel(m)) && byStatus(m.status === "closed")
   );
   const updatePlan = (p: TestPlanReadModel) =>
     setData((prev) => (prev ? { ...prev, plans: replace(prev.plans, p) } : prev));
@@ -354,6 +368,9 @@ export function RunsScreen({
                 <option value="all">Все статусы</option>
                 <option value="open">{tab === "plans" ? "Активные" : "В работе"}</option>
                 <option value="closed">{tab === "plans" ? "Выключенные" : "Завершённые"}</option>
+                {tab === "plans" && plans.some((p) => p.status === "archived") && (
+                  <option value="archived">В архиве</option>
+                )}
               </select>
               {!tab && (
                 <>
@@ -365,7 +382,7 @@ export function RunsScreen({
                     <option value="">Все майлстоуны</option>
                     {milestones.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.name}
+                        {milestoneLabel(m)}
                       </option>
                     ))}
                   </select>
@@ -377,7 +394,7 @@ export function RunsScreen({
                     <option value="">Все планы</option>
                     {plans.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name}
+                        {planLabel(p)}
                       </option>
                     ))}
                   </select>
@@ -430,7 +447,6 @@ export function RunsScreen({
               <ul className="runs-list">
                 {!tab &&
                   filteredRuns.map((item) => {
-                    const linked = milestones.find((m) => m.id === item.milestoneId);
                     const plan = plans.find((p) => p.id === item.testPlanId);
                     const stats = runProgress([item]);
                     return (
@@ -439,7 +455,12 @@ export function RunsScreen({
                           <div className="runs-copy">
                             <strong>{item.name}</strong>
                             <small>
-                              {[date(item.createdAt), linked?.name, plan?.name]
+                              {[
+                                date(item.createdAt),
+                                item.milestoneId && milestoneLabels.get(item.milestoneId),
+                                plan?.name,
+                                runSourceLabel(item)
+                              ]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </small>
@@ -466,17 +487,19 @@ export function RunsScreen({
                     <li key={p.id}>
                       <div className="runs-between">
                         <div className="runs-copy">
-                          <strong>{p.name}</strong>
+                          <strong>{planLabel(p)}</strong>
                           <small>
                             {isDynamic(p.selector) ? "Динамический" : "Фиксированный"} ·{" "}
                             {selectorLabel(p.selector)}
                           </small>
+                          {planDetails(p) && <small>{planDetails(p)}</small>}
                         </div>
                         <div className="runs-actions">
+                          {p.status === "archived" && <span className="runs-badge">В архиве</span>}
                           <button type="button" onClick={() => showRuns("", p.id)}>
-                            Прогоны · {runs.filter((r) => r.testPlanId === p.id).length}
+                            Прогоны ({runs.filter((r) => r.testPlanId === p.id).length})
                           </button>
-                          {writable && (
+                          {writable && p.status !== "archived" && (
                             <>
                               <button
                                 type="button"
@@ -512,11 +535,13 @@ export function RunsScreen({
                 {tab === "milestones" &&
                   filteredMilestones.map((m) => {
                     const group = runs.filter((r) => r.milestoneId === m.id);
+                    const parent = m.parentId && milestoneLabels.get(m.parentId);
                     return (
                       <li key={m.id}>
                         <div className="runs-between">
                           <div className="runs-copy">
-                            <strong>{m.name}</strong>
+                            <strong>{milestoneLabel(m)}</strong>
+                            {parent && <small>Родительский майлстоун · {parent}</small>}
                             <div className="runs-actions">
                               <span className={"runs-badge " + m.status}>
                                 {m.status === "open" ? "В работе" : "Завершён"}
@@ -532,7 +557,7 @@ export function RunsScreen({
                           <Progress stats={runProgress(group)} />
                           <div className="runs-actions">
                             <button type="button" onClick={() => showRuns(m.id)}>
-                              Прогоны · {group.length}
+                              Прогоны ({group.length})
                             </button>
                             {writable && (
                               <button

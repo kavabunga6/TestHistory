@@ -9,6 +9,17 @@ import type { FastifyInstance } from "fastify";
 import type { AppStore } from "../store.js";
 import { resolveCaseSelector } from "./caseSelector.js";
 import {
+  legacyResult,
+  selectConfigurations,
+  type RunContext,
+  type ManualResult,
+  type ResultFile
+} from "@testhistory/domain";
+import { registerTestInventory } from "./testInventory.js";
+import { linkedRuns } from "../testrail/linkedDetails.js";
+import { actorIdHeader } from "./project-auth.js";
+import { invalidFileName } from "./testCaseFiles.js";
+import {
   createPlanningWriter,
   planningProject,
   planningWriteDenial
@@ -30,6 +41,9 @@ type ProjectParams = { projectId: string };
 type RunParams = ProjectParams & { runId: string };
 type RunCreate = Pick<TestRun, "name" | "testPlanId" | "milestoneId"> & {
   selector?: AutomatedTestSelector;
+  configurationIds?: string[];
+  suiteId?: string;
+  baselineId?: string;
 };
 type RunPatch = {
   status?: TestRun["status"];
@@ -37,6 +51,7 @@ type RunPatch = {
   caseId?: string;
   result?: TestRunCase["result"];
   comment?: string;
+  files?: { name: string; contentBase64: string }[];
 };
 type MilestoneCreate = Pick<Milestone, "name" | "description" | "dueDate">;
 type MilestonePatch = Partial<Pick<Milestone, "name" | "description" | "status">> & {
@@ -54,6 +69,7 @@ async function checkMilestone(milestones: MilestoneRepository, projectId: string
 }
 
 export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
+  registerTestInventory(app, store);
   const write = createPlanningWriter(store);
 
   app.post<{ Params: ProjectParams; Body: { selector: AutomatedTestSelector } }>(
@@ -81,7 +97,10 @@ export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
         project.id,
         request.query.milestoneId
       );
-      return { items, canWrite: !planningWriteDenial(request, project) };
+      return {
+        items: await linkedRuns(store.repositories.testInventory, project.id, items),
+        canWrite: !planningWriteDenial(request, project)
+      };
     }
   );
 
@@ -92,7 +111,9 @@ export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
       const project = planningProject(store, request, reply);
       if (!project) return reply;
       const run = await store.repositories.testRuns.findById(project.id, request.params.runId);
-      return run ?? reply.code(404).send({ message: "Test run not found" });
+      return run
+        ? (await linkedRuns(store.repositories.testInventory, project.id, [run]))[0]
+        : reply.code(404).send({ message: "Test run not found" });
     }
   );
 
@@ -102,11 +123,37 @@ export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
     async (request, reply) => {
       const project = planningProject(store, request, reply, true);
       if (!project) return reply;
-      const { name, testPlanId, milestoneId, selector } = request.body;
-      if (testPlanId !== undefined && selector !== undefined) {
-        return reply.code(400).send({ message: "Specify exactly one testPlanId or selector" });
+      const { name, testPlanId, milestoneId, selector, suiteId, baselineId, configurationIds } =
+        request.body;
+      if ([selector, testPlanId, suiteId, baselineId].filter((x) => x !== undefined).length !== 1)
+        return reply.code(400).send({ message: "Specify exactly one run source" });
+      const inventory = store.repositories.testInventory;
+      const context: RunContext = {};
+      if (configurationIds) {
+        const values = selectConfigurations(
+          await inventory.listGroups(project.id),
+          configurationIds
+        );
+        if (!values)
+          return reply.code(400).send({ message: "Select one configuration per project group" });
+        context.configurations = values;
+      }
+      const baseline = baselineId
+        ? await inventory.findBaseline(project.id, baselineId)
+        : undefined;
+      if (baselineId && !baseline) return reply.code(400).send({ message: "Unknown baseline" });
+      if (baseline) {
+        context.suiteId = baseline.suiteId;
+        context.baselineId = baseline.id;
       }
       let source = selector;
+      const suite = suiteId ? await inventory.findSuite(project.id, suiteId) : undefined;
+      if (suiteId && !suite?.caseIds.length)
+        return reply.code(400).send({ message: "Unknown or empty suite" });
+      if (suite) {
+        source = { testCaseIds: suite.caseIds };
+        context.suiteId = suite.id;
+      }
       if (testPlanId !== undefined) {
         const plan = await store.repositories.testPlans.findById(project.id, testPlanId);
         if (plan?.status !== "active") {
@@ -114,10 +161,27 @@ export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
         }
         source = plan.selector;
       }
-      if (!source) return reply.code(400).send({ message: "A test run needs a case selector" });
       let cases: TestRunCase[];
       try {
-        const items = await resolveCaseSelector(store, project.id, source);
+        if (
+          baseline?.cases.length &&
+          (
+            await resolveCaseSelector(store, project.id, {
+              testCaseIds: baseline.cases.map((item) => item.id)
+            })
+          ).length !== baseline.cases.length
+        )
+          return reply.code(409).send({ message: "Baseline has missing or archived cases" });
+        const items = baseline
+          ? baseline.cases.map(({ id, name, automationId, automationIds }) => ({
+              id,
+              name,
+              ...(automationId ? { automationId } : {}),
+              ...(automationIds ? { automationIds } : {})
+            }))
+          : await resolveCaseSelector(store, project.id, source!);
+        if (suite && items.length !== suite.caseIds.length)
+          return reply.code(409).send({ message: "Suite has missing or archived cases" });
         if (!items.length || items.length > maxRunCases) {
           return reply
             .code(400)
@@ -140,6 +204,7 @@ export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
             status: "open",
             createdAt: new Date().toISOString(),
             cases,
+            ...(Object.keys(context).length ? { context } : {}),
             ...(testPlanId !== undefined ? { testPlanId } : {}),
             ...(milestoneId !== undefined ? { milestoneId } : {})
           }
@@ -150,19 +215,51 @@ export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
 
   app.patch<{ Params: RunParams; Body: RunPatch }>(
     runsPath + "/:runId",
-    { schema: runPatchSchema },
+    {
+      schema: runPatchSchema,
+      preValidation: async (request, reply) => {
+        const files = request.body?.files;
+        if (
+          files !== undefined &&
+          (!Array.isArray(files) ||
+            files.some(
+              (file) => typeof file?.name !== "string" || typeof file?.contentBase64 !== "string"
+            ))
+        )
+          return reply.code(400).send({ message: "Invalid manual result attachments" });
+      }
+    },
     async (request, reply) => {
       const project = planningProject(store, request, reply, true);
       if (!project) return reply;
-      const { caseId, result, comment, status, milestoneId } = request.body;
+      const { caseId, result, comment, status, milestoneId, files } = request.body;
       const grading = result !== undefined || comment !== undefined;
+      const attachments: ResultFile[] = [];
+      const bodies = new Map<string, string>();
+      let totalBytes = 0;
+      for (const { name, contentBase64 } of files ?? []) {
+        const data = Buffer.from(contentBase64, "base64");
+        totalBytes += data.length;
+        if (
+          !grading ||
+          !data.length ||
+          totalBytes > 2097152 ||
+          data.toString("base64") !== contentBase64 ||
+          invalidFileName.test(name) ||
+          ["..", "."].includes(name.trim())
+        )
+          return reply.code(400).send({ message: "Invalid manual result attachment" });
+        const id = crypto.randomUUID();
+        attachments.push({ id, name: name.trim(), size: data.length });
+        bodies.set(id, contentBase64);
+      }
       if (grading !== (caseId !== undefined)) {
         return reply.code(400).send({ message: "Supply caseId and a result or comment together" });
       }
       if (!grading && status === undefined && milestoneId === undefined) {
         return reply.code(400).send({ message: "Test run update is empty" });
       }
-      return write(request, reply, async ({ testRuns, milestones }) => {
+      return write(request, reply, async ({ testRuns, milestones, testInventory }) => {
         const current = await testRuns.findById(project.id, request.params.runId, true);
         if (!current) return { code: 404, message: "Test run not found" };
         const run = { ...current, status: status ?? current.status };
@@ -185,6 +282,23 @@ export function registerTestRunRoutes(app: FastifyInstance, store: AppStore) {
         }
         run.cases = current.cases.slice();
         run.cases[index] = changedCase;
+        const previous = current.context?.testRail ? [] : legacyResult(item);
+        const entries: ManualResult[] =
+          previous.length &&
+          !(await testInventory.listResults(project.id, run.id, item.id, 1, 0)).length
+            ? previous
+            : [];
+        entries.push({
+          id: crypto.randomUUID(),
+          caseId: item.id,
+          kind: result === undefined ? "comment" : "result",
+          result: changedCase.result,
+          createdAt: new Date().toISOString(),
+          actorId: actorIdHeader(request) ?? "system",
+          ...(changedCase.comment ? { comment: changedCase.comment } : {}),
+          ...(attachments.length ? { files: attachments } : {})
+        });
+        await testInventory.appendResults(project.id, run.id, entries, bodies);
         return { resource: run, changedCase };
       });
     }

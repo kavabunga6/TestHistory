@@ -81,7 +81,18 @@ export const runListSchema = {
 export const runCreateSchema = {
   tags: ["test-runs"],
   params: projectParams,
-  body: objectBody({ name, testPlanId: id, milestoneId: id, selector: selectorSchema }, ["name"])
+  body: objectBody(
+    {
+      name,
+      testPlanId: id,
+      milestoneId: id,
+      selector: selectorSchema,
+      suiteId: id,
+      baselineId: id,
+      configurationIds: { type: "array", maxItems: 100, uniqueItems: true, minItems: 1, items: id }
+    },
+    ["name"]
+  )
 };
 export const runItemSchema = { tags: ["test-runs"], params: itemParams("runId") };
 export const runPatchSchema = {
@@ -90,7 +101,19 @@ export const runPatchSchema = {
     status,
     milestoneId: { ...id, nullable: true },
     caseId,
-    result: { type: "string", enum: ["untested", "passed", "failed", "blocked", "skipped"] },
+    result: {
+      type: "string",
+      enum: ["untested", "passed", "failed", "blocked", "skipped", "retest"]
+    },
+    files: {
+      type: "array",
+      minItems: 1,
+      maxItems: 10,
+      items: objectBody(
+        { name, contentBase64: { type: "string", minLength: 4, maxLength: 2796204 } },
+        ["name", "contentBase64"]
+      )
+    },
     comment: text
   })
 };

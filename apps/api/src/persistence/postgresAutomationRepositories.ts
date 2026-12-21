@@ -23,6 +23,7 @@ type TestPlanRow = {
   description: string | null;
   status: PersistentTestPlan["status"];
   selector: PersistentTestPlan["selector"];
+  testrail_import: PersistentTestPlan["testRail"] | null;
   launch_name_template: string | null;
   created_by: string;
   created_at: Date | string;
@@ -73,40 +74,59 @@ export function createTestPlanRepository(
       );
       return pageRows(result.rows.map(toPersistentTestPlan), query);
     },
-    async findById(projectId, id) {
+    async findById(projectId, id, forUpdate = false) {
       const result = await queryable.query<TestPlanRow>(
-        `${testPlanSelect(config)} WHERE project_id = $1 AND id = $2 AND deleted_at IS NULL`,
+        `${testPlanSelect(config)} WHERE project_id = $1 AND id = $2 AND deleted_at IS NULL${forUpdate ? " FOR UPDATE" : ""}`,
         [projectId, id]
       );
       return mapOptional(result.rows[0], toPersistentTestPlan);
     },
-    async save(plan) {
-      await queryable.query(
-        `INSERT INTO ${table(config, "test_plans")} AS existing
-          (id, project_id, name, description, status, selector, launch_name_template,
-           created_by, created_at, updated_at, deleted_at, version)
-         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12)
-         ON CONFLICT (id) DO UPDATE SET
+    async save(plan, expectedVersion) {
+      const mutable = [
+        plan.id,
+        plan.projectId,
+        plan.name,
+        plan.description ?? null,
+        plan.status,
+        stringifyJson(plan.selector),
+        plan.launchNameTemplate ?? null,
+        plan.updatedAt,
+        plan.deletedAt ?? null,
+        plan.version,
+        stringifyJson(plan.testRail)
+      ];
+      // An expected version requires an existing, live row. Never insert a new
+      // plan after a concurrent deletion, or change the original creation time.
+      if (typeof expectedVersion === "number") {
+        const saved = await queryable.query(
+          `UPDATE ${table(config, "test_plans")}
+           SET name=$3, description=$4, status=$5, selector=$6::jsonb, launch_name_template=$7,
+               updated_at=$8, deleted_at=$9, version=$10, testrail_import=$11::jsonb
+           WHERE id=$1 AND project_id=$2 AND version=$12 AND deleted_at IS NULL`,
+          [...mutable, expectedVersion]
+        );
+        if (saved.rowCount !== 1) throw new Error("Conflicting test plan version");
+        return;
+      }
+      const conflict =
+        expectedVersion === null
+          ? "DO NOTHING"
+          : `DO UPDATE SET
            name=EXCLUDED.name, description=EXCLUDED.description, status=EXCLUDED.status,
            selector=EXCLUDED.selector, launch_name_template=EXCLUDED.launch_name_template,
            updated_at=EXCLUDED.updated_at, deleted_at=EXCLUDED.deleted_at,
-           version=EXCLUDED.version
-         WHERE existing.project_id = EXCLUDED.project_id`,
-        [
-          plan.id,
-          plan.projectId,
-          plan.name,
-          plan.description ?? null,
-          plan.status,
-          stringifyJson(plan.selector),
-          plan.launchNameTemplate ?? null,
-          plan.createdBy,
-          plan.createdAt,
-          plan.updatedAt,
-          plan.deletedAt ?? null,
-          plan.version
-        ]
+           version=EXCLUDED.version, testrail_import=EXCLUDED.testrail_import
+         WHERE existing.project_id = EXCLUDED.project_id`;
+      const saved = await queryable.query(
+        `INSERT INTO ${table(config, "test_plans")} AS existing
+          (id, project_id, name, description, status, selector, launch_name_template,
+           updated_at, deleted_at, version, testrail_import, created_by, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11::jsonb,$12,$13)
+         ON CONFLICT (id) ${conflict}`,
+        [...mutable, plan.createdBy, plan.createdAt]
       );
+      if (expectedVersion === null && saved.rowCount !== 1)
+        throw new Error("Conflicting test plan identity");
     }
   };
 }
@@ -185,7 +205,7 @@ export function createAutomationJobRepository(
 }
 
 function testPlanSelect(config: PostgresPersistenceConfig): string {
-  return `SELECT id, project_id, name, description, status, selector,
+  return `SELECT id, project_id, name, description, status, selector, testrail_import,
     launch_name_template, created_by, created_at, updated_at, deleted_at, version
     FROM ${table(config, "test_plans")}`;
 }
@@ -204,6 +224,7 @@ function toPersistentTestPlan(row: TestPlanRow): PersistentTestPlan {
     name: row.name,
     status: row.status,
     selector: row.selector,
+    ...(row.testrail_import ? { testRail: row.testrail_import } : {}),
     createdBy: row.created_by,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),

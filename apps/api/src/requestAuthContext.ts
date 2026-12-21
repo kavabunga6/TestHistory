@@ -3,6 +3,7 @@ import type { UserRecord } from "./store.js";
 
 export type UserPrincipal = {
   method: "session" | "personal-token";
+  tokenId?: string;
   scopes?: string[];
   user: UserRecord;
 };

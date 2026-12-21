@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { retainAuthoring } from "../testrail/authoringSteps.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Project } from "@testhistory/domain";
 import type { AppStore, TestCaseRecord } from "../store.js";
@@ -219,9 +220,25 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
       const page = paginate(items, pagination.limit, pagination.offset);
       const project =
         query.projectId === undefined ? undefined : store.projects.get(query.projectId);
+      const includeEmpty =
+        query.includeFolders &&
+        project &&
+        !query.q &&
+        !query.search &&
+        !query.tag &&
+        !query.thql &&
+        !query.status &&
+        !query.workflowStatus &&
+        (!query.view || query.view === "current" || query.view === "manual");
+      const folders =
+        includeEmpty && project
+          ? (await store.repositories.caseAuthoring.listFolderSets(project.id)).flatMap(
+              (set) => set.paths
+            )
+          : [];
       return {
         kind: "test-case-list",
-        ...(query.includeFolders ? { folders: folderFacets(matches) } : {}),
+        ...(query.includeFolders ? { folders: folderFacets(matches, folders) } : {}),
         ...(project
           ? { projectId: project.id, canWrite: !authorizeTestCaseWrite(request, project) }
           : {}),
@@ -272,6 +289,17 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
 
       return {
         ...detail.summary,
+        ...(record &&
+        record.projectId === detail.summary.projectId &&
+        record.testRailImport?.authoring &&
+        detail.summary.testCase
+          ? {
+              testCase: {
+                ...detail.summary.testCase,
+                testRailAuthoring: record.testRailImport.authoring
+              }
+            }
+          : {}),
         caseFiles: record?.projectId === detail.summary.projectId ? (record.caseFiles ?? []) : [],
         history: detail.history,
         ...(detail.automation ? { automation: detail.automation } : {}),
@@ -368,6 +396,7 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
           updatedAt: new Date(Math.max(Date.now(), Date.parse(record.updatedAt) + 1)).toISOString()
         };
         applyTestCasePatch(updated, changes);
+        retainAuthoring(record, updated);
         const fileError = await saveTestCase(
           store,
           updated,
@@ -377,7 +406,11 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
           record
         );
         if (fileError) return reply.code(400).send({ message: fileError });
-        return updated;
+        const response = { ...updated };
+        delete response.testRailImport;
+        return updated.testRailImport?.authoring
+          ? { ...response, testRailAuthoring: updated.testRailImport.authoring }
+          : response;
       })
   );
 

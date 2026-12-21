@@ -39,7 +39,7 @@ export function TestCaseMetadataSections({
       ) : null}
       {!compact || result.customFields.length > 0 ? (
         <div className="tc-detail-reference-rail-card" role="group" aria-label="Кастомные поля">
-          <CustomFieldsRail fields={result.customFields} />
+          <CustomFieldsRail result={result} />
         </div>
       ) : null}
       {!compact || result.testKeys.length > 0 ? (
@@ -115,7 +115,9 @@ function RailSection({
   );
 }
 
-function CustomFieldsRail({ fields }: { fields: TestResult["customFields"] }) {
+function CustomFieldsRail({ result }: { result: TestResult }) {
+  const fields = result.customFields;
+  const ids = new Map(result.testRailAuthoring?.fields.map(({ key, fieldId }) => [key, fieldId]));
   const hasFields = fields.length > 0;
 
   return (
@@ -127,7 +129,10 @@ function CustomFieldsRail({ fields }: { fields: TestResult["customFields"] }) {
         <dl className="tc-detail-reference-field-list">
           {fields.map((field) => (
             <div key={`${field.label}-${field.value}`}>
-              <dt>{field.label}</dt>
+              <dt>
+                {field.label}
+                {ids.has(field.label) && " · TestRail #" + ids.get(field.label)}
+              </dt>
               <dd>{field.value}</dd>
             </div>
           ))}

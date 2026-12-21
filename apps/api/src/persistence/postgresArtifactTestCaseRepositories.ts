@@ -210,7 +210,7 @@ export function createTestCaseRepository(
       );
       return mapOptional(result.rows[0], toPersistentTestCase);
     },
-    async save(testCase) {
+    async save(testCase, expectedUpdatedAt) {
       const saved = await queryable.query(
         `
           INSERT INTO ${table(config, "test_cases")} AS existing
@@ -219,12 +219,12 @@ export function createTestCaseRepository(
               description, custom_fields, members, links, issues, test_keys, relations,
               scenario, expected_result, created_at, updated_at, deleted_at, version,
               manual, automation_id, edited_fields, previous_workflow_status, precondition, manual_steps,
-              case_properties, automation_ids
+              case_properties, automation_ids, testrail_import
             )
           VALUES (
               $1, $2, $3, $4, $5, $6, $7::text[], $8,
               $9, $10::jsonb, $11::text[], $12::jsonb, $13::text[], $14::text[], $15::text[],
-              $16, $17, $18, $19, $20, $21, $22, $23, $24::text[], $25, $26, $27::jsonb, $28::jsonb, $29::text[]
+              $16, $17, $18, $19, $20, $21, $22, $23, $24::text[], $25, $26, $27::jsonb, $28::jsonb, $29::text[], $30::jsonb
           )
           ON CONFLICT (id) DO UPDATE SET
             project_id = EXCLUDED.project_id,
@@ -250,11 +250,13 @@ export function createTestCaseRepository(
             precondition = EXCLUDED.precondition,
             manual_steps = EXCLUDED.manual_steps,
             case_properties = EXCLUDED.case_properties,
+            testrail_import = EXCLUDED.testrail_import,
             automation_ids = EXCLUDED.automation_ids,
             updated_at = EXCLUDED.updated_at,
             deleted_at = EXCLUDED.deleted_at,
             version = EXCLUDED.version
           WHERE existing.project_id = EXCLUDED.project_id AND existing.manual = EXCLUDED.manual
+          ${expectedUpdatedAt === undefined ? "" : "AND existing.updated_at = $31::timestamptz AND existing.deleted_at IS NULL"}
         `,
         [
           testCase.id,
@@ -285,7 +287,9 @@ export function createTestCaseRepository(
           testCase.precondition ?? null,
           stringifyJson(testCase.manualSteps),
           stringifyJson(testCase.caseProperties),
-          testCase.automationIds ?? (testCase.automationId ? [testCase.automationId] : [])
+          testCase.automationIds ?? (testCase.automationId ? [testCase.automationId] : []),
+          stringifyJson(testCase.testRailImport),
+          ...(expectedUpdatedAt === undefined ? [] : [expectedUpdatedAt])
         ]
       );
       // ON CONFLICT ... WHERE reports success with zero rows if the ID belongs

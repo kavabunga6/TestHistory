@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { caseMigrations } from "./testCaseAuthoringMigration.js";
+import { caseMigrations, railImportMigrations } from "./testCaseAuthoringMigration.js";
 import { dashboardPreferencesMigration } from "./postgresDashboardPreferences.js";
+import { inventoryMigration } from "./postgresInventory.js";
 
 export type MigrationPhase = "schema" | "seed";
 
@@ -685,15 +686,14 @@ ALTER TABLE upload_jobs
 `
   }),
   ...caseMigrations.map(defineMigration),
-  defineMigration(dashboardPreferencesMigration)
+  defineMigration(dashboardPreferencesMigration),
+  defineMigration(inventoryMigration),
+  ...railImportMigrations.map(defineMigration)
 ];
 
 function defineMigration(input: Omit<MigrationDefinition, "checksum">): MigrationDefinition {
   if (!migrationConvention.idPattern.test(input.id)) {
     throw new Error(`Invalid migration id: ${input.id}`);
   }
-  return {
-    ...input,
-    checksum: createHash("sha256").update(input.sql).digest("hex")
-  };
+  return { ...input, checksum: createHash("sha256").update(input.sql).digest("hex") };
 }

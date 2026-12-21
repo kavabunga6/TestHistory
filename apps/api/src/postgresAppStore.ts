@@ -160,7 +160,7 @@ function hydrateResult(result: PersistentLaunchResult): Launch["results"][number
   return normalized as Launch["results"][number];
 }
 
-function hydrateTestCase(
+export function hydrateTestCase(
   testCase: PersistentTestCase,
   history: PersistentTestCaseHistoryVersion[]
 ): TestCaseRecord {
@@ -177,6 +177,7 @@ function hydrateTestCase(
     ...(testCase.precondition !== undefined ? { precondition: testCase.precondition } : {}),
     ...(testCase.manualSteps !== undefined ? { manualSteps: testCase.manualSteps } : {}),
     ...(testCase.caseProperties !== undefined ? { caseProperties: testCase.caseProperties } : {}),
+    ...(testCase.testRailImport ? { testRailImport: testCase.testRailImport } : {}),
     ...(testCase.caseFiles !== undefined ? { caseFiles: testCase.caseFiles } : {}),
     name: testCase.name,
     workflowStatus: testCase.workflowStatus,

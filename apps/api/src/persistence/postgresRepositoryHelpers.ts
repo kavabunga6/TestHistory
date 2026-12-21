@@ -60,7 +60,6 @@ export function launchSelect(config: PostgresPersistenceConfig): string {
     FROM ${table(config, "launches")} launches
     LEFT JOIN ${table(config, "launch_results")} launch_results
       ON launch_results.launch_id = launches.id
-    GROUP BY launches.id
   `;
 }
 
@@ -81,7 +80,7 @@ export function testCaseSelect(config: PostgresPersistenceConfig): string {
       description, custom_fields, members, links, issues, test_keys, relations,
       scenario, expected_result, created_at, updated_at, deleted_at, version,
       manual, automation_id, edited_fields, previous_workflow_status, precondition, manual_steps,
-      case_properties, automation_ids,
+      case_properties, automation_ids, testrail_import,
       (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'id', file.id, 'name', file.name, 'mediaType', file.media_type,
         'size', octet_length(file.content), 'stepIndex', file.step_index
@@ -396,6 +395,7 @@ export function toPersistentTestCase(row: TestCaseRow): PersistentTestCase {
   assignOptional(testCase, "precondition", optionalString(row.precondition));
   if (row.manual_steps) testCase.manualSteps = row.manual_steps;
   if (row.case_properties) testCase.caseProperties = row.case_properties;
+  if (row.testrail_import) testCase.testRailImport = row.testrail_import;
   if (row.case_files) testCase.caseFiles = row.case_files;
   assignOptional(testCase, "fullName", optionalString(row.full_name));
   assignOptional(testCase, "layer", optionalString(row.layer));

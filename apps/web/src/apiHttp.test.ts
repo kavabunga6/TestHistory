@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getBinary, getJson } from "./apiHttp.js";
+import { getBinary, getJson, requestJson } from "./apiHttp.js";
 
 const originalFetch = globalThis.fetch;
 const originalLocalStorage = globalThis.localStorage;
@@ -73,6 +73,29 @@ describe("getJson", () => {
     const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
     expect(headers.get("authorization")).toBeNull();
     expect(headers.get("x-testhistory-actor-id")).toBe("diagnostics-ui");
+  });
+});
+
+describe("requestJson failure handling", () => {
+  it("keeps permission failures private and falls back to safe messages for unhandled failures", async () => {
+    const handler = vi.fn(async () => undefined);
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "permission_denied", message: "private", reason: "insufficient_scope" },
+          { status: 403 }
+        )
+      )
+      .mockResolvedValueOnce(Response.json({ message: "private" }, { status: 503 }));
+    await expect(requestJson("/api/v1/test", { method: "POST" }, handler)).rejects.toThrow(
+      "Текущие права не позволяют открыть этот раздел."
+    );
+    expect(handler).not.toHaveBeenCalled();
+    await expect(requestJson("/api/v1/test", { method: "POST" }, handler)).rejects.toThrow(
+      "Сервис временно недоступен. Попробуйте позже."
+    );
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });
 

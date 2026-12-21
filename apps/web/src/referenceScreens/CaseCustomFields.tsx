@@ -1,5 +1,6 @@
 import { Plus, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { TestRailFields } from "./TestRailFields.js";
 
 import "./CaseCustomFields.css";
 
@@ -65,11 +66,13 @@ export function readCustomFields(
 }
 
 export function CaseCustomFields({
+  projectId,
   initial,
   initialRows,
   error,
   onChange
 }: {
+  projectId?: string;
   initial: Fields | undefined;
   initialRows?: [string, string][] | undefined;
   error: FieldError | undefined;
@@ -97,14 +100,27 @@ export function CaseCustomFields({
     target.current = null;
   }, [rows]);
 
-  function insert(item?: typeof last) {
+  function insert(item?: typeof last, label = "", value = "") {
     if (full) return;
     const index = item?.index ?? rows.length;
     target.current = index;
-    const row = item?.row ?? { id: nextId.current++, label: "", value: "" };
+    const row = item?.row ?? { id: nextId.current++, label, value };
     if (item) setRemoved(removed.slice(0, -1));
     setRows([...rows.slice(0, index), row, ...rows.slice(index)]);
     onChange();
+  }
+
+  function addFromDirectory(label: string, value: string) {
+    const inputs = group.current?.querySelectorAll<HTMLInputElement>('[name="customKey"]');
+    const existing = Array.from(inputs ?? []).find(
+      (input) =>
+        input.value.trim().normalize().toLowerCase() === label.trim().normalize().toLowerCase()
+    );
+    if (existing) {
+      existing.parentElement?.querySelector("textarea")?.focus();
+      return;
+    }
+    insert(undefined, label, value);
   }
 
   return (
@@ -134,6 +150,7 @@ export function CaseCustomFields({
         </button>
       </div>
       {full && <small role="status">Максимум 100 полей.</small>}
+      {projectId && <TestRailFields projectId={projectId} onAdd={addFromDirectory} full={full} />}
       {rows.length > 0 && (
         <datalist id="case-field-names">
           {["Окружение", "Тестовые данные", "Платформа", "Версия", "Компонент"].map((name) => (

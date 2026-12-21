@@ -216,6 +216,7 @@ export function authenticateUser(
       store.personalApiTokens.set(personalToken.id, personalToken);
       const principal = {
         method: "personal-token" as const,
+        tokenId: personalToken.id,
         scopes: personalToken.scopes,
         user
       };

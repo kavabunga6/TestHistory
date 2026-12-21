@@ -18,6 +18,8 @@ import {
 import {
   createRun,
   loadMilestones,
+  milestoneLabel,
+  planLabel,
   previewCases,
   type Milestone,
   type Preview,
@@ -332,7 +334,7 @@ export function RunBuilder({
             <option value="">Подобрать по условиям</option>
             {activePlans.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {planLabel(p)}
               </option>
             ))}
           </select>
@@ -361,7 +363,7 @@ export function RunBuilder({
                 <option value="">Без майлстоуна</option>
                 {milestones.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}
+                    {milestoneLabel(m)}
                   </option>
                 ))}
               </select>
@@ -397,7 +399,7 @@ export function RunBuilder({
       )}
       {fromPlan && plan ? (
         <div className="runs-note">
-          <strong>{plan.name}</strong>
+          <strong>{planLabel(plan)}</strong>
           <p>{selectorLabel(plan.selector)}</p>
         </div>
       ) : (
@@ -465,7 +467,7 @@ export function RunBuilder({
             : current?.data
               ? fixed
                 ? "Выбрано " + selected.length + " из " + items.length
-                : "Найдено кейсов · " + items.length
+                : "Найдено кейсов (" + items.length + ")"
               : current?.error
                 ? "Ошибка фильтра"
                 : "Подбираем кейсы…"}

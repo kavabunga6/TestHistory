@@ -59,12 +59,25 @@ The [test management workspace](test-management.md) uses the same project and ca
 as launch processing. A manual case keeps its own metadata and references ordered automation IDs.
 Case search and plan resolution share the project catalog and THQL evaluator. Starting a manual
 run snapshots the selected IDs, titles and automation links. Its verdicts are independent of
-CI results. The case page still opens the current scenario.
+CI results. The case page still opens the current scenario. Runs created from a suite baseline
+also expose the frozen scenario inside the run. Configuration selections are stored with the run.
+The [manual results API](testrail.md) reads individual verdicts and comment events on demand.
+The TestRail analyzer reads external metadata without persisting credentials or creating runs.
+The [project import](testrail.md#переезд-проекта) runs inside the API after the request returns.
+The worker commits a versioned checkpoint and issue log after each batch. A lease protects the active
+job across PostgreSQL replicas. Durable jobs store a source fingerprint and an encrypted TestRail
+connection for automatic recovery. The integration master key is held separately from the job data.
+The server archive preserves source metadata and change records alongside links to local objects.
+See [recovery after interruption](operations.md#testrail-background-imports-and-recovery).
+The [case importer](testrail.md) compares source content and file digests, preserves empty folders
+and writes each case with its attachments and revision. Local edits block replacement.
+The [execution importer](testrail.md#импорт-планов-прогонов-и-истории) resolves source test IDs against imported cases and saves each plan with its runs in one transaction. Standalone runs are independent. Imported history is stored in the manual results repository, separate from automation attempts and case revisions.
 
 The browser stores unfinished drafts locally. The API persists saved steps, file content,
 library entries, revision snapshots and manual runs. In PostgreSQL, authored files use
 `test_case_files` and participate in the case transaction. Revision snapshots keep file metadata.
-Include authored files in database backups. Launch retention applies to imported artifacts only.
+Include authored files and manual result files in database backups. File deployments keep both
+sets of bytes in the accompanying object store. Launch retention applies to imported artifacts only.
 
 ## Artifact Plane
 

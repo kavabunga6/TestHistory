@@ -86,6 +86,8 @@ export async function registerSecurityAuditRoutes(app: FastifyInstance, store: A
                 "test-plan.updated",
                 "test-plan.archived",
                 "test-run.created",
+                "test-inventory.created",
+                "testrail.imported",
                 "test-run.updated",
                 "milestone.created",
                 "milestone.updated",

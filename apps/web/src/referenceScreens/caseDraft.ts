@@ -151,8 +151,11 @@ export function applyLibraryTemplate(
     !data.manualSteps?.some((s) => s.action.trim() || s.expected.trim()) &&
     !draft.files.some((f) => f.stepIndex !== undefined);
   const steps = blank ? [] : [...(data.manualSteps ?? [])];
+  // A group inserted into an empty text case must keep its action/expectation pairs.
+  const fallback =
+    props.template === "text" && content.manualSteps.length > 1 ? "steps" : props.template;
   const template = blank
-    ? (content.caseProperties?.template ?? props.template ?? "steps")
+    ? (content.caseProperties?.template ?? fallback ?? "steps")
     : (props.template ?? "steps");
   if (template === "text" && steps.length && content.manualSteps.length) {
     return "Переключите сценарий на шаги, чтобы добавить действия к существующему тексту.";

@@ -26,6 +26,8 @@ export type SecurityAuditEventType =
   | "test-plan.updated"
   | "test-plan.archived"
   | "test-run.created"
+  | "test-inventory.created"
+  | "testrail.imported"
   | "test-run.updated"
   | "milestone.created"
   | "milestone.updated"
@@ -439,6 +441,8 @@ function zeroTypeCounters(): Record<SecurityAuditEventType, number> {
     "test-plan.updated": 0,
     "test-plan.archived": 0,
     "test-run.created": 0,
+    "test-inventory.created": 0,
+    "testrail.imported": 0,
     "test-run.updated": 0,
     "milestone.created": 0,
     "milestone.updated": 0,

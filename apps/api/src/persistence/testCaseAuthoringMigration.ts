@@ -1,4 +1,5 @@
 import { caseWorkspaceMigration } from "./postgresCaseAuthoring.js";
+import { railJobsMigration } from "./postgresRailMigration.js";
 import { testRunMigration, runAutomationLinksMigration } from "./testRunMigration.js";
 
 export const caseAuthoringMigration = {
@@ -66,6 +67,97 @@ ALTER TABLE test_case_files
   ADD COLUMN IF NOT EXISTS step_index integer CHECK (step_index BETWEEN 0 AND 499);
 `
 } as const;
+
+export const railImportMigration = {
+  id: "202612200002_testrail_cases",
+  phase: "schema",
+  description: "Track imported case versions and preserve empty case folders.",
+  sql: `
+ALTER TABLE test_cases
+  ADD COLUMN IF NOT EXISTS testrail_import jsonb CHECK (jsonb_typeof(testrail_import) = 'object');
+CREATE TABLE IF NOT EXISTS case_folder_sets (
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  source_id text NOT NULL,
+  paths text[] NOT NULL,
+  PRIMARY KEY (project_id, source_id)
+);
+`
+} as const;
+
+const railPlansMigration = {
+  id: "202612200003_testrail_plans",
+  phase: "schema",
+  description: "Track imported TestRail plans and prevent replaying a result twice in a run.",
+  sql: `
+ALTER TABLE test_plans
+  ADD COLUMN IF NOT EXISTS testrail_import jsonb CHECK (jsonb_typeof(testrail_import) = 'object');
+CREATE UNIQUE INDEX IF NOT EXISTS test_run_results_testrail_id
+  ON test_run_results (run_id, (item #>> '{testRail,resultId}'))
+  WHERE item ? 'testRail';
+`
+} as const;
+
+const railDetailsMigration = {
+  id: "202612200004_testrail_details",
+  phase: "schema",
+  description:
+    "Preserve TestRail milestone hierarchies, project identities and result attachments.",
+  sql: `
+ALTER TABLE milestones
+  ADD COLUMN parent_id text CHECK (parent_id <> id),
+  ADD COLUMN testrail_import jsonb CHECK (jsonb_typeof(testrail_import) = 'object'),
+  ADD FOREIGN KEY (project_id, parent_id) REFERENCES milestones(project_id, id)
+    DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX milestones_parent ON milestones(project_id, parent_id) WHERE parent_id IS NOT NULL;
+CREATE TABLE testrail_users (
+  id text PRIMARY KEY,
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  item jsonb NOT NULL
+);
+CREATE INDEX testrail_users_project ON testrail_users(project_id, id);
+-- Rebuilding an imported run can change the internal sequence of all its results.
+-- Keep files on the run, addressed by the immutable TestRail result and attachment IDs.
+CREATE TABLE testrail_result_files (
+  id text PRIMARY KEY,
+  run_id text NOT NULL REFERENCES test_runs(id) ON DELETE CASCADE,
+  item jsonb NOT NULL,
+  content bytea NOT NULL
+);
+CREATE UNIQUE INDEX testrail_result_files_identity
+  ON testrail_result_files(run_id, (item->>'attachmentId'));
+CREATE INDEX testrail_result_files_result
+  ON testrail_result_files(run_id, (item->>'resultId'));
+`
+} as const;
+
+export const railFieldsMigration = {
+  id: "202612200005_testrail_fields",
+  phase: "schema",
+  description: "Preserve project-specific TestRail case field definitions and options.",
+  sql: `
+CREATE TABLE testrail_fields (
+  id text PRIMARY KEY,
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  source_project_id bigint NOT NULL,
+  field_id bigint NOT NULL,
+  item jsonb NOT NULL,
+  -- Upserts replace the definition only. A scope mismatch must roll back
+  -- the whole statement even outside a surrounding import transaction.
+  CHECK (item @> jsonb_build_object(
+    'id', id, 'projectId', project_id, 'sourceProjectId', source_project_id, 'fieldId', field_id
+  ))
+);
+CREATE INDEX testrail_fields_project ON testrail_fields(project_id, id);
+`
+} as const;
+
+export const railImportMigrations = [
+  railImportMigration,
+  railPlansMigration,
+  railDetailsMigration,
+  railFieldsMigration,
+  railJobsMigration
+];
 
 export const caseMigrations = [
   caseAuthoringMigration,

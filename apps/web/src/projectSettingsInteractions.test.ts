@@ -46,10 +46,10 @@ describe("project settings interaction contracts", () => {
       })
     );
 
-    expect(html).toContain("Провайдеры ссылок");
-    expect(html.match(/<nav class="project-settings__tabs"[\s\S]*?<\/nav>/)?.[0]).toContain(
-      "Провайдеры ссылок"
-    );
+    const tabs = html.match(/<nav class="project-settings__tabs"[\s\S]*?<\/nav>/)?.[0];
+    expect(tabs).toContain("<span>Интеграции</span>");
+    expect(tabs).not.toContain("Провайдеры ссылок");
+    expect(html).toContain("<h2>Провайдеры ссылок</h2>");
     expect(html).toContain('role="switch"');
     expect(html).toContain("Активна");
     expect(html).not.toContain("Проверить");

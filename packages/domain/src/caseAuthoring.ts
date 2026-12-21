@@ -1,4 +1,9 @@
-import type { CaseLibraryItem, CaseRevision, CaseRevisionInfo } from "@testhistory/contracts";
+import type {
+  CaseLibraryItem,
+  CaseRevision,
+  CaseRevisionInfo,
+  TestRailField
+} from "@testhistory/contracts";
 import type { PersistentTestCase } from "./persistence.js";
 export type {
   CaseLibraryItem,
@@ -36,8 +41,13 @@ export type CaseCoverageChange = {
 };
 
 export type CaseAuthoringRepository = {
+  listFolderSets(projectId: string): Promise<{ sourceId: string; paths: string[] }[]>;
+  saveFolderSet(projectId: string, sourceId: string, paths: string[]): Promise<void>;
+  listRailFields(projectId: string): Promise<TestRailField[]>;
+  saveRailFields(items: TestRailField[]): Promise<void>;
   listLibrary(projectId: string): Promise<CaseLibraryItem[]>;
-  saveLibrary(item: CaseLibraryItem): Promise<void>;
+  // Null inserts only. A supplied timestamp must match the existing item.
+  saveLibrary(item: CaseLibraryItem, expectedUpdatedAt?: string | null): Promise<void>;
   hasRevisions(projectId: string, caseId: string): Promise<boolean>;
   // Last snapshot per manual case and UTC day, ascending within each case.
   // Snapshots before the window are folded into the first day.

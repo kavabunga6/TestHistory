@@ -1,0 +1,118 @@
+import { useEffect, useState } from "react";
+import { getJson } from "../apiHttp.js";
+import { toUserErrorMessage } from "../userFacingErrors.js";
+
+type DirectoryEntry = {
+  id: string;
+  sourceProjectId: number;
+  userId: number;
+  name: string;
+  active: boolean;
+  email?: string;
+};
+const pageSize = 50;
+
+function Users({ projectId }: { projectId: string }) {
+  const [users, setUsers] = useState<DirectoryEntry[]>();
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const url =
+      "/api/v1/projects/" + encodeURIComponent(projectId) + "/integrations/testrail/users";
+    void getJson<{ items: DirectoryEntry[] }>(url, { signal: controller.signal })
+      .then(({ items }) => {
+        if (!controller.signal.aborted) setUsers(items);
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted)
+          setError(
+            toUserErrorMessage(
+              cause,
+              "Не удалось загрузить пользователей TestRail. Закройте справочник и откройте снова."
+            )
+          );
+      });
+    return () => controller.abort();
+  }, [projectId]);
+
+  if (error) return <p role="alert">{error}</p>;
+  if (!users) return <p role="status">Загружаем справочник…</p>;
+  if (!users.length) return <p>Пользователи TestRail ещё не импортированы.</p>;
+  const term = query.trim().toLowerCase();
+  const matches = term
+    ? users.filter((user) =>
+        [user.name, user.email, "#" + user.userId].join(" ").toLowerCase().includes(term)
+      )
+    : users;
+  return (
+    <div className="rail-source">
+      <p>Эти записи сохраняют авторство в истории проекта. Они не дают доступа к TestHistory.</p>
+      <label>
+        Поиск по имени, почте или ID пользователя TestRail
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOffset(0);
+          }}
+        />
+      </label>
+      {matches.length ? (
+        <ul className="rail-people" key={offset}>
+          {matches.slice(offset, offset + pageSize).map((user) => (
+            <li key={user.id}>
+              <div>
+                <strong>{user.name}</strong> · #{user.userId}
+                <p>
+                  Проект #{user.sourceProjectId}
+                  {user.email && " · " + user.email}
+                </p>
+              </div>
+              <span>{user.active ? "Активен" : "Отключён"}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p role="status">Пользователи не найдены.</p>
+      )}
+      {matches.length > pageSize && (
+        <div className="rail-row">
+          <button
+            type="button"
+            className="project-settings__button"
+            disabled={offset === 0}
+            onClick={() => setOffset(offset - pageSize)}
+          >
+            Назад
+          </button>
+          <button
+            type="button"
+            className="project-settings__button"
+            disabled={offset + pageSize >= matches.length}
+            onClick={() => setOffset(offset + pageSize)}
+          >
+            Далее
+          </button>
+          <span role="status">
+            {offset + 1}–{Math.min(offset + pageSize, matches.length)} из {matches.length}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TestRailDirectory({ projectId }: { projectId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rail-form rail-directory">
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary>Справочник пользователей TestRail</summary>
+        {open && <Users projectId={projectId} />}
+      </details>
+    </div>
+  );
+}

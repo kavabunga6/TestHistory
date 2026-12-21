@@ -21,6 +21,7 @@ export type TestCaseProperties = {
 };
 
 export type TestCaseMetadataReadModel = {
+  testRailAuthoring?: import("./testRail.js").TestRailCaseAuthoring;
   id: string;
   projectId: string;
   automationId?: string;

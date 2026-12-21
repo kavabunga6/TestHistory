@@ -7,6 +7,7 @@ export type TestPlanReadModel = {
   name: string;
   description?: string;
   status: "active" | "disabled" | "archived";
+  testRail?: { planId: number; createdByName?: string; localMilestoneId?: string };
   selector: { thql?: string; testCaseIds?: string[]; tags?: string[] };
   launchNameTemplate?: string;
   updatedAt: string;

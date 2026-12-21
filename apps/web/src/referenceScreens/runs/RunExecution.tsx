@@ -13,17 +13,24 @@ import {
 import { useMemo, useState } from "react";
 import { toUserErrorMessage } from "../../userFacingErrors.js";
 import {
+  assignedToLabel,
   changeRun,
+  customStatus,
+  milestoneLabel,
+  runSourceLabel,
   verdicts,
   type Milestone,
+  type RailTest,
   type RunCase,
   type RunChange,
   type TestRun,
   type Verdict
 } from "./runApi.js";
-import { runProgress } from "./runFilters.js";
+import { needsRepeat, runProgress } from "./runFilters.js";
 import { RunOverview, type ResultFilter } from "./RunOverview.js";
 import { RunDialog } from "./RunDialog.js";
+import { ManualHistory } from "./ManualHistory.js";
+import { useFrozenCases, FrozenScenario, type FrozenCase } from "./FrozenScenario.js";
 import type { BuilderInput } from "./RunBuilder.js";
 
 type RunProps = {
@@ -41,12 +48,16 @@ const resultIcons = {
   passed: CircleCheck,
   failed: XCircle,
   blocked: Info,
+  retest: RotateCcw,
   skipped: ArrowUpRight
 };
 const results = Object.keys(verdicts) as Verdict[];
 
 function ExecutionRow({
+  frozen,
+  projectId,
   item,
+  source,
   run,
   editable,
   busy,
@@ -54,7 +65,10 @@ function ExecutionRow({
   setDraft,
   save
 }: {
+  projectId: string;
+  frozen: FrozenCase | undefined;
   item: RunCase;
+  source: RailTest | undefined;
   run: TestRun;
   editable: boolean;
   busy: boolean;
@@ -63,6 +77,7 @@ function ExecutionRow({
   save: (data: RunChange) => Promise<boolean>;
 }) {
   const [note, setNote] = useState(draft !== undefined);
+  const [history, setHistory] = useState(false);
   const [showTargets, setShowTargets] = useState(false);
   const targets = item.automationIds ?? (item.automationId ? [item.automationId] : []);
   const comment = draft ?? item.comment ?? "";
@@ -77,6 +92,18 @@ function ExecutionRow({
           <a href={caseLink(item.id)}>
             {item.name} <ArrowUpRight size={14} />
           </a>
+          {source && (
+            <small>
+              {[
+                "TestRail C" + source.caseId,
+                "T" + source.testId,
+                customStatus(source),
+                assignedToLabel(source)
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          )}
           <div className="runs-actions">
             <span className={"runs-verdict " + item.result}>
               <Icon size={15} />
@@ -89,7 +116,7 @@ function ExecutionRow({
                 aria-expanded={showTargets}
                 onClick={() => setShowTargets(!showTargets)}
               >
-                Запуски АТ · {targets.length}
+                Запуски АТ ({targets.length})
               </button>
             ) : targets[0] ? (
               <a href={caseLink(targets[0], "history")}>Запуски АТ</a>
@@ -104,6 +131,14 @@ function ExecutionRow({
                 {note ? "Свернуть" : item.comment ? "Комментарий" : "+ Комментарий"}
               </button>
             )}
+            <button
+              type="button"
+              className="runs-link"
+              aria-expanded={history}
+              onClick={() => setHistory(!history)}
+            >
+              История проверок
+            </button>
           </div>
           {showTargets && targets.length > 1 && (
             <div className="runs-targets">
@@ -144,6 +179,8 @@ function ExecutionRow({
           </div>
         )}
       </div>
+      {history && <ManualHistory projectId={projectId} runId={run.id} item={item} />}
+      {frozen && <FrozenScenario item={frozen} />}
       {note &&
         (editable ? (
           <div className="runs-note">
@@ -205,6 +242,7 @@ export function RunExecution({
   const [confirm, setConfirm] = useState(false);
   // Filtering and pagination unmount rows. Keep unsaved notes with the run.
   const [drafts, setDrafts] = useState(() => new Map<string, string>());
+  const baseline = useFrozenCases(projectId, run.context?.baselineId);
   function updateDraft(item: RunCase, value: string | undefined) {
     setDrafts((current) => {
       const next = new Map(current);
@@ -217,14 +255,34 @@ export function RunExecution({
   const milestone = milestones.find((m) => m.id === run.milestoneId);
   const stats = useMemo(() => runProgress([run]), [run]);
   const filtering = status !== "all" || Boolean(query.trim());
+  // The importer emits tests and linked cases in the same order. Pair them before filtering.
+  const rows = useMemo(
+    () =>
+      run.cases.map((item, index) => ({
+        item,
+        source: run.context?.testRail?.tests[index]
+      })),
+    [run.cases, run.context]
+  );
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return run.cases.filter(
-      (c) =>
-        (status === "all" || status === c.result) &&
-        (!term || [c.name, c.id, c.comment].join(" ").toLowerCase().includes(term))
+    return rows.filter(
+      ({ item, source }) =>
+        (status === "all" || status === item.result) &&
+        (!term ||
+          [
+            item.name,
+            item.id,
+            item.comment,
+            source?.assignedToName,
+            source && "T" + source.testId,
+            source && customStatus(source)
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(term))
     );
-  }, [run.cases, query, status]);
+  }, [rows, query, status]);
   const save = async (change: RunChange) => {
     setBusy(true);
     setError(undefined);
@@ -251,7 +309,9 @@ export function RunExecution({
           <span>Майлстоун</span>
           <select
             aria-label="Майлстоун прогона"
-            title={"Майлстоун прогона · " + (milestone?.name ?? "Без майлстоуна")}
+            title={
+              "Майлстоун прогона · " + (milestone ? milestoneLabel(milestone) : "Без майлстоуна")
+            }
             disabled={busy || !writable || !open}
             value={run.milestoneId ?? ""}
             onChange={(e) => void save({ milestoneId: e.target.value || null })}
@@ -261,7 +321,7 @@ export function RunExecution({
               .filter((m) => m.status === "open" || m.id === run.milestoneId)
               .map((m) => (
                 <option value={m.id} key={m.id}>
-                  {m.name}
+                  {milestoneLabel(m)}
                 </option>
               ))}
           </select>
@@ -271,10 +331,18 @@ export function RunExecution({
         <header className="runs-between">
           <div className="runs-copy">
             <h1>{run.name}</h1>
+            {baseline.error && <p role="alert">Не удалось загрузить базовую версию сценариев.</p>}
             <div className="runs-actions">
               <span className={"runs-badge " + run.status}>{open ? "В работе" : "Завершён"}</span>
               <small>
-                {[new Date(run.createdAt).toLocaleDateString("ru-RU"), planName]
+                {[
+                  new Date(run.createdAt).toLocaleDateString("ru-RU"),
+                  planName,
+                  runSourceLabel(run),
+                  milestone?.testRail && milestoneLabel(milestone),
+                  run.context?.baselineId && "Базовая версия",
+                  ...(run.context?.configurations?.map((c) => c.group + " · " + c.name) ?? [])
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </small>
@@ -286,15 +354,13 @@ export function RunExecution({
                 <button
                   type="button"
                   aria-label={"Повторить проблемные (" + stats.issues + ")"}
-                  title="Повторить проваленные и заблокированные кейсы"
+                  title="Повторить проваленные и заблокированные кейсы, а также назначенные на перепроверку"
                   disabled={busy}
                   onClick={() =>
                     onRepeat({
                       kind: "run",
                       initialName: ("Повтор · " + run.name).slice(0, 200),
-                      ids: run.cases
-                        .filter((c) => c.result === "failed" || c.result === "blocked")
-                        .map((c) => c.id),
+                      ids: run.cases.filter(needsRepeat).map((c) => c.id),
                       ...(milestone?.status === "open" ? { milestoneId: milestone.id } : {})
                     })
                   }
@@ -371,11 +437,14 @@ export function RunExecution({
           </p>
         ) : (
           <ul className="runs-list">
-            {filtered.slice(0, limit).map((item) => (
+            {filtered.slice(0, limit).map(({ item, source }) => (
               <ExecutionRow
                 key={item.id}
+                projectId={projectId}
+                frozen={baseline.cases?.get(item.id)}
                 run={run}
                 item={item}
+                source={source}
                 editable={writable && open}
                 busy={busy}
                 draft={drafts.get(item.id)}

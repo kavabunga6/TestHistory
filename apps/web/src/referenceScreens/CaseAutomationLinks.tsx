@@ -14,7 +14,9 @@ export function CaseAutomationLinks({
 }) {
   return (
     <section className="case-linked-automations">
-      <h3>{items.length === 1 ? "Связанный автотест" : "Связанные автотесты · " + items.length}</h3>
+      <h3>
+        {items.length === 1 ? "Связанный автотест" : "Связанные автотесты (" + items.length + ")"}
+      </h3>
       <div>
         {items.map((item, index) => {
           const archived = ["archived", "deprecated"].includes(item.workflowStatus);

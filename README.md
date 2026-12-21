@@ -181,6 +181,7 @@ docs
 
 - [Local development](docs/local-development.md) covers setup and a repeatable [case-to-run walkthrough](docs/local-development.md#try-test-management).
 - [Test management specification](docs/test-management.md) defines routes, data ownership, limits and acceptance criteria.
+- [Migrate a TestRail Cloud or Server project](docs/testrail.md#переезд-проекта) with one preview and one confirmation. [Check progress, export the issue log](docs/testrail.md#прогресс-и-журнал) or [resume a stopped job](docs/testrail.md#остановка-и-повтор) from project settings. [Set the integration master key](docs/operations.md#testrail-background-imports-and-recovery) for durable imports and automatic recovery after a restart. TestHistory transfers folders, cases, fields, templates, shared steps, plans, runs, result history, milestones, project users, attachments, suites, baselines, configurations and archived source history in dependency order. Repeat the migration to pick up changes without duplicates.
 - [THQL](docs/thql.md#test-case-fields) lists the fields supported by case search and dynamic plans.
 - [Case UI audit](docs/test-cases-ui-audit.md) records the design decisions and reference workflows.
 - [API documentation](docs/api.md): Swagger/OpenAPI entry points, auth, scopes, and route groups.

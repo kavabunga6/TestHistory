@@ -1,0 +1,53 @@
+.rail-fields {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rail-fields summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.rail-fields__body {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+.rail-fields .rail-fields__body ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  max-height: 22em;
+  overflow: auto;
+}
+.rail-fields__body li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--project-line, #e8edf5);
+}
+.case-editor .rail-fields__body p {
+  margin: 0;
+  color: var(--secondary);
+}
+.case-editor .rail-fields__body button {
+  color: #244bc9;
+  background: #eaf0ff;
+  padding-inline: 12px;
+}
+.rail-fields__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@container (max-width: 24em) {
+  .rail-fields__body li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail-fields__pages button {
+    flex: 1 1 auto;
+  }
+}

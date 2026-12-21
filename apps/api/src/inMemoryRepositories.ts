@@ -49,6 +49,9 @@ import {
   toUploadSession
 } from "./storeMappers.js";
 import type { AppStore, Launch } from "./store.js";
+import { createMemoryInventory, memoryRunImports } from "./memoryInventory.js";
+import { memoryRailFields } from "./railInventory.js";
+import { createMemoryRailMigration } from "./memoryRailMigration.js";
 
 export function createMemoryDashboardPreferences(
   records: AppStore["dashboardPreferences"],
@@ -369,12 +372,16 @@ export function createInMemoryRepositories(
       const plan = store.testPlans.get(id);
       return plan?.projectId === projectId ? plan : undefined;
     },
-    async save(plan) {
+    async save(plan, expectedVersion) {
+      const current = store.testPlans.get(plan.id);
+      if (expectedVersion !== undefined && (current?.version ?? null) !== expectedVersion)
+        throw new Error("Plan version conflict");
       store.testPlans.set(plan.id, plan);
     }
   };
 
   const testRuns: TestRunRepository = {
+    ...memoryRunImports(store),
     async listByProject(projectId, milestoneId) {
       return Array.from(store.testRuns.values())
         .filter((run) => run.projectId === projectId)
@@ -404,6 +411,14 @@ export function createInMemoryRepositories(
       return milestone?.projectId === projectId ? milestone : undefined;
     },
     async save(milestone) {
+      const current = store.milestones.get(milestone.id);
+      if (
+        current &&
+        (current.projectId !== milestone.projectId ||
+          current.testRail?.sourceProjectId !== milestone.testRail?.sourceProjectId ||
+          current.testRail?.milestoneId !== milestone.testRail?.milestoneId)
+      )
+        throw new Error("Milestone identity conflict");
       store.milestones.set(milestone.id, milestone);
     }
   };
@@ -542,16 +557,37 @@ export function createInMemoryRepositories(
     cleanupRules,
     testPlans,
     testRuns,
+    testInventory: createMemoryInventory(store),
+    railMigration: createMemoryRailMigration(store),
     milestones,
     dashboardPreferences: createMemoryDashboardPreferences(store.dashboardPreferences),
     caseAuthoring: {
-      async listLibrary(projectId) {
-        return [...store.caseLibrary.values()]
-          .filter((item) => item.projectId === projectId)
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      ...memoryRailFields(store.railFields),
+      async listFolderSets(projectId) {
+        return [...store.caseFolderSets.values()].filter((item) => item.projectId === projectId);
       },
-      async saveLibrary(item) {
-        store.caseLibrary.set(item.id, item);
+      async saveFolderSet(projectId, sourceId, paths) {
+        store.caseFolderSets.set(JSON.stringify([projectId, sourceId]), {
+          projectId,
+          sourceId,
+          paths
+        });
+      },
+      async listLibrary(projectId) {
+        return structuredClone(
+          [...store.caseLibrary.values()]
+            .filter((item) => item.projectId === projectId)
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        );
+      },
+      async saveLibrary(item, expectedUpdatedAt) {
+        const current = store.caseLibrary.get(item.id);
+        if (
+          (current && current.projectId !== item.projectId) ||
+          (expectedUpdatedAt !== undefined && (current?.updatedAt ?? null) !== expectedUpdatedAt)
+        )
+          throw new Error("Library version conflict");
+        store.caseLibrary.set(item.id, structuredClone(item));
       },
       async hasRevisions(projectId, caseId) {
         for (const item of store.caseRevisions.values()) {

@@ -12,6 +12,8 @@ import { dirname, resolve } from "node:path";
 import { createAppStore, type AppStore } from "./store.js";
 import { createFileArtifactObjectStore } from "./artifactObjectStore.js";
 import { createMemoryDashboardPreferences } from "./inMemoryRepositories.js";
+import { createMemoryInventory } from "./memoryInventory.js";
+import { createMemoryRailMigration } from "./memoryRailMigration.js";
 import { seedDefaultUsers } from "./storeUsers.js";
 
 const SNAPSHOT_VERSION = 1;
@@ -80,9 +82,11 @@ export function createFileBackedAppStore(
   };
 
   const baseHealth = store.health;
+  store.artifactObjects = createFileArtifactObjectStore(`${resolvedPath}.objects`);
+  store.repositories.testInventory = createMemoryInventory(store);
+  store.repositories.railMigration = createMemoryRailMigration(store, flush);
   return {
     ...store,
-    artifactObjects: createFileArtifactObjectStore(`${resolvedPath}.objects`),
     flushPersistence: flush,
     closePersistence,
     driver: "file",
@@ -181,6 +185,12 @@ function snapshotPayload(dataSnapshot: string): string {
 }
 
 function persistSnapshot(filePath: string, payload: string) {
+  // Never replace a readable snapshot with one the next startup will reject.
+  if (Buffer.byteLength(payload) > MAX_SNAPSHOT_BYTES) {
+    throw new Error(
+      `TestHistory store snapshot exceeds the ${MAX_SNAPSHOT_BYTES} byte safety limit: ${filePath}`
+    );
+  }
   if (existsSync(filePath)) {
     assertSafeSnapshotFile(filePath);
   }

@@ -1,0 +1,463 @@
+.rail-panel .project-settings__panel-row:has([aria-expanded="false"]) {
+  border-bottom: 0;
+}
+.rail-form,
+.rail-report,
+.rail-source {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.rail-form {
+  padding: var(--management-padding);
+  color: var(--project-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.rail-form p:not([role="alert"]) {
+  margin: 0;
+  color: var(--project-muted);
+}
+.rail-form ul {
+  margin: 6px 0 0;
+  padding-left: 22px;
+}
+.rail-issues {
+  max-height: 12em;
+  overflow: auto;
+}
+.rail-form summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rail-directory,
+.rail-fields-directory {
+  border-top: 1px solid var(--project-line);
+}
+.rail-directory details[open] summary {
+  margin-bottom: 12px;
+}
+.rail-directory .rail-people {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 22em;
+  overflow: auto;
+}
+.rail-people li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--project-line);
+}
+.rail-people span {
+  color: var(--project-muted);
+}
+.rail-connection {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.rail-connection legend,
+.rail-stages legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rail-form label:not(.rail-check) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+.rail-connection label {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+.rail-source .rail-connection label:only-of-type {
+  grid-column: 1 / -1;
+}
+.rail-scope-toggle {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--project-accent);
+  text-align: start;
+  cursor: pointer;
+}
+.rail-scope-toggle:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.rail-stages {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-inline-size: 0;
+}
+.rail-stage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rail-stage-options {
+  display: grid;
+  gap: 12px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rail-stage-options label.rail-check {
+  display: grid;
+  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.rail-stage-options label.rail-check input {
+  margin-block-start: calc((1.45em - 16px) / 2);
+  font: inherit;
+  width: 16px;
+  height: 16px;
+}
+.rail-form ol.rail-progress {
+  display: grid;
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.rail-progress > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8em, 0.6fr) minmax(8em, 0.5fr);
+  align-items: center;
+  gap: 8px 16px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--project-line);
+}
+.rail-progress-count {
+  color: var(--project-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rail-progress > li > strong {
+  display: grid;
+  justify-items: end;
+  text-align: end;
+}
+.rail-issues-toggle {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.rail-errors-toggle {
+  color: var(--project-danger);
+}
+.rail-notices-toggle {
+  color: #8a5a00;
+}
+.rail-issues-toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rail-issues-toggle svg {
+  flex: none;
+}
+.rail-issues-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.rail-stage-issues {
+  --issue-color: var(--project-danger);
+  --issue-soft: var(--project-danger-soft);
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-inline-start: 3px solid var(--issue-color);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--issue-soft) 30%, var(--project-surface));
+}
+.rail-stage-notices {
+  --issue-color: var(--project-warning);
+  --issue-soft: var(--project-warning-soft);
+}
+.rail-stage-issues .rail-issues {
+  max-height: 18em;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.rail-stage-issues li + li {
+  border-top: 1px solid var(--issue-soft);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.rail-stage-issues :is(p, strong) + .rail-issues,
+.rail-stage-issues .rail-scope-toggle {
+  margin-top: 8px;
+}
+.rail-progress .project-settings__button {
+  grid-column: 1 / -1;
+  justify-self: end;
+  white-space: normal;
+  max-width: 100%;
+}
+.rail-panel .rail-form :is(input:not([type="checkbox"]), select) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  height: calc(40px + var(--th-font-body-delta, 0px));
+  padding: 0 12px;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--project-line);
+  border-radius: 10px;
+  background-color: var(--project-surface);
+  color: var(--project-ink);
+}
+.rail-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.project-settings .rail-panel .rail-form .rail-select select {
+  appearance: none;
+  background-image: none;
+  padding-inline-end: 42px;
+  text-overflow: ellipsis;
+}
+.rail-select svg {
+  position: absolute;
+  inset-inline-end: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--project-muted);
+}
+.rail-form :is(input, select, summary, .rail-scope-toggle, .rail-issues):focus-visible {
+  outline: 2px solid var(--project-accent);
+  outline-offset: 2px;
+}
+.rail-row,
+.rail-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rail-row {
+  flex-wrap: wrap;
+}
+.rail-preview-retry > p {
+  flex: 1 1 18em;
+}
+.rail-check {
+  align-items: baseline;
+  cursor: pointer;
+}
+.rail-check input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--project-accent);
+}
+.rail-form [role="alert"] {
+  color: var(--project-danger);
+}
+.rail-report {
+  border-top: 1px solid var(--project-line);
+  padding-top: 16px;
+}
+.rail-report .rail-row .project-settings__button {
+  margin-inline-start: auto;
+  white-space: normal;
+  max-width: 100%;
+  padding-block: 6px;
+}
+.rail-report dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+.rail-report dl div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  gap: 4px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--project-line);
+}
+.rail-report dt {
+  color: var(--project-muted);
+}
+.rail-report dd {
+  font-weight: 700;
+  font-size: 1.25em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.rail-run-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.rail-run-totals > div {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+.rail-authoring-totals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rail-run-totals dl {
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  gap: inherit;
+}
+.rail-run-totals dl div {
+  display: flex;
+  grid-row: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rail-run-totals dd {
+  flex: none;
+  max-width: 45%;
+}
+.rail-report .rail-run-issues {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rail-report .rail-detail-issues {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rail-project-table {
+  border-spacing: 0;
+  table-layout: fixed;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.rail-project-table :is(th, td) {
+  padding: 8px 6px;
+  text-align: end;
+  border-block-end: 1px solid var(--project-line);
+  font-weight: 500;
+}
+.rail-project-table th:first-child {
+  width: 37%;
+  padding-inline-start: 0;
+  text-align: start;
+}
+.rail-project-table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+.rail-project-table thead th {
+  color: var(--project-muted);
+  font-weight: 600;
+}
+.rail-project-table td span {
+  display: none;
+}
+@container settings-panel (max-width: 60em) {
+  .rail-authoring-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container settings-panel (max-width: 46em) {
+  .rail-run-totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail-run-totals > div + div {
+    margin-block-start: 8px;
+  }
+  .rail-report .rail-run-issues,
+  .rail-report .rail-detail-issues {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container settings-panel (max-width:38em) {
+  .rail-stage-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail-progress > li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rail-progress > li > span:first-child {
+    grid-column: 1 / -1;
+  }
+  .rail-progress .project-settings__button {
+    width: 100%;
+    padding-block: 6px;
+  }
+  .rail-project-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .rail-project-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 8px;
+    border-block-end: 1px solid var(--project-line);
+    padding-block: 10px;
+  }
+  .rail-project-table tbody th:first-child {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+  .rail-project-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    font-weight: 600;
+    text-align: start;
+  }
+  .rail-project-table td {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+  }
+  .rail-project-table td span {
+    display: block;
+    color: var(--project-muted);
+    font-size: 0.875em;
+    font-weight: 400;
+  }
+  .rail-connection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail-panel .rail-row .project-settings__button {
+    width: 100%;
+    margin: 0;
+    white-space: normal;
+    padding-block: 6px;
+  }
+}
+@media (forced-colors: active) {
+  .project-settings .rail-panel .rail-form .rail-select select {
+    appearance: auto;
+    padding-inline-end: 12px;
+  }
+  .rail-select svg {
+    display: none;
+  }
+}

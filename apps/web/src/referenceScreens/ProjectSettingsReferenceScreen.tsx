@@ -31,6 +31,7 @@ import "./ProjectSettingsReferenceScreen.css";
 import { AccessTab } from "./ProjectSettingsAccessTab.js";
 import { FieldsTab } from "./ProjectSettingsFieldsTab.js";
 import { IntegrationsTab } from "./ProjectSettingsIntegrationsTab.js";
+import { TestRailAnalyzer } from "./TestRailAnalyzer.js";
 import { RetentionTab } from "./ProjectSettingsRetentionTab.js";
 import { projectTokenValidity, TokensTab } from "./ProjectSettingsTokensTab.js";
 import { VisibilityTab } from "./ProjectSettingsVisibilityTab.js";
@@ -479,6 +480,11 @@ function ProjectSettingsProjectScreen({
             }
           />
         ) : null}
+        {visibleActiveTab === "integrations" &&
+          apiStatus === "ready" &&
+          settingsAccess.canWriteSettings && (
+            <TestRailAnalyzer projectId={effectiveSettings.project.id} />
+          )}
         {visibleActiveTab === "integrations" ? (
           <IntegrationsTab
             canEdit={settingsAccess.canWriteSettings}

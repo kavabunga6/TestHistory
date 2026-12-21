@@ -8,7 +8,8 @@ import { RunBuilder, type BuilderInput } from "./RunBuilder.js";
 import { createRun, loadMilestones, previewCases, type Preview } from "./runApi.js";
 
 vi.mock("../../automationApi.js", () => ({ createTestPlan: vi.fn(), updateTestPlan: vi.fn() }));
-vi.mock("./runApi.js", () => ({
+vi.mock(import("./runApi.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   createRun: vi.fn(),
   loadMilestones: vi.fn(),
   previewCases: vi.fn()

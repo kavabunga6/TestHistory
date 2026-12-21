@@ -26,6 +26,7 @@ import { registerAutomationRoutes } from "./automation.js";
 import { registerCiIntegrationRoutes } from "./ciIntegrations.js";
 import { registerOutboundIntegrationRoutes } from "./outboundIntegrations.js";
 import { registerEnterpriseAccessRoutes } from "./enterpriseAccess.js";
+import { registerTestRail } from "./testRail.js";
 
 export async function registerApiRoutes(app: FastifyInstance, store: AppStore) {
   await registerRequestAuthGuard(app, store);
@@ -45,6 +46,7 @@ export async function registerApiRoutes(app: FastifyInstance, store: AppStore) {
   await registerAutomationRoutes(app, store);
   await registerCiIntegrationRoutes(app, store);
   await registerOutboundIntegrationRoutes(app, store);
+  registerTestRail(app, store);
   await registerEnterpriseAccessRoutes(app, store);
   await registerDefectRoutes(app, store);
   await registerAnalyticsRoutes(app, store);

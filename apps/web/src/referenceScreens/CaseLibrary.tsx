@@ -83,6 +83,7 @@ export function CaseLibrary({
       (tab === "archive" ? item.archived : !item.archived && item.kind === tab) &&
       [
         item.name,
+        item.testRail ? "TestRail #" + item.testRail.sourceId : "",
         item.content.description,
         ...item.content.manualSteps.flatMap((s) => [s.action, s.expected])
       ]
@@ -130,10 +131,22 @@ export function CaseLibrary({
   }
   function save() {
     if (!edit || !edit.name.trim() || busy) return;
+    if (edit.item && group) {
+      void write({ name: edit.name.trim() }, edit.item.id);
+      return;
+    }
     const body = { name: edit.name.trim(), content: edit.content };
     void write(edit.item ? body : { ...body, kind: edit.kind }, edit.item?.id);
   }
+  function exceedsLimit(item: CaseLibraryItem) {
+    return (
+      item.kind === "step" &&
+      request.remaining !== undefined &&
+      item.content.manualSteps.length > request.remaining
+    );
+  }
   function insert(item: CaseLibraryItem) {
+    if (exceedsLimit(item)) return;
     if (item.kind === "step" && request.onInsert) {
       request.onInsert(item.content.manualSteps);
     } else {
@@ -164,6 +177,7 @@ export function CaseLibrary({
     });
   }
   const step = edit?.content.manualSteps[0];
+  const group = edit?.kind === "step" && edit.content.manualSteps.length > 1;
   return (
     <dialog
       ref={ref}
@@ -282,7 +296,15 @@ export function CaseLibrary({
               onChange={(e) => setEdit({ ...edit, name: e.target.value })}
             />
           </label>
-          {edit.kind === "step" ? (
+          {group ? (
+            <>
+              <p>
+                Группу можно переименовать. Для изменения шагов обновите их в TestRail и повторите
+                импорт.
+              </p>
+              <Preview content={edit.content} />
+            </>
+          ) : edit.kind === "step" ? (
             <>
               <label>
                 Действие
@@ -412,7 +434,7 @@ export function CaseLibrary({
                       <button
                         type="button"
                         className="case-library__insert"
-                        disabled={busy || (item.kind === "step" && request.remaining === 0)}
+                        disabled={busy || exceedsLimit(item)}
                         onClick={() => insert(item)}
                       >
                         {item.kind === "template" ? "Применить" : "Вставить"}
@@ -420,7 +442,22 @@ export function CaseLibrary({
                     )}
                   </div>
                 </div>
-                {item.kind === "step" ? (
+                {item.testRail && (
+                  <p>
+                    TestRail · {item.kind === "step" ? "Общий шаг" : "Шаблон"} #
+                    {item.testRail.sourceId} · Проект #{item.testRail.sourceProjectId}
+                    {item.testRail.isDefault && " · По умолчанию"}
+                    {!!item.testRail.fieldIds?.length &&
+                      " · Полей в шаблоне " + item.testRail.fieldIds.length}
+                  </p>
+                )}
+                {!item.archived && exceedsLimit(item) && (
+                  <p>
+                    Для вставки нужно шагов — {item.content.manualSteps.length}. Осталось мест —{" "}
+                    {request.remaining}.
+                  </p>
+                )}
+                {item.kind === "step" && item.content.manualSteps.length === 1 ? (
                   <p>
                     {item.content.manualSteps[0]?.action}
                     {item.content.manualSteps[0]?.expected && (

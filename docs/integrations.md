@@ -4,6 +4,10 @@ This guide is the operator-facing starting point for adding external systems to 
 covers display-only links, outbound issue creation, notifications, inbound CI webhooks, and
 enterprise identity. Route schemas are also available in Swagger at `/docs`.
 
+Open **Настройки проекта → Интеграции** (`#settings/integrations`) to configure
+**Провайдеры ссылок** or [import a TestRail project](testrail.md#переезд-проекта).
+For a failed import, [open the job log](testrail.md#где-посмотреть-ошибки) to check the affected records.
+
 ## Authentication used in the examples
 
 Production requests use a session or API token:

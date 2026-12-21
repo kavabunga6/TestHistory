@@ -50,6 +50,154 @@ async function request(
 }
 
 describe("test planning", () => {
+  it("freezes suite content, scopes baselines and accepts at most one configuration per group", async () => {
+    const other = (await createProject(app)).id;
+    const row = store.testCases.get("one")!;
+    row.manualSteps = [{ action: "Start", expected: "Ready" }];
+    const group = await request("POST", "configuration-groups", {
+      name: "OS",
+      values: ["Android", "iOS"]
+    });
+    const first = group.values[0].id;
+    expect(await request("GET", "configuration-groups")).toEqual({ items: [group] });
+    await request("POST", "configuration-groups", { name: "Bad", values: ["a", " A "] }, 400);
+    await request("POST", "test-suites", { name: "Bad", caseIds: ["missing"] }, 400);
+    const suite = await request("POST", "test-suites", { name: "App", caseIds: ["two", "one"] });
+    expect((await request("GET", "test-suites")).items).toEqual([suite]);
+    const options = { name: "1.0", suiteId: suite.id };
+    await request("POST", "suite-baselines", options, 404, {}, other);
+    const baseline = await request("POST", "suite-baselines", options);
+    row.manualSteps[0]!.action = "Updated";
+    row.name = "New";
+    const frozen = await request("GET", "suite-baselines/" + baseline.id);
+    expect(frozen.cases[1]).toMatchObject({
+      name: "Login",
+      manualSteps: [{ action: "Start", expected: "Ready" }]
+    });
+    expect(
+      (await request("GET", "suite-baselines?suiteId=" + suite.id)).items[0]
+    ).not.toHaveProperty("cases");
+    const input = { name: "Frozen", baselineId: baseline.id, configurationIds: [first] };
+    const run = await request("POST", "test-runs", input);
+    expect(run.cases[1]).toMatchObject({ name: "Login", result: "untested" });
+    expect(run.context).toMatchObject({
+      suiteId: suite.id,
+      baselineId: baseline.id,
+      configurations: [{ group: "OS", name: "Android" }]
+    });
+    expect((await request("POST", "test-runs", options)).cases[1].name).toBe("New");
+    await request("POST", "test-runs", { ...input, suiteId: suite.id }, 400);
+    await request(
+      "POST",
+      "test-runs",
+      { ...input, configurationIds: [first, group.values[1].id] },
+      400
+    );
+    await request("POST", "test-runs", { ...input, configurationIds: ["missing"] }, 400);
+    await request("POST", "test-runs", input, 400, {}, other);
+    await request("GET", "suite-baselines/" + baseline.id, undefined, 404, {}, other);
+    row.workflowStatus = "archived";
+    await request("POST", "test-runs", input, 409);
+    await request("POST", "test-runs", options, 409);
+    expect(await request("GET", "test-runs/" + run.id)).toEqual(run);
+    expect((await request("GET", "configuration-groups", undefined, 200, {}, other)).items).toEqual(
+      []
+    );
+  });
+
+  it("maintains latest grade and immutable history for generated edit, reset, close and reopen sequences", async () => {
+    let seed = 127;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+    const states = ["passed", "failed", "blocked", "retest", "skipped", "untested"];
+    const run = await request("POST", "test-runs", defaultRun);
+    const path = "test-runs/" + run.id;
+    const history = path + "/results?caseId=one&limit=100";
+    const log: unknown[] = [];
+    let closed = false;
+    let result = "untested";
+    let comment = "";
+    for (let i = 0; i < 80; i++) {
+      const n = random() % 10;
+      if (n === 0 || n === 1) {
+        closed = n === 0;
+        await request("PATCH", path, { status: closed ? "closed" : "open" });
+      } else {
+        const change = n < 8 ? { result: states[n - 2]! } : { comment: n === 8 ? "" : "note " + i };
+        await request("PATCH", path, { caseId: "one", ...change }, closed ? 409 : 200);
+        if (!closed) {
+          result = change.result ?? result;
+          comment = change.comment ?? comment;
+          log.unshift({
+            result,
+            kind: change.result ? "result" : "comment",
+            ...(comment ? { comment } : {})
+          });
+        }
+      }
+      const current = await request("GET", path);
+      expect(current.status).toBe(closed ? "closed" : "open");
+      expect(current.cases[1].result).toBe(result);
+      expect(current.cases[1].comment ?? "").toBe(comment);
+      expect(current.cases[0].result).toBe("untested");
+      const page = await request("GET", history);
+      expect(
+        page.items.map(({ result, kind, comment }: Record<string, string>) => ({
+          result,
+          kind,
+          ...(comment ? { comment } : {})
+        }))
+      ).toEqual(log);
+    }
+    expect(log.length).toBeGreaterThan(10);
+  });
+
+  it("preserves previous grades without inventing timestamps, pages parallel writes and protects bytes", async () => {
+    const run = await request("POST", "test-runs", defaultRun);
+    const path = "test-runs/" + run.id;
+    const history = path + "/results?caseId=one";
+    store.testRuns.get(run.id)!.cases[1]!.result = "failed";
+    const original = (await request("GET", history)).items[0];
+    expect(original.kind).toBe("legacy");
+    expect(original).not.toHaveProperty("createdAt");
+    for (const file of [
+      { name: "../x", contentBase64: "AQI=" },
+      { name: "x", contentBase64: "!!!!" }
+    ]) {
+      await request("PATCH", path, { caseId: "one", result: "passed", files: [file] }, 400);
+    }
+    const files = [{ name: "photo.png", contentBase64: "AQI=" }];
+    await request("PATCH", path, { caseId: "one", result: "passed", files: files[0] }, 400);
+    await request("PATCH", path, { caseId: "one", result: "retest", files });
+    await Promise.all(
+      ["a", "b", "c"].map((comment) => request("PATCH", path, { caseId: "one", comment }))
+    );
+    const page = await request("GET", history + "&limit=3");
+    expect(page.nextOffset).toBe(3);
+    expect(page.items.map((row: { comment: string }) => row.comment).sort()).toEqual([
+      "a",
+      "b",
+      "c"
+    ]);
+    const tail = await request("GET", history + "&offset=3");
+    expect(tail.items).toHaveLength(2);
+    expect(tail.items[1]).toEqual(original);
+    const file = tail.items[0].files[0];
+    expect(file).toMatchObject({ name: "photo.png", size: 2 });
+    expect(file).not.toHaveProperty("contentBase64");
+    const uri = path + "/result-files/" + file.id;
+    const download = await app.inject({
+      method: "GET",
+      url: "/api/v1/projects/" + projectId + "/" + uri
+    });
+    expect(download.rawPayload).toEqual(Buffer.from([1, 2]));
+    const other = (await createProject(app)).id;
+    await request("GET", history, undefined, 404, {}, other);
+    await request("GET", uri, undefined, 404, {}, other);
+    await request("GET", uri, undefined, 403, {
+      "x-testhistory-project-scope": projectId,
+      "x-testhistory-scopes": "projects:read"
+    });
+  });
   it("preserves all automation targets from preview in a run even when the case is relinked", async () => {
     const record = store.testCases.get("one")!;
     record.automationIds = ["login.at", "login.ios"];

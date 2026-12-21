@@ -1,7 +1,6 @@
 import type { TestCaseListItem } from "./testCaseCatalog.js";
 
-// Sections are persisted on cases. A path exists as long as it contains cases,
-// including any descendants. Whitespace around separators is insignificant.
+// Sections on cases and imported empty folders share the same path rules.
 export function folderPath(section = "") {
   return section
     .split("/")
@@ -20,8 +19,9 @@ export function folderAncestors(item: {
   return names;
 }
 
-export function folderFacets(items: TestCaseListItem[]) {
+export function folderFacets(items: TestCaseListItem[], folders: string[] = []) {
   const counts = new Map<string, { path: string; count: number }>();
+  for (const path of folders) counts.set(path.toLowerCase(), { path, count: 0 });
   for (const item of items) {
     for (const path of folderAncestors(item)) {
       const key = path.toLowerCase();

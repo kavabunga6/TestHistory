@@ -310,7 +310,7 @@ export const screens = [
     hash: "#case/PAY-1042/history",
     verify: async (page) => {
       await verifyVisibleCaseTab(page, "История результатов");
-      await page.getByRole("heading", { name: "История результатов · 12" }).waitFor();
+      await page.getByRole("heading", { name: "История результатов (12)" }).waitFor();
     }
   },
   {
