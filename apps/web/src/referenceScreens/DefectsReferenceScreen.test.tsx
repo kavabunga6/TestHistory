@@ -147,6 +147,33 @@ describe("defect navigation", () => {
     expect(markup).toContain("Grouped by database connection timeout");
   });
 
+  it("only folds stack frames past the preview and preserves regular descriptions", () => {
+    for (const size of [0, 1, 3, 4, 5, 25]) {
+      const frames = Array.from({ length: size }, (_, i) => `at tests.step${i}(Suite.kt:7)`);
+      const markup = renderToStaticMarkup(
+        <DefectsReferenceScreen
+          results={[
+            {
+              ...demoM1Workspace.results[0]!,
+              id: "BUG-LOG",
+              defect: "BUG-LOG",
+              name: "Timeout",
+              description: [
+                "Timeout",
+                "Timeout while saving",
+                "at the checkout page",
+                ...frames
+              ].join("\n")
+            }
+          ]}
+        />
+      );
+      expect(markup).toContain("Timeout while saving\nat the checkout page");
+      expect(markup.includes("Показать весь стек")).toBe(size > 4);
+      expect(markup.match(/at tests\.step/g) ?? []).toHaveLength(Math.min(4, size));
+    }
+  });
+
   it("uses defect lifecycle and title while showing affected case IDs as secondary data", () => {
     const result = {
       ...demoM1Workspace.results[0]!,

@@ -300,7 +300,7 @@ describe("settings table readability contracts", () => {
     const resultHeadOwnBlock = extractExactCssBlock(styles, ".defects-reference-result-head");
     const simpleListBlock = extractCssBlockContaining(
       styles,
-      ".defects-reference-simple-list > a",
+      ".defects-reference-simple-list a",
       "grid-template-columns:"
     );
     const sectionCopyBlock = extractExactCssBlock(styles, ".defects-reference-section p");
@@ -312,16 +312,21 @@ describe("settings table readability contracts", () => {
     expect(source).toContain("<span>Результат</span>");
     expect(source).toContain("<span>Владелец / теги</span>");
     expect(source).toContain("<span>Длительность</span>");
-    expect(resultHeadBlock).toContain("50px minmax(0, 1fr) minmax(0, 0.75fr) 106px");
+    expect(resultHeadBlock).toContain("minmax(0, 1fr)");
+    expect(resultHeadBlock).toMatch(/var\(\s*--defect-context,/);
+    expect(resultHeadBlock).toMatch(/var\(\s*--defect-duration,/);
+    expect(resultHeadBlock).toBe(
+      extractCssBlockContaining(styles, ".defects-reference-result-row", "grid-template-columns:")
+    );
     expect(resultHeadBlock).toContain("min-width: 0");
     expect(styles).toContain(".defects-reference-result-tags");
     expect(resultHeadOwnBlock).toContain("min-height: 38px");
-    expect(resultHeadOwnBlock).toContain("font-size: 11px");
+    expect(resultHeadOwnBlock).toContain("font-size: 12px");
     expect(sectionCopyBlock).toContain("min-height: 56px");
     expect(sectionCopyBlock).toContain("padding: 16px");
     expect(sectionCopyBlock).toContain("line-height: 1.4");
-    expect(simpleListBlock).toContain("minmax(76px, 0.18fr)");
-    expect(simpleListBlock).toContain("minmax(0, 1fr)");
+    expect(simpleListBlock).toContain("minmax(0, 1fr) auto");
+    expect(simpleListBlock).toContain("overflow-wrap: anywhere");
     expect(source).toContain("defects-reference-splitter");
     expect(styles).toContain("--defects-reference-list-width");
     expect(styles).toContain(".defects-reference-detail-grid");
