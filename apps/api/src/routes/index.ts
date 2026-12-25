@@ -3,6 +3,7 @@ import type { AppStore } from "../store.js";
 import { registerAnalyticsRoutes } from "./analytics.js";
 import { registerArtifactRoutes } from "./artifacts.js";
 import { registerAuthRoutes } from "./auth.js";
+import { registerAccountRoutes } from "./account.js";
 import { registerDashboardRoutes } from "./dashboards.js";
 import { registerDashboardAggregateRoutes } from "./dashboardAggregate.js";
 import { registerDashboardPreferences } from "./dashboardPreferences.js";
@@ -33,6 +34,7 @@ export async function registerApiRoutes(app: FastifyInstance, store: AppStore) {
   await registerWorkerAuthGuard(app);
   await registerSystemRoutes(app, store);
   await registerAuthRoutes(app, store);
+  registerAccountRoutes(app, store);
   await registerMutationAuthGuard(app, store);
   await registerProjectRoutes(app, store);
   await registerLaunchRoutes(app, store);

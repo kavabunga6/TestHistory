@@ -17,7 +17,7 @@ import {
   X
 } from "lucide-react";
 
-import { AuthPanel } from "./AuthPanel.js";
+import { AccountMenu } from "./Account.js";
 import { modeLabels, type WorkspaceMode } from "./workspaceRouting.js";
 import "./WorkspaceNavigation.css";
 
@@ -327,7 +327,10 @@ function Sidebar({
       </div>
 
       <div className="sidebar-footer">
-        <AuthPanel onOpenTypographySettings={onOpenTypographySettings} />
+        <AccountMenu
+          onOpenTypographySettings={onOpenTypographySettings}
+          onOpenProfile={onCloseMobileMenu}
+        />
       </div>
     </aside>
   );

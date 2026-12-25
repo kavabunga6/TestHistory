@@ -24,16 +24,23 @@ format. Error responses use HTTP status codes plus a JSON body with a machine-re
 
 ## Authentication
 
-The UI and local smoke tests use session tokens:
+Registration and login return a session bearer once. The UI stores it locally.
 
-| Method | Path                            | Purpose                              |
-| ------ | ------------------------------- | ------------------------------------ |
-| POST   | `/api/v1/auth/login`            | Create a session token.              |
-| POST   | `/api/v1/auth/register`         | Create a user and session.           |
-| GET    | `/api/v1/auth/me`               | Read the current authenticated user. |
-| GET    | `/api/v1/auth/tokens`           | List personal API tokens.            |
-| POST   | `/api/v1/auth/tokens`           | Create a personal API token.         |
-| DELETE | `/api/v1/auth/tokens/{tokenId}` | Revoke a personal API token.         |
+| Method | Path                                   | Purpose                                            |
+| ------ | -------------------------------------- | -------------------------------------------------- |
+| POST   | `/api/v1/auth/login`                   | Create a session token.                            |
+| POST   | `/api/v1/auth/register`                | Create a user and session.                         |
+| GET    | `/api/v1/auth/me`                      | Read the current authenticated user.               |
+| PATCH  | `/api/v1/auth/me`                      | Update the display name.                           |
+| POST   | `/api/v1/auth/password`                | Change your password and end other sessions.       |
+| GET    | `/api/v1/auth/sessions`                | List your active sessions.                         |
+| DELETE | `/api/v1/auth/sessions/{sessionId}`    | End one session. Use `current` to sign out.        |
+| DELETE | `/api/v1/auth/sessions`                | End all your sessions, including the current one.  |
+| GET    | `/api/v1/auth/users`                   | List other active accounts as an administrator.    |
+| POST   | `/api/v1/auth/users/{userId}/password` | Reset another user's password as an administrator. |
+| GET    | `/api/v1/auth/tokens`                  | List personal API tokens.                          |
+| POST   | `/api/v1/auth/tokens`                  | Create a personal API token.                       |
+| DELETE | `/api/v1/auth/tokens/{tokenId}`        | Revoke a personal API token.                       |
 
 Use bearer authentication:
 
@@ -43,8 +50,11 @@ Authorization: Bearer <session-or-personal-token>
 
 The OpenAPI contract declares `bearerAuth` globally. Public system/auth bootstrap operations
 (`health`, Swagger, capabilities, registration, login, and query validation) explicitly opt out with
-`security: []`. [Personal dashboard preferences](#personal-dashboard-preferences) use the stricter
-`sessionBearer` scheme, which requires a signed-in user session.
+`security: []`. Profile edits, password changes and resets, user and session management, and
+[personal dashboard preferences](#personal-dashboard-preferences) require `sessionBearer`.
+Both password endpoints take `currentPassword` (the caller's password) and `newPassword`.
+An administrator reset ends all sessions of the target account. See
+[account and session management](auth-access.md#account-and-sessions) for the UI and storage limits.
 
 Default local test credentials are available for local development only:
 
@@ -73,7 +83,7 @@ API enforces the same boundary.
 
 | Scope            | Typical use                                            |
 | ---------------- | ------------------------------------------------------ |
-| `profile:read`   | Read the current user and personal token metadata.     |
+| `profile:read`   | Authenticate a personal token and read your profile.   |
 | `tokens:read`    | List personal API token metadata.                      |
 | `tokens:write`   | Create or revoke personal API tokens.                  |
 | `settings:read`  | Read project access, visibility, integration settings. |
@@ -520,8 +530,9 @@ uses the same calls below; operators can reproduce them from Swagger, curl, or a
 
 - Browser clients should authenticate through `/api/v1/auth/login` or `/api/v1/auth/register`, then
   pass the returned bearer token on subsequent requests.
-- Personal API tokens are created from the authenticated user context and should be used for local
-  CLI or agent workflows only when their scopes are narrower than the owning user.
+- Personal tokens require `profile:read` for `GET /api/v1/auth/me`. Listing tokens also requires
+  `tokens:read`. Creating and revoking tokens require `tokens:write`. Personal tokens grant no
+  project permissions.
 - Project API tokens are created from project settings and should be used by CI uploads. Keep them
   scoped to `launches:write`, `results:write`, and `uploads:write` unless the pipeline needs read
   operations.
@@ -845,10 +856,17 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 
 - `POST /api/v1/auth/login` - `loginUser`
 - `GET /api/v1/auth/me` - `getCurrentUser`
+- `PATCH /api/v1/auth/me` - `updateProfileName`
+- `POST /api/v1/auth/password` - `changeOwnPassword`
 - `POST /api/v1/auth/register` - `registerUser`
+- `DELETE /api/v1/auth/sessions` - `revokeMySessions`
+- `GET /api/v1/auth/sessions` - `listMySessions`
+- `DELETE /api/v1/auth/sessions/{sessionId}` - `revokeMySession`
 - `GET /api/v1/auth/tokens` - `listPersonalApiTokens`
 - `POST /api/v1/auth/tokens` - `createPersonalApiToken`
 - `DELETE /api/v1/auth/tokens/{tokenId}` - `revokePersonalApiToken`
+- `GET /api/v1/auth/users` - `listOtherActiveUsers`
+- `POST /api/v1/auth/users/{userId}/password` - `resetUserPassword`
 
 ### automation-jobs
 

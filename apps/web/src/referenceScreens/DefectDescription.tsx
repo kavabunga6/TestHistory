@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
 import { Check, ChevronDown, Copy, FileText, TriangleAlert } from "lucide-react";
 
+import { copyText } from "../copyText.js";
+
 const previewLines = 4;
 const stackFrame = /^\s*at\s+(?:(?:async|new)\s+)?\S+(?:\s*\(|:(?:\d+|<line>|<col>)\s*$)/i;
 
@@ -11,26 +13,6 @@ function splitDescription(text: string, title: string) {
   const firstFrame = lines.findIndex((line) => stackFrame.test(line));
   const stack = firstFrame < 0 ? [] : lines.splice(firstFrame);
   return { message: lines.join("\n").trim(), stack };
-}
-
-async function copyText(value: string) {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
-
-  // Self-hosted HTTP instances may not expose the Clipboard API.
-  const input = document.createElement("textarea");
-  const focused = document.activeElement;
-  input.value = value;
-  input.style.position = "fixed";
-  input.style.opacity = "0";
-  document.body.appendChild(input);
-  try {
-    input.focus({ preventScroll: true });
-    input.select();
-    if (!document.execCommand("copy")) throw new Error("Copy unavailable");
-  } finally {
-    input.remove();
-    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
-  }
 }
 
 export function CopyDefectText({ value, label }: { value: string; label: string }) {

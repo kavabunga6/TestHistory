@@ -1,14 +1,15 @@
 import type { FastifyRequest } from "fastify";
 import type { UserRecord } from "./store.js";
 
-export type UserPrincipal = {
-  method: "session" | "personal-token";
-  tokenId?: string;
-  scopes?: string[];
-  user: UserRecord;
-};
+export type UserPrincipal =
+  | { method: "session"; sessionId: string; user: UserRecord }
+  | { method: "personal-token"; tokenId: string; scopes: string[]; user: UserRecord };
 
 const requestPrincipals = new WeakMap<FastifyRequest, UserPrincipal>();
+
+export function isAuthRoute(request: FastifyRequest): boolean {
+  return request.routeOptions.url?.startsWith("/api/v1/auth/") === true;
+}
 
 export function getRequestUserPrincipal(request: FastifyRequest): UserPrincipal | undefined {
   return requestPrincipals.get(request);

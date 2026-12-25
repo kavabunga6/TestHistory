@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { AppStore, PersonalApiTokenRecord, UserRecord, UserSessionRecord } from "../store.js";
 import {
@@ -9,6 +9,7 @@ import {
 } from "../passwordHash.js";
 import {
   getRequestUserPrincipal,
+  isAuthRoute,
   setRequestUserPrincipal,
   type UserPrincipal
 } from "../requestAuthContext.js";
@@ -31,7 +32,7 @@ type PersonalTokenBody = {
 };
 
 const sessionTtlMs = 7 * 24 * 60 * 60 * 1000;
-const personalTokenScopes = ["profile:read", "tokens:read", "tokens:write"] as const;
+const personalTokenScopes = new Set(["profile:read", "tokens:read", "tokens:write"]);
 
 export async function registerAuthRoutes(app: FastifyInstance, store: AppStore) {
   app.post<{ Body: RegisterBody }>("/api/v1/auth/register", async (request, reply) => {
@@ -66,6 +67,9 @@ export async function registerAuthRoutes(app: FastifyInstance, store: AppStore) 
   });
 
   app.post<{ Body: LoginBody }>("/api/v1/auth/login", async (request, reply) => {
+    if (typeof request.body?.email !== "string" || typeof request.body.password !== "string") {
+      return reply.code(400).send({ message: "Invalid login details", redacted: true });
+    }
     const email = normalizeEmail(request.body.email);
     const user = findUserByEmail(store, email);
     if (
@@ -101,15 +105,25 @@ export async function registerAuthRoutes(app: FastifyInstance, store: AppStore) 
   });
 
   app.post<{ Body: PersonalTokenBody }>("/api/v1/auth/tokens", async (request, reply) => {
-    const principal = authenticateUser(request, store);
-    if (principal === undefined) {
-      return reply.code(401).send({ message: "Authentication required", redacted: true });
-    }
+    const principal = tokenManager(request, reply, store, "tokens:write");
+    if (!principal) return reply;
     const validation = validatePersonalTokenBody(request.body);
     if (validation !== undefined) {
       return reply.code(400).send({ message: validation, redacted: true });
     }
 
+    const scopes = request.body.scopes ?? ["profile:read"];
+    let expiresAt = request.body.expiresAt;
+    if (principal.method === "personal-token") {
+      const parent = store.personalApiTokens.get(principal.tokenId)!;
+      if (
+        scopes.some((scope) => !principal.scopes.includes(scope)) ||
+        (parent.expiresAt && expiresAt && Date.parse(expiresAt) > Date.parse(parent.expiresAt))
+      ) {
+        return reply.code(403).send({ message: "Cannot extend token permissions", redacted: true });
+      }
+      expiresAt ??= parent.expiresAt;
+    }
     const now = new Date().toISOString();
     const prefix = `tu_live_${randomBytes(4).toString("hex")}`;
     const secret = `${prefix}_${randomBytes(24).toString("base64url")}`;
@@ -119,14 +133,16 @@ export async function registerAuthRoutes(app: FastifyInstance, store: AppStore) 
       id: randomUUID(),
       name: request.body.name.trim(),
       prefix,
-      scopes: request.body.scopes ?? ["profile:read"],
+      scopes,
       secretHash: hashOpaqueSecret(secret),
       status: "active",
       updatedAt: now,
       userId: principal.user.id,
-      ...(request.body.expiresAt !== undefined ? { expiresAt: request.body.expiresAt } : {})
+      ...(expiresAt !== undefined ? { expiresAt: new Date(expiresAt).toISOString() } : {})
     };
     store.personalApiTokens.set(token.id, token);
+    if (!persistAuthChange(store, reply, () => store.personalApiTokens.delete(token.id)))
+      return reply;
 
     return reply.code(201).send({
       kind: "personal-api-token-created",
@@ -137,10 +153,8 @@ export async function registerAuthRoutes(app: FastifyInstance, store: AppStore) 
   });
 
   app.get("/api/v1/auth/tokens", async (request, reply) => {
-    const principal = authenticateUser(request, store);
-    if (principal === undefined) {
-      return reply.code(401).send({ message: "Authentication required", redacted: true });
-    }
+    const principal = tokenManager(request, reply, store, "tokens:read");
+    if (!principal) return reply;
 
     return {
       kind: "personal-api-token-list",
@@ -153,23 +167,55 @@ export async function registerAuthRoutes(app: FastifyInstance, store: AppStore) 
   app.delete<{ Params: { tokenId: string } }>(
     "/api/v1/auth/tokens/:tokenId",
     async (request, reply) => {
-      const principal = authenticateUser(request, store);
-      if (principal === undefined) {
-        return reply.code(401).send({ message: "Authentication required", redacted: true });
-      }
+      const principal = tokenManager(request, reply, store, "tokens:write");
+      if (!principal) return reply;
       const token = store.personalApiTokens.get(request.params.tokenId);
       if (token === undefined || token.userId !== principal.user.id) {
         return reply.code(404).send({ message: "Token not found", redacted: true });
       }
 
       const now = new Date().toISOString();
-      token.status = "revoked";
-      token.revokedAt = now;
-      token.updatedAt = now;
-      store.personalApiTokens.set(token.id, token);
-      return { kind: "personal-api-token-revoked", token: serializePersonalToken(token) };
+      const revoked: PersonalApiTokenRecord = {
+        ...token,
+        status: "revoked",
+        revokedAt: token.revokedAt ?? now,
+        updatedAt: token.revokedAt ?? now
+      };
+      store.personalApiTokens.set(token.id, revoked);
+      if (!persistAuthChange(store, reply, () => store.personalApiTokens.set(token.id, token)))
+        return reply;
+      return { kind: "personal-api-token-revoked", token: serializePersonalToken(revoked) };
     }
   );
+}
+
+function tokenManager(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  store: AppStore,
+  scope: "tokens:read" | "tokens:write"
+) {
+  const principal = authenticateUser(request, store);
+  if (!principal) {
+    reply.code(401).send({ message: "Authentication required", redacted: true });
+    return;
+  }
+  if (principal.method === "personal-token" && !principal.scopes.includes(scope)) {
+    reply.code(403).send({ message: "Insufficient token scope", redacted: true });
+    return;
+  }
+  return principal;
+}
+
+export function persistAuthChange(store: AppStore, reply: FastifyReply, rollback: () => void) {
+  try {
+    store.flushPersistence?.();
+    return true;
+  } catch {
+    rollback();
+    reply.code(503).send({ message: "Could not save account changes", redacted: true });
+    return false;
+  }
 }
 
 export function authenticateUser(
@@ -190,24 +236,27 @@ export function authenticateUser(
   const session = Array.from(store.userSessions.values()).find(
     (item) => item.tokenHash === tokenHash
   );
-  if (session !== undefined && session.expiresAt > now) {
+  if (session !== undefined && Date.parse(session.expiresAt) > Date.now()) {
     const user = store.users.get(session.userId);
     if (user?.status === "active") {
       session.lastUsedAt = now;
       store.userSessions.set(session.id, session);
-      const principal = { method: "session" as const, user };
+      const principal = { method: "session" as const, sessionId: session.id, user };
       setRequestUserPrincipal(request, principal);
       return principal;
     }
   }
 
+  // Personal scopes grant access to profile and token management only. Never
+  // promote a personal bearer to its owner's role on project routes.
+  if (!isAuthRoute(request)) return;
   const personalToken = Array.from(store.personalApiTokens.values()).find(
     (item) => item.secretHash === tokenHash
   );
   if (
     personalToken !== undefined &&
     personalToken.status === "active" &&
-    (personalToken.expiresAt === undefined || personalToken.expiresAt > now)
+    (personalToken.expiresAt === undefined || Date.parse(personalToken.expiresAt) > Date.now())
   ) {
     const user = store.users.get(personalToken.userId);
     if (user?.status === "active" && personalToken.scopes.includes("profile:read")) {
@@ -254,7 +303,7 @@ function createSession(store: AppStore, user: UserRecord) {
   return { record, secret };
 }
 
-function serializeUser(user: UserRecord) {
+export function serializeUser(user: UserRecord) {
   return {
     createdAt: user.createdAt,
     email: user.email,
@@ -282,32 +331,54 @@ function serializePersonalToken(token: PersonalApiTokenRecord) {
 }
 
 function validateRegisterBody(body: RegisterBody): string | undefined {
-  if (!isEmail(body.email)) {
+  if (typeof body?.email !== "string" || !isEmail(body.email)) {
     return "email must be valid";
   }
-  if (body.name.trim().length < 2) {
+  if (typeof body.name !== "string" || body.name.trim().length < 2) {
     return "name must contain at least 2 characters";
   }
-  if (body.password.length < 8) {
+  if (typeof body.password !== "string" || body.password.length < 8) {
     return "password must contain at least 8 characters";
   }
   return undefined;
 }
 
 function validatePersonalTokenBody(body: PersonalTokenBody): string | undefined {
-  if (body.name.trim().length === 0) {
-    return "name is required";
+  if (
+    typeof body?.name !== "string" ||
+    body.name.trim().length === 0 ||
+    body.name.trim().length > 100
+  ) {
+    return "name must contain 1 to 100 characters";
   }
-  if (body.expiresAt !== undefined && Number.isNaN(Date.parse(body.expiresAt))) {
-    return "expiresAt must be an ISO date time";
+  if (Object.keys(body).some((key) => !["name", "scopes", "expiresAt"].includes(key))) {
+    return "Unexpected token fields";
+  }
+  if (body.expiresAt !== undefined && !validExpiry(body.expiresAt)) {
+    return "expiresAt must be a future ISO date time";
   }
   if (
     body.scopes !== undefined &&
-    !body.scopes.every((scope) => personalTokenScopes.includes(scope as never))
+    (!Array.isArray(body.scopes) ||
+      body.scopes.length === 0 ||
+      body.scopes.length > personalTokenScopes.size ||
+      new Set(body.scopes).size !== body.scopes.length ||
+      !body.scopes.every((scope) => personalTokenScopes.has(scope)))
   ) {
     return "scopes must contain known personal token scopes";
   }
   return undefined;
+}
+
+function validExpiry(value: string) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+    !(Date.parse(value) > Date.now())
+  )
+    return false;
+  const date = value.slice(0, 10);
+  return new Date(date).toISOString().slice(0, 10) === date;
 }
 
 function findUserByEmail(store: AppStore, email: string) {

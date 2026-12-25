@@ -2,6 +2,7 @@ import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
 import Fastify from "fastify";
+import { isAuthRoute } from "./requestAuthContext.js";
 import { registerApiRoutes } from "./routes/index.js";
 import { createAppStore, type AppStore } from "./store.js";
 
@@ -17,10 +18,14 @@ export async function createApiApp(store: AppStore = createAppStore()) {
   app.removeContentTypeParser("application/json");
   app.addContentTypeParser("application/json", { parseAs: "string" }, (request, body, done) => {
     const source = String(body);
-    (request as typeof request & { rawBody?: string }).rawBody = source;
+    const auth = isAuthRoute(request);
+    if (!auth) (request as typeof request & { rawBody?: string }).rawBody = source;
     try {
       done(null, JSON.parse(source));
     } catch (error) {
+      // JSON.parse can include part of the submitted password in its error message.
+      if (auth)
+        return done(Object.assign(new Error("Invalid JSON"), { statusCode: 400 }), undefined);
       done(error as Error, undefined);
     }
   });

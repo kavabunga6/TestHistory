@@ -1,7 +1,7 @@
 import type { AuthTokenScope } from "@testhistory/contracts";
 import type { FastifyInstance } from "fastify";
 import type { AppStore } from "../store.js";
-import { trustedHeaderAuthEnabled } from "../requestAuthContext.js";
+import { isAuthRoute, trustedHeaderAuthEnabled } from "../requestAuthContext.js";
 import { authenticateUser } from "./auth.js";
 
 const sessionScopes: readonly AuthTokenScope[] = [
@@ -32,15 +32,25 @@ const sessionScopes: readonly AuthTokenScope[] = [
 ];
 
 export async function registerRequestAuthGuard(app: FastifyInstance, store: AppStore) {
-  app.addHook("onRequest", async (request) => {
-    if (!trustedHeaderAuthEnabled()) {
+  app.addHook("onRequest", async (request, reply) => {
+    if (
+      !trustedHeaderAuthEnabled() ||
+      /^\s*Bearer\s+tu_live_/i.test(request.headers.authorization ?? "")
+    ) {
       delete request.headers["x-testhistory-actor-id"];
       delete request.headers["x-testhistory-project-scope"];
       delete request.headers["x-testhistory-scopes"];
     }
 
+    // Account handlers verify the bearer after parsing the request body. A session
+    // revoked while that body was in flight must not authorize the mutation.
+    if (isAuthRoute(request)) {
+      reply.header("Cache-Control", "no-store");
+      return;
+    }
+
     const principal = authenticateUser(request, store);
-    if (principal === undefined || request.url.startsWith("/api/v1/auth/")) {
+    if (principal?.method !== "session") {
       return;
     }
 
@@ -49,8 +59,7 @@ export async function registerRequestAuthGuard(app: FastifyInstance, store: AppS
     delete request.headers.authorization;
     request.headers["x-testhistory-actor-id"] = principal.user.email;
     request.headers["x-testhistory-project-scope"] = projectScopeFor(principal, store);
-    request.headers["x-testhistory-scopes"] =
-      principal.method === "session" ? sessionScopes.join(" ") : (principal.scopes ?? []).join(" ");
+    request.headers["x-testhistory-scopes"] = sessionScopes.join(" ");
   });
 }
 
