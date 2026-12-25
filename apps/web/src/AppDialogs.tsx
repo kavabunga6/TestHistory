@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useRef } from "react";
 
@@ -67,7 +67,8 @@ export function useModalDialog<T extends HTMLElement>(onClose: () => void, activ
       }
 
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-        (element) => element.getAttribute("aria-hidden") !== "true"
+        (element) =>
+          element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0
       );
       const first = focusable[0];
       const last = focusable.at(-1);
@@ -78,7 +79,10 @@ export function useModalDialog<T extends HTMLElement>(onClose: () => void, activ
         return;
       }
 
-      if (event.shiftKey && document.activeElement === first) {
+      if (document.activeElement === dialog || !dialog.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {

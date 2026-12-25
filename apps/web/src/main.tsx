@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { loadApiState, type ApiState } from "./api.js";
 import { toApiErrorState } from "./apiErrorState.js";
@@ -10,6 +10,7 @@ import {
   type QuarantineRequest
 } from "./AppDialogs.js";
 import { emptyM1Workspace, resolveLaunchResultId } from "./m1Workspace.js";
+import { AccountProvider } from "./Account.js";
 import { AuthPanel } from "./AuthPanel.js";
 import { TypographySettingsDialog } from "./TypographySettingsDialog.js";
 import { getDefaultSelectedResultId, isResultQuarantined } from "./appRoutingHelpers.js";
@@ -81,7 +82,7 @@ void legacyRuntimePanelRussianLabels;
 function App() {
   const { route, setRoute } = useWorkspaceRoute();
   const [apiState, setApiState] = useState<ApiState>({ loading: true });
-  const { currentUser } = useCurrentUserAccess();
+  const { currentUser, applyProfileUpdate } = useCurrentUserAccess();
   const projectSelection = useProjectSelection(currentUser?.id);
   const canDeleteEntities = useProjectDeleteAccess(currentUser, projectSelection.selectedProjectId);
   const {
@@ -461,7 +462,7 @@ function App() {
   }
 
   return (
-    <>
+    <AccountProvider key={currentUser.id} user={currentUser} onUserChange={applyProfileUpdate}>
       <React.Suspense
         fallback={
           <main className="app-shell" aria-busy="true">
@@ -681,7 +682,7 @@ function App() {
           setTypographyDialogOpen(false);
         }}
       />
-    </>
+    </AccountProvider>
   );
 }
 

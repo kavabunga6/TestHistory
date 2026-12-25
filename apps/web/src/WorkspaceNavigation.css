@@ -137,7 +137,27 @@
   padding: 12px 0 0;
 }
 .sidebar .auth-panel__user-card {
-  padding-inline: 6px;
+  width: 100%;
+  grid-template-columns: 38px minmax(0, 1fr) 16px;
+  padding: 6px;
+  gap: 7px;
+  text-align: left;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #afc4ee;
+}
+.sidebar .auth-panel__user-card:hover {
+  background: #ffffff12;
+}
+.sidebar .auth-panel__user-card:focus-visible {
+  outline: 2px solid #afc4ee;
+  outline-offset: 1px;
+}
+@media (min-width: 821px) {
+  .sidebar--compact .auth-panel__arrow {
+    display: none;
+  }
 }
 .sidebar .auth-panel__avatar {
   border-radius: 50%;

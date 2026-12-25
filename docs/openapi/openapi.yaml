@@ -69,6 +69,8 @@ paths:
                 $ref: "#/components/schemas/AuthSessionResponse"
         "400":
           description: Invalid registration request
+        "403":
+          description: Registration is disabled
         "409":
           description: User already exists
       security: []
@@ -90,6 +92,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          description: Invalid login request
         "401":
           description: Invalid email or password
       security: []
@@ -97,7 +101,7 @@ paths:
     get:
       tags: [auth]
       operationId: getCurrentUser
-      description: Returns the current authenticated user for a session or personal bearer token.
+      description: Returns the current user for a session or a personal token with profile:read.
       responses:
         "200":
           description: Current user
@@ -107,11 +111,181 @@ paths:
                 $ref: "#/components/schemas/CurrentUserResponse"
         "401":
           description: Authentication required
+    patch:
+      tags: [auth]
+      operationId: updateProfileName
+      description: Updates the signed-in user's display name. Email and role are read-only.
+      security: [{ sessionBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: Must contain 2 to 100 characters after trimming whitespace.
+      responses:
+        "200":
+          description: Updated account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind, user]
+                properties:
+                  kind: { type: string, enum: [profile-updated] }
+                  user: { $ref: "#/components/schemas/CurrentUser" }
+        "400": { description: Invalid profile fields }
+        "401": { description: Authentication required }
+        "403": { description: A user session is required }
+        "503": { description: Failed to save the profile }
+  /api/v1/auth/password:
+    post:
+      tags: [auth]
+      operationId: changeOwnPassword
+      description: Verifies the current password and changes it. Only the requesting session stays signed in. API tokens remain valid.
+      security: [{ sessionBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChangeRequest" }
+      responses:
+        "200":
+          description: Password changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasswordChangeResponse" }
+        "400": { description: Invalid password fields }
+        "401": { description: Authentication required }
+        "403": { description: A user session is required }
+        "409": { description: The new password matches the current password }
+        "422": { description: Incorrect current password }
+        "503": { description: Failed to save the password change }
+  /api/v1/auth/sessions:
+    get:
+      tags: [auth]
+      operationId: listMySessions
+      description: Lists the signed-in user's unexpired sessions, with the current session first.
+      security: [{ sessionBearer: [] }]
+      responses:
+        "200":
+          description: Active sessions without credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind, items]
+                properties:
+                  kind: { type: string, enum: [session-list] }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/ActiveSession" }
+        "401": { description: Authentication required }
+        "403": { description: A user session is required }
+    delete:
+      tags: [auth]
+      operationId: revokeMySessions
+      description: Signs the user out on every device, including this session. API tokens remain valid.
+      security: [{ sessionBearer: [] }]
+      responses:
+        "200":
+          description: All sessions revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind]
+                properties:
+                  kind: { type: string, enum: [sessions-revoked] }
+        "401": { description: Authentication required }
+        "403": { description: A user session is required }
+        "503": { description: Failed to save the session changes }
+  /api/v1/auth/sessions/{sessionId}:
+    delete:
+      tags: [auth]
+      operationId: revokeMySession
+      description: Revokes one active session belonging to the signed-in user.
+      security: [{ sessionBearer: [] }]
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Session ID from listMySessions or the literal current to sign out this session.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind]
+                properties:
+                  kind: { type: string, enum: [session-revoked] }
+        "401": { description: Authentication required }
+        "403": { description: A user session is required }
+        "404": { description: "Session missing, expired or owned by another user" }
+        "503": { description: Failed to save the session change }
+  /api/v1/auth/users:
+    get:
+      tags: [auth]
+      operationId: listOtherActiveUsers
+      description: Lists other active accounts for a TestHistory administrator who needs to reset a user's password.
+      security: [{ sessionBearer: [] }]
+      responses:
+        "200":
+          description: Active accounts excluding the caller
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind, items]
+                properties:
+                  kind: { type: string, enum: [account-list] }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { description: Authentication required }
+        "403": { description: An administrator session is required }
+  /api/v1/auth/users/{userId}/password:
+    post:
+      tags: [auth]
+      operationId: resetUserPassword
+      description: Verifies the administrator's own password, sets another active user's password and ends all of that user's sessions. API tokens remain valid.
+      security: [{ sessionBearer: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChangeRequest" }
+      responses:
+        "200":
+          description: Password reset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasswordChangeResponse" }
+        "400": { description: Invalid password fields }
+        "401": { description: Authentication required }
+        "403": { description: Administrator session required or target is the caller }
+        "404": { description: User missing or disabled }
+        "409": { description: The new password matches the administrator's password }
+        "422": { description: Incorrect administrator password }
+        "503": { description: Failed to save the password reset }
   /api/v1/auth/tokens:
     get:
       tags: [auth]
       operationId: listPersonalApiTokens
-      description: Lists redacted personal API token metadata for the current user.
+      description: Lists the caller's redacted token metadata. Requires a session or a personal token with profile:read and tokens:read.
       responses:
         "200":
           description: Personal token list
@@ -121,10 +295,12 @@ paths:
                 $ref: "#/components/schemas/PersonalApiTokenList"
         "401":
           description: Authentication required
+        "403":
+          description: Missing tokens:read scope
     post:
       tags: [auth]
       operationId: createPersonalApiToken
-      description: Creates a personal API token. The raw secret is returned only once.
+      description: Creates a personal API token and returns its secret once. Requires a session or a personal token with profile:read and tokens:write. A new token cannot exceed the issuing token's scopes or expiry.
       requestBody:
         required: true
         content:
@@ -142,11 +318,15 @@ paths:
           description: Invalid token request
         "401":
           description: Authentication required
+        "403":
+          description: Missing tokens:write scope or requested rights or lifetime exceed the issuing token
+        "503":
+          description: Failed to save the token
   /api/v1/auth/tokens/{tokenId}:
     delete:
       tags: [auth]
       operationId: revokePersonalApiToken
-      description: Revokes one personal API token owned by the current user.
+      description: Revokes one of the caller's personal tokens. Requires a session or a personal token with profile:read and tokens:write.
       parameters:
         - name: tokenId
           in: path
@@ -162,8 +342,12 @@ paths:
                 $ref: "#/components/schemas/PersonalApiTokenRevokeResponse"
         "401":
           description: Authentication required
+        "403":
+          description: Missing tokens:write scope
         "404":
           description: Token not found
+        "503":
+          description: Failed to save the revocation
   /api/v1/query/validate:
     post:
       tags: [query]
@@ -5400,7 +5584,7 @@ paths:
                 properties:
                   items:
                     type: array
-                    items: { $ref: '#/components/schemas/TestRailJob' }
+                    items: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
     post:
       tags: [integrations]
@@ -5431,7 +5615,7 @@ paths:
                   minItems: 1
                   maxItems: 5
                   uniqueItems: true
-                  items: { $ref: '#/components/schemas/TestRailStage' }
+                  items: { $ref: "#/components/schemas/TestRailStage" }
                 estimates:
                   type: object
                   additionalProperties: { type: integer, minimum: 0 }
@@ -5444,10 +5628,13 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
         "409": { description: Job busy, source mismatch or invalid state }
-        "503": { description: The deployment requires a master key for encrypted TestRail connections (encryption_required) }
+        "503":
+          {
+            description: The deployment requires a master key for encrypted TestRail connections (encryption_required)
+          }
   /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}:
     get:
       tags: [integrations]
@@ -5466,7 +5653,7 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
   /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/pause:
     post:
@@ -5493,7 +5680,7 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
         "409": { description: Job busy, source mismatch or invalid state }
   /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/resume:
@@ -5526,10 +5713,13 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
         "409": { description: Job busy, source mismatch or invalid state }
-        "503": { description: The deployment requires a master key for encrypted TestRail connections (encryption_required) }
+        "503":
+          {
+            description: The deployment requires a master key for encrypted TestRail connections (encryption_required)
+          }
   /api/v1/projects/{projectId}/integrations/testrail/archive:
     get:
       tags: [integrations]
@@ -6261,7 +6451,23 @@ components:
       enum: [cases, authoring, runs, details, extras]
     TestRailJob:
       type: object
-      required: [id, projectId, sourceProjectId, deployment, mode, stages, stage, status, createdAt, updatedAt, batches, reports, log, omitted]
+      required:
+        [
+          id,
+          projectId,
+          sourceProjectId,
+          deployment,
+          mode,
+          stages,
+          stage,
+          status,
+          createdAt,
+          updatedAt,
+          batches,
+          reports,
+          log,
+          omitted
+        ]
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string }
@@ -6270,8 +6476,8 @@ components:
         mode: { type: string, enum: [preview, apply] }
         stages:
           type: array
-          items: { $ref: '#/components/schemas/TestRailStage' }
-        stage: { $ref: '#/components/schemas/TestRailStage' }
+          items: { $ref: "#/components/schemas/TestRailStage" }
+        stage: { $ref: "#/components/schemas/TestRailStage" }
         status: { type: string, enum: [running, paused, failed, completed, partial] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -6300,7 +6506,7 @@ components:
             type: object
             required: [stage, batch, reason]
             properties:
-              stage: { $ref: '#/components/schemas/TestRailStage' }
+              stage: { $ref: "#/components/schemas/TestRailStage" }
               batch: { type: integer }
               reason: { type: string }
               kind:
@@ -7548,6 +7754,39 @@ components:
             method:
               type: string
               enum: [session, personal-token]
+    PasswordChangeRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      additionalProperties: false
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          description: The caller's password, including when an administrator resets another account.
+        newPassword:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 8
+          maxLength: 256
+          description: Must contain a non-whitespace character and differ from the caller's password.
+    PasswordChangeResponse:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [password-changed] }
+    ActiveSession:
+      type: object
+      required: [id, createdAt, expiresAt, current]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        current: { type: boolean }
     PersonalApiToken:
       type: object
       description: Redacted personal token metadata. Raw token secrets and secret hashes are never returned by read/revoke endpoints.
@@ -7591,14 +7830,21 @@ components:
       properties:
         name:
           type: string
+          description: Must contain 1 to 100 characters after trimming whitespace.
         scopes:
           type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          default: [profile:read]
+          description: Include profile:read so the token can authenticate.
           items:
             type: string
             enum: [profile:read, tokens:read, tokens:write]
         expiresAt:
           type: string
           format: date-time
+          description: Future timestamp with a time zone. Omit to inherit the issuer's expiry or create a non-expiring token from a session.
     PersonalApiTokenCreateResponse:
       type: object
       required: [kind, token, secret, secretShownOnce]

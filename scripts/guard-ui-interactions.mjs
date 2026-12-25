@@ -4,6 +4,7 @@ import { launchChromiumWithFallback } from "./playwright-browser.mjs";
 import { checkCaseSearchDialogs, fixedBounds } from "./check-case-dialogs.mjs";
 import { checkDashboardPreferences } from "./guard-ui-interactions-dashboard.mjs";
 import { checkDefectDetails } from "./check-defect-details.mjs";
+import { checkProfile } from "./check-profile.mjs";
 import { checkTestRail, checkManualHistory } from "./check-testrail.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
 
@@ -146,6 +147,7 @@ try {
   await checkCaseEditor(page);
   await checkDashboardPreferences(page, baseUrl);
   await checkDefectDetails(page, baseUrl);
+  await checkProfile(page, baseUrl);
   await browser.close();
   console.log("UI interaction guard passed");
 } catch (error) {

@@ -1,44 +1,71 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { getStoredSessionToken, loadCurrentUser, type CurrentUser } from "./auth.js";
+import {
+  clearSessionToken,
+  getStoredSessionToken,
+  loadCurrentUser,
+  sessionStorageKey,
+  type CurrentUser
+} from "./auth.js";
+import { UserFacingRequestError } from "./userFacingErrors.js";
 import { getProjectSettingsAccess, loadProjectSettingsFromApi } from "./projectSettings.js";
 
 export function useCurrentUserAccess() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | undefined>();
+  const requestSequence = useRef(0);
+
+  function applyProfileUpdate(user: CurrentUser) {
+    // A background reload started before this save may still return the old name.
+    requestSequence.current++;
+    setCurrentUser(user);
+  }
 
   useEffect(() => {
-    let active = true;
-    let requestSequence = 0;
-    const syncCurrentUser = () => {
-      const sequence = ++requestSequence;
-      setCurrentUser(undefined);
+    const syncCurrentUser = (reset = true) => {
+      const sequence = ++requestSequence.current;
+      if (reset) setCurrentUser(undefined);
       const token = getStoredSessionToken();
       if (token === undefined) {
         return;
       }
 
+      const isCurrent = () =>
+        sequence === requestSequence.current && token === getStoredSessionToken();
       void loadCurrentUser(token)
         .then((user) => {
-          if (active && sequence === requestSequence) {
+          if (isCurrent()) {
+            globalThis.localStorage?.setItem("testhistory.actorId", user.email);
+            globalThis.localStorage?.setItem("testhistory.userRole", user.role);
             setCurrentUser(user);
           }
         })
-        .catch(() => {
-          if (active && sequence === requestSequence) {
-            setCurrentUser(undefined);
+        .catch((error) => {
+          if (isCurrent() && error instanceof UserFacingRequestError && error.status === 401) {
+            clearSessionToken();
           }
         });
     };
 
+    const sessionChanged = () => syncCurrentUser();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === sessionStorageKey || event.key === null) sessionChanged();
+    };
+    const revalidate = () => {
+      if (document.visibilityState === "visible" && getStoredSessionToken()) syncCurrentUser(false);
+    };
     syncCurrentUser();
-    globalThis.addEventListener("testhistory-auth-changed", syncCurrentUser);
+    globalThis.addEventListener("testhistory-auth-changed", sessionChanged);
+    globalThis.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", revalidate);
     return () => {
-      active = false;
-      globalThis.removeEventListener("testhistory-auth-changed", syncCurrentUser);
+      requestSequence.current++;
+      globalThis.removeEventListener("testhistory-auth-changed", sessionChanged);
+      globalThis.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", revalidate);
     };
   }, []);
 
-  return { currentUser };
+  return { currentUser, applyProfileUpdate };
 }
 
 export function useProjectDeleteAccess(currentUser?: CurrentUser, projectId?: string) {

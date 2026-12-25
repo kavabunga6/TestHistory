@@ -21,29 +21,54 @@ user sessions and project API tokens:
 - Bearer API tokens are authorized by token scope/status/expiry and do not inherit a user
   membership role.
 
+## Account and sessions
+
+Select your name or avatar at the bottom of the sidebar to open **Мой профиль**. On a
+phone, open the navigation menu first.
+
+- **Личные данные** lets you update your display name (2–100 characters after trimming).
+  The email or login is read-only because project memberships can refer to it.
+- **Пароль** asks for your current password and the new password twice. Choose a different
+  password of 8–256 characters. After you select **Сменить пароль**, the current session
+  stays signed in and all your other sessions end.
+- **Сессии** lists active sessions and marks the current one. End a single session or
+  select **Выйти со всех устройств** to sign out everywhere, including this browser.
+
+If you forget your password, ask another TestHistory administrator to open **Мой профиль →
+Пользователи**, select your account and choose **Сбросить пароль**. Administrators with edit
+access to project settings can also open **Настройки → Доступ → Сброс пароля**. The list
+covers other active accounts across the installation. The administrator confirms with their
+own password and sets a new password for you. This ends all your sessions. Exchange the
+password privately and change it after signing in. There is no email reset flow.
+
+Changing or resetting a password and signing out leave personal and project API tokens valid.
+Revoke any untrusted tokens separately.
+
+### Provisioning and persistence
+
+In production, public registration is disabled by default. Set
+`TESTHISTORY_ALLOW_REGISTRATION=true` only when self-registration is intentional.
+The API reads `TESTHISTORY_BOOTSTRAP_ADMIN_EMAIL` and `TESTHISTORY_BOOTSTRAP_ADMIN_PASSWORD`
+(minimum 12 characters) from deployment secrets to seed an empty account store. Updating these
+values does not change an existing administrator's password. Passwords use salted `scrypt`.
+The next successful login upgrades a legacy SHA-256 password hash.
+
+File mode persists local accounts, sessions and personal tokens in the snapshot. A failed
+snapshot write during a profile update, password change, session revocation or token change
+returns HTTP 503 and rolls back that change. Memory mode and the current PostgreSQL adapter
+keep local authentication data in the API process. In those modes a restart loses account
+changes, and separate API replicas do not share sign-ins.
+
 ## API Tokens
 
-User authentication is available through:
+Open **Мой профиль → API-токены** to create or revoke personal tokens. Copy the secret when
+it appears. List and revoke responses contain only redacted metadata.
 
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
-
-Registration and login return a raw session token once. The UI stores it locally and displays the
-current user in the sidebar. Personal API tokens are managed through:
-
-- `GET /api/v1/auth/tokens`
-- `POST /api/v1/auth/tokens`
-- `DELETE /api/v1/auth/tokens/{tokenId}`
-
-In production, public registration is disabled by default. Bootstrap the first administrator with
-`TESTHISTORY_BOOTSTRAP_ADMIN_EMAIL` and `TESTHISTORY_BOOTSTRAP_ADMIN_PASSWORD` (minimum 12
-characters) supplied through deployment secrets. Set `TESTHISTORY_ALLOW_REGISTRATION=true` only
-when self-registration is intentional. Passwords are stored using salted `scrypt`; legacy SHA-256
-password hashes are upgraded after a successful login.
-
-Personal token reads and revokes return only redacted metadata. The raw personal token secret is
-returned only by the create response.
+The [authentication endpoints](api.md#authentication) accept a user session for all personal
+token operations. A personal token needs `profile:read` to authenticate, plus `tokens:read` to
+list tokens or `tokens:write` to create or revoke them. A token issued by another token cannot
+exceed its parent's scopes or lifetime. If you omit the expiry, it inherits the parent's expiry.
+Personal tokens cannot change account settings or grant project access.
 
 Project API tokens are created through:
 

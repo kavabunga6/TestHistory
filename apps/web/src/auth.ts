@@ -27,6 +27,14 @@ export type PersonalApiToken = {
   revokedAt?: string;
 };
 
+export function personalTokenStatus(
+  token: Pick<PersonalApiToken, "status" | "expiresAt">,
+  now = Date.now()
+) {
+  if (token.status === "revoked") return "revoked";
+  return token.expiresAt !== undefined && Date.parse(token.expiresAt) <= now ? "expired" : "active";
+}
+
 type AuthSessionResponse = {
   session: { token: string; expiresAt: string; id: string };
   user: CurrentUser;
@@ -37,7 +45,7 @@ type CurrentUserResponse = {
   user: CurrentUser;
 };
 
-const sessionStorageKey = "testhistory.sessionToken";
+export const sessionStorageKey = "testhistory.sessionToken";
 
 export function getStoredSessionToken(): string | undefined {
   try {
@@ -53,6 +61,9 @@ export function storeSessionToken(token: string): void {
 
 export function clearSessionToken(): void {
   globalThis.localStorage?.removeItem(sessionStorageKey);
+  globalThis.localStorage?.removeItem("testhistory.actorId");
+  globalThis.localStorage?.removeItem("testhistory.userRole");
+  globalThis.dispatchEvent?.(new CustomEvent("testhistory-auth-changed"));
 }
 
 export async function registerUser(input: {
@@ -60,85 +71,103 @@ export async function registerUser(input: {
   name: string;
   password: string;
 }): Promise<AuthSessionResponse> {
-  return authJson<AuthSessionResponse>("/api/v1/auth/register", {
-    body: JSON.stringify(input),
-    headers: { "content-type": "application/json" },
-    method: "POST"
-  });
+  return authJson<AuthSessionResponse>("register", { method: "POST", data: input });
 }
 
 export async function loginUser(input: {
   email: string;
   password: string;
 }): Promise<AuthSessionResponse> {
-  return authJson<AuthSessionResponse>("/api/v1/auth/login", {
-    body: JSON.stringify(input),
-    headers: { "content-type": "application/json" },
-    method: "POST"
-  });
+  return authJson<AuthSessionResponse>("login", { method: "POST", data: input });
 }
 
 export async function loadCurrentUser(token = getStoredSessionToken()): Promise<CurrentUser> {
-  if (token === undefined) {
-    throw new UserFacingRequestError("http", 401);
-  }
-  const payload = await authJson<CurrentUserResponse>("/api/v1/auth/me", {
-    headers: authHeaders(token)
-  });
+  const payload = await accountRequest<CurrentUserResponse>("me", { token });
   return payload.user;
 }
 
 export async function loadPersonalTokens(
   token = getStoredSessionToken()
 ): Promise<PersonalApiToken[]> {
-  if (token === undefined) {
-    return [];
-  }
-  const payload = await authJson<{ items: PersonalApiToken[] }>("/api/v1/auth/tokens", {
-    headers: authHeaders(token)
-  });
+  if (token === undefined) return [];
+  const payload = await accountRequest<{ items: PersonalApiToken[] }>("tokens", { token });
   return payload.items;
 }
 
-export async function createPersonalToken(input: {
-  name: string;
-  scopes: string[];
-}): Promise<{ secret: string; token: PersonalApiToken }> {
-  const token = getStoredSessionToken();
-  if (token === undefined) {
-    throw new UserFacingRequestError("http", 401);
-  }
-  return authJson<{ secret: string; token: PersonalApiToken }>("/api/v1/auth/tokens", {
-    body: JSON.stringify(input),
-    headers: {
-      ...authHeaders(token),
-      "content-type": "application/json"
-    },
-    method: "POST"
+export function createPersonalToken(input: { name: string; scopes: string[]; expiresAt?: string }) {
+  return accountRequest<{ secret: string; token: PersonalApiToken }>("tokens", {
+    method: "POST",
+    data: input
   });
 }
 
 export async function revokePersonalToken(tokenId: string): Promise<PersonalApiToken> {
-  const token = getStoredSessionToken();
-  if (token === undefined) {
-    throw new UserFacingRequestError("http", 401);
-  }
-  const payload = await authJson<{ token: PersonalApiToken }>(
-    `/api/v1/auth/tokens/${encodeURIComponent(tokenId)}`,
-    {
-      headers: authHeaders(token),
-      method: "DELETE"
-    }
+  const payload = await accountRequest<{ token: PersonalApiToken }>(
+    `tokens/${encodeURIComponent(tokenId)}`,
+    { method: "DELETE" }
   );
   return payload.token;
 }
 
-function authHeaders(token: string) {
-  return { authorization: `Bearer ${token}` };
+export type AccountSession = {
+  id: string;
+  current: boolean;
+  createdAt: string;
+  lastUsedAt?: string;
+  expiresAt: string;
+};
+
+export async function updateProfileName(name: string) {
+  return (await accountRequest<{ user: CurrentUser }>("me", { method: "PATCH", data: { name } }))
+    .user;
 }
 
-async function authJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetchForUi(url, init);
+export function changePassword(currentPassword: string, newPassword: string, userId?: string) {
+  const path =
+    userId === undefined ? "password" : "users/" + encodeURIComponent(userId) + "/password";
+  return accountRequest(path, { method: "POST", data: { currentPassword, newPassword } });
+}
+
+export async function loadAccountUsers() {
+  return (await accountRequest<{ items: CurrentUser[] }>("users")).items;
+}
+
+export async function loadSessions() {
+  return (await accountRequest<{ items: AccountSession[] }>("sessions")).items;
+}
+
+export function endSessions(id?: string) {
+  return accountRequest(id === undefined ? "sessions" : "sessions/" + encodeURIComponent(id), {
+    method: "DELETE"
+  });
+}
+
+type AuthOptions = {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  data?: object;
+  token?: string | undefined;
+};
+
+async function accountRequest<T>(path: string, options: AuthOptions = {}) {
+  const token = options.token ?? getStoredSessionToken();
+  if (!token) throw new UserFacingRequestError("http", 401);
+  return authJson<T>(path, { ...options, token });
+}
+
+async function authJson<T>(path: string, { method = "GET", data, token }: AuthOptions): Promise<T> {
+  const session = getStoredSessionToken();
+  const response = await fetchForUi("/api/v1/auth/" + path, {
+    method,
+    headers: {
+      ...(token && { authorization: `Bearer ${token}` }),
+      ...(data && { "content-type": "application/json" })
+    },
+    ...(data && { body: JSON.stringify(data) }),
+    signal: AbortSignal.timeout(20000)
+  });
   requireOkForUi(response);
-  return readJsonForUi<T>(response);
+  const result = await readJsonForUi<T>(response);
+  // A different tab may have switched accounts while the response body was streaming.
+  if (session !== getStoredSessionToken()) throw new UserFacingRequestError("http", 401);
+  return result;
 }

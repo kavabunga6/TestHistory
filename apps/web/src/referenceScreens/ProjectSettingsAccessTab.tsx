@@ -1,6 +1,7 @@
 import { Info, Pencil, Plus, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useAccount } from "../Account.js";
 import { useModalDialog } from "../AppDialogs.js";
 import {
   roleLabels,
@@ -24,6 +25,7 @@ export function AccessTab({
   settings: ProjectSettings;
   onSave: (settings: ProjectSettings) => void;
 }) {
+  const account = useAccount();
   const [draftMembers, setDraftMembers] = useState(settings.members);
   const [memberDialog, setMemberDialog] = useState<MemberDialogState | undefined>();
   const [matrixDialogOpen, setMatrixDialogOpen] = useState(false);
@@ -112,6 +114,15 @@ export function AccessTab({
           </div>
           {canEdit ? (
             <div className="project-settings__actions">
+              {account?.user.role === "admin" && (
+                <button
+                  type="button"
+                  className="project-settings__button"
+                  onClick={() => account.open("users")}
+                >
+                  Сброс пароля
+                </button>
+              )}
               <button className="project-settings__button" type="button" onClick={addMember}>
                 <Plus aria-hidden="true" size={16} />
                 <span>Добавить</span>

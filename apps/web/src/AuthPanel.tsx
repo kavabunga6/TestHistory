@@ -1,14 +1,6 @@
-﻿import { Eye, EyeOff, KeyRound, LogIn, LogOut, UserPlus } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import {
-  clearSessionToken,
-  getStoredSessionToken,
-  loadCurrentUser,
-  loginUser,
-  registerUser,
-  storeSessionToken,
-  type CurrentUser
-} from "./auth.js";
+import { Eye, EyeOff, KeyRound, LogIn, UserPlus } from "lucide-react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { loginUser, registerUser, storeSessionToken } from "./auth.js";
 import { UserFacingRequestError, toUserErrorMessage } from "./userFacingErrors.js";
 import "./AuthPanel.css";
 
@@ -18,13 +10,8 @@ type AuthMessage = {
   text: string;
 };
 
-export function AuthPanel({
-  onOpenTypographySettings
-}: {
-  onOpenTypographySettings?: (() => void) | undefined;
-} = {}) {
+export function AuthPanel() {
   const [mode, setMode] = useState<AuthMode>("login");
-  const [user, setUser] = useState<CurrentUser | undefined>();
   const [message, setMessage] = useState<AuthMessage | undefined>();
   const [submitting, setSubmitting] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -35,29 +22,6 @@ export function AuthPanel({
     name: "",
     password: ""
   });
-
-  useEffect(() => {
-    let active = true;
-    const token = getStoredSessionToken();
-    if (token === undefined) {
-      return;
-    }
-    void loadCurrentUser(token)
-      .then(async (loadedUser) => {
-        if (!active) {
-          return;
-        }
-        setUser(loadedUser);
-        globalThis.localStorage?.setItem("testhistory.actorId", loadedUser.email);
-        globalThis.localStorage?.setItem("testhistory.userRole", loadedUser.role);
-      })
-      .catch(() => {
-        clearSessionToken();
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const submit = async () => {
     if (submitting) {
@@ -76,7 +40,6 @@ export function AuthPanel({
       setPasswordVisible(false);
       globalThis.localStorage?.setItem("testhistory.actorId", response.user.email);
       globalThis.localStorage?.setItem("testhistory.userRole", response.user.role);
-      setUser(response.user);
       dispatchAuthStateChanged();
       setMessage({
         kind: "success",
@@ -90,17 +53,6 @@ export function AuthPanel({
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const logout = () => {
-    clearSessionToken();
-    globalThis.localStorage?.removeItem("testhistory.actorId");
-    globalThis.localStorage?.removeItem("testhistory.userRole");
-    setUser(undefined);
-    setForm({ email: "", name: "", password: "" });
-    setPasswordVisible(false);
-    setMessage({ kind: "success", text: "Вы вышли" });
-    dispatchAuthStateChanged();
   };
 
   const selectMode = (nextMode: AuthMode) => {
@@ -126,47 +78,6 @@ export function AuthPanel({
     selectMode(nextMode);
     (nextMode === "login" ? loginTabRef : registerTabRef).current?.focus();
   };
-
-  if (user !== undefined) {
-    const displayName = user.name.trim() || user.email;
-    const secondary =
-      user.email.trim() !== "" && user.email !== displayName ? user.email : undefined;
-
-    return (
-      <section className="auth-panel" aria-label="Текущий пользователь">
-        <div className="auth-panel__user-card">
-          <span className="auth-panel__avatar" aria-hidden="true">
-            {getUserInitials(displayName)}
-          </span>
-          <div className="auth-panel__user">
-            <strong>{displayName}</strong>
-            {secondary !== undefined ? <span>{secondary}</span> : null}
-            <small>{user.role === "admin" ? "Администратор" : "Пользователь"}</small>
-          </div>
-        </div>
-        <div className="auth-panel__actions">
-          {onOpenTypographySettings !== undefined ? (
-            <button
-              className="auth-panel__button"
-              type="button"
-              title="Шрифт"
-              onClick={onOpenTypographySettings}
-            >
-              <span aria-hidden="true">Aa</span>
-              <span>Шрифт</span>
-            </button>
-          ) : null}
-          <button className="auth-panel__button" type="button" title="Выйти" onClick={logout}>
-            <LogOut size={14} />
-            <span>Выйти</span>
-          </button>
-        </div>
-        {message !== undefined ? (
-          <small className="auth-panel__message">{message.text}</small>
-        ) : null}
-      </section>
-    );
-  }
 
   return (
     <section className="auth-panel auth-login" aria-labelledby="auth-login-title">
@@ -297,19 +208,6 @@ export function AuthPanel({
 
 function dispatchAuthStateChanged(): void {
   globalThis.dispatchEvent?.(new CustomEvent("testhistory-auth-changed"));
-}
-
-function getUserInitials(value: string): string {
-  const words = value
-    .trim()
-    .split(/[\s._@-]+/)
-    .filter((word) => word.length > 0);
-  const initials = words
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("");
-
-  return initials || "U";
 }
 
 function authErrorMessage(error: unknown, mode: AuthMode): string {

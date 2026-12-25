@@ -22,6 +22,7 @@ import {
   type ProjectSettingsAccess,
   type ProjectSettings
 } from "../projectSettings.js";
+import { copyText } from "../copyText.js";
 import { useModalDialog } from "../AppDialogs.js";
 import { toUserErrorMessage } from "../userFacingErrors.js";
 
@@ -127,21 +128,23 @@ function ProjectSettingsProjectScreen({
   }, [projectId, reloadKey, settings]);
 
   useEffect(() => {
-    let active = true;
-    void loadPersonalTokens()
-      .then((items) => {
-        if (active) {
-          setPersonalTokens(items);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setPersonalTokens([]);
-        }
-      });
-
+    let generation = 0;
+    function refresh() {
+      const request = ++generation;
+      setPersonalTokenSecret(undefined);
+      void loadPersonalTokens()
+        .then((items) => {
+          if (generation === request) setPersonalTokens(items);
+        })
+        .catch(() => {
+          if (generation === request) setPersonalTokens([]);
+        });
+    }
+    refresh();
+    window.addEventListener("testhistory-personal-tokens-changed", refresh);
     return () => {
-      active = false;
+      generation++;
+      window.removeEventListener("testhistory-personal-tokens-changed", refresh);
     };
   }, []);
 
@@ -246,10 +249,7 @@ function ProjectSettingsProjectScreen({
   };
   const copyTokenSecret = async (secret: string) => {
     try {
-      if (!globalThis.navigator?.clipboard?.writeText) {
-        throw new Error("Clipboard API недоступен");
-      }
-      await globalThis.navigator.clipboard.writeText(secret);
+      await copyText(secret);
       setApiMessage("Токен скопирован");
     } catch {
       setApiMessage("Не удалось скопировать токен автоматически");

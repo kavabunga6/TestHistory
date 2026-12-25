@@ -1,0 +1,121 @@
+.profile-tokens {
+  container: profile-tokens / inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-tokens__heading,
+.profile-tokens__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-tokens__heading {
+  justify-content: space-between;
+}
+
+.profile-tokens__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 16px;
+}
+
+.profile-tokens__fields .account-note {
+  grid-column: 1 / -1;
+}
+
+.profile-tokens__fields input {
+  min-width: 0;
+  width: 100%;
+}
+
+.profile-tokens__scopes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.profile-tokens__scopes legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.profile-tokens__scopes label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.profile-tokens__scopes input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #315bea;
+}
+
+.profile-tokens__details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-tokens__name span {
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: #f0f3f8;
+  color: #526172;
+  font-size: 0.875em;
+  font-weight: 600;
+}
+
+.profile-tokens__name .is-active {
+  background: #e6f6ed;
+  color: #0a6a44;
+}
+
+.profile-tokens__secret {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f5f8fc;
+  user-select: all;
+}
+
+@container profile-tokens (min-width: 35em) {
+  .profile-tokens__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-tokens__fields .account-field {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    align-items: end;
+    min-width: 0;
+  }
+}
+
+@container profile-tokens (max-width: 24em) {
+  .profile-tokens .account-actions,
+  .profile-tokens .account-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-tokens__heading .account-button,
+  .profile-tokens .account-actions .account-button,
+  .profile-tokens .account-row .account-button {
+    width: 100%;
+  }
+}

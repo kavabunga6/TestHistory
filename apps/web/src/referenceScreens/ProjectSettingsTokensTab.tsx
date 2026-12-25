@@ -1,6 +1,6 @@
 import { Copy, KeyRound, Plus, Trash2 } from "lucide-react";
 
-import type { PersonalApiToken } from "../auth.js";
+import { personalTokenStatus, type PersonalApiToken } from "../auth.js";
 import type { ProjectApiToken, ProjectSettingsAccess } from "../projectSettings.js";
 import { Badge, formatSettingsDate, PanelTitle } from "./ProjectSettingsReferenceCommon.js";
 
@@ -102,38 +102,41 @@ export function TokensTab({
               <span role="cell">Личных токенов пока нет</span>
             </div>
           ) : null}
-          {personalTokens.map((token) => (
-            <div className="project-settings__table-row" key={token.id} role="row">
-              <span className="project-settings__member" role="cell">
-                <strong>{token.name}</strong>
-                <small>{token.prefix}...</small>
-              </span>
-              <span className="project-settings__scope-list" role="cell">
-                {token.scopes.map((scope) => (
-                  <Badge key={scope}>{scope}</Badge>
-                ))}
-              </span>
-              <span role="cell">{formatSettingsDate(token.createdAt)}</span>
-              <span role="cell">{formatSettingsDate(token.lastUsedAt)}</span>
-              <span role="cell">
-                <Badge tone={token.status === "active" ? "green" : "red"}>
-                  {token.status === "active" ? "активен" : "отозван"}
-                </Badge>
-              </span>
-              <span className="project-settings__actions" role="cell">
-                <button
-                  aria-label={`Отозвать личный токен ${token.name}`}
-                  className="project-settings__icon-button danger"
-                  disabled={token.status !== "active"}
-                  title="Отозвать личный токен"
-                  type="button"
-                  onClick={() => onRevokePersonal(token.id)}
-                >
-                  <Trash2 aria-hidden="true" size={15} />
-                </button>
-              </span>
-            </div>
-          ))}
+          {personalTokens.map((token) => {
+            const status = personalTokenStatus(token);
+            return (
+              <div className="project-settings__table-row" key={token.id} role="row">
+                <span className="project-settings__member" role="cell">
+                  <strong>{token.name}</strong>
+                  <small>{token.prefix}...</small>
+                </span>
+                <span className="project-settings__scope-list" role="cell">
+                  {token.scopes.map((scope) => (
+                    <Badge key={scope}>{scope}</Badge>
+                  ))}
+                </span>
+                <span role="cell">{formatSettingsDate(token.createdAt)}</span>
+                <span role="cell">{formatSettingsDate(token.lastUsedAt)}</span>
+                <span role="cell">
+                  <Badge tone={status === "active" ? "green" : "red"}>
+                    {status === "active" ? "активен" : status === "expired" ? "истёк" : "отозван"}
+                  </Badge>
+                </span>
+                <span className="project-settings__actions" role="cell">
+                  <button
+                    aria-label={`Отозвать личный токен ${token.name}`}
+                    className="project-settings__icon-button danger"
+                    disabled={status !== "active"}
+                    title="Отозвать личный токен"
+                    type="button"
+                    onClick={() => onRevokePersonal(token.id)}
+                  >
+                    <Trash2 aria-hidden="true" size={15} />
+                  </button>
+                </span>
+              </div>
+            );
+          })}
         </div>
       </section>
 
