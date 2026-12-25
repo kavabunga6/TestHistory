@@ -186,7 +186,10 @@ try {
   const defectLayout = await page.evaluate(() => {
     const list = document.querySelector(".defects-reference-list");
     const detail = document.querySelector(".defects-reference-detail-panel");
-    const cards = document.querySelectorAll(".defects-reference-section");
+    const sections = Array.from(
+      document.querySelectorAll(".defects-reference-section h3"),
+      (heading) => heading.textContent.trim()
+    );
     const workspace = document.querySelector(".defects-reference-workspace");
     const splitter = document.querySelector(".defects-reference-splitter");
     const leftAlignedElements = [
@@ -206,7 +209,7 @@ try {
     };
 
     return {
-      cardCount: cards.length,
+      sections,
       detailOverflow: detail === null ? "" : getComputedStyle(detail).overflowY,
       detailXSpread: xSpread(detailAlignedElements),
       leftXSpread: xSpread(leftAlignedElements),
@@ -216,7 +219,9 @@ try {
     };
   });
   if (
-    defectLayout.cardCount < 5 ||
+    !["Результаты тестов", "Запуски", "Тест-кейсы"].every((title) =>
+      defectLayout.sections.some((heading) => heading.startsWith(title + " ("))
+    ) ||
     defectLayout.detailOverflow !== "auto" ||
     defectLayout.listOverflow !== "auto" ||
     defectLayout.leftXSpread > 1 ||

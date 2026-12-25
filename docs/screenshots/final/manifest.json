@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T23:38:44.668Z",
+  "generatedAt": "2026-12-25T15:24:04.239Z",
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -226,14 +226,14 @@
     {
       "file": "defects-list.png",
       "hash": "#defects",
-      "bytes": 234547,
+      "bytes": 224460,
       "auth": true,
       "dialog": false
     },
     {
       "file": "defects.png",
       "hash": "#defects/PAY-337",
-      "bytes": 209586,
+      "bytes": 199821,
       "auth": true,
       "dialog": false
     },

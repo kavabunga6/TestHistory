@@ -68,18 +68,20 @@ export function formatHistoryLaunchName(index: number): string {
   return `Запуск -${index}`;
 }
 
+const historyDateFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit"
+});
+
 export function formatHistoryDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
   }
 
-  return new Intl.DateTimeFormat("ru-RU", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(date);
+  return historyDateFormat.format(date);
 }
 
 export function formatShortHistoryDate(value: string): string {

@@ -11,6 +11,13 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bug,
+  CalendarDays,
+  ChevronRight,
+  ClipboardCheck,
+  Clock3,
+  ListChecks,
+  Rocket,
+  type LucideIcon,
   CheckCircle2,
   CircleDashed,
   CircleHelp,
@@ -23,6 +30,8 @@ import { filterRecordsByQuery } from "../analyticsQuery.js";
 import type { TestResult } from "../m1Workspace.js";
 import { isLikelyThqlQuery } from "../thqlQueryDetection.js";
 import { getHashFromRoute } from "../workspaceRouting.js";
+import { CopyDefectText, DefectDescription } from "./DefectDescription.js";
+import { formatHistoryDate } from "./LaunchesReferenceFormatters.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
 import {
   ReferenceListPagination,
@@ -56,6 +65,7 @@ type DefectReferenceLink = {
   href: string;
   id: string;
   label: string;
+  copyId?: boolean;
 };
 
 type DefectResultLink = {
@@ -63,8 +73,9 @@ type DefectResultLink = {
   href: string;
   id: string;
   launchName: string;
+  startedAt: string;
   name: string;
-  owner: string;
+  owner: string | undefined;
   status: TestResult["status"];
   tags: string[];
 };
@@ -73,6 +84,8 @@ const DEFECT_LIST_WIDTH_KEY = "testhistory:defect-list-width";
 const DEFECT_LIST_DEFAULT_WIDTH = 420;
 const DEFECT_LIST_MIN_WIDTH = 360;
 const DEFECT_LIST_MAX_WIDTH = 720;
+const DEFECT_DETAIL_MIN_WIDTH = 360;
+const SPLITTER_WIDTH = 9;
 
 export function DefectsReferenceScreen({
   onDeleteDefect,
@@ -112,14 +125,29 @@ export function DefectsReferenceScreen({
   const isMobile = useMobileWidth(980);
   const [selectedDefectId, setSelectedDefectId] = useState<string | undefined>();
   const listRef = useRef<HTMLDivElement>(null);
+  const [maxListWidth, setMaxListWidth] = useState(DEFECT_LIST_MAX_WIDTH);
   const { listWidth, onSeparatorKeyDown, onSeparatorPointerDown, resizing, screenRef } =
     useResizableListWidth({
       bodyClass: "defects-reference-is-resizing",
       defaultWidth: DEFECT_LIST_DEFAULT_WIDTH,
-      maxWidth: DEFECT_LIST_MAX_WIDTH,
+      maxWidth: maxListWidth,
       minWidth: DEFECT_LIST_MIN_WIDTH,
       storageKey: DEFECT_LIST_WIDTH_KEY
     });
+
+  // Keep the keyboard, pointer and accessible range in sync when the sidebar changes size.
+  useLayoutEffect(() => {
+    const screen = screenRef.current;
+    if (!screen || isMobile || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const available = screen.clientWidth - DEFECT_DETAIL_MIN_WIDTH - SPLITTER_WIDTH;
+      setMaxListWidth(Math.max(DEFECT_LIST_MIN_WIDTH, Math.min(available, DEFECT_LIST_MAX_WIDTH)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(screen);
+    return () => observer.disconnect();
+  }, [isMobile, screenRef]);
 
   const defects = useMemo(() => buildDefectSummaries(results), [results]);
   const searchOnCurrentPage =
@@ -205,7 +233,8 @@ export function DefectsReferenceScreen({
   }, [page, selectedDefect?.id, visibleDefectIds]);
 
   const screenStyle = {
-    "--defects-reference-list-width": `${listWidth}px`
+    "--defects-reference-list-width": `${listWidth}px`,
+    "--defect-splitter-width": `${SPLITTER_WIDTH}px`
   } as CSSProperties;
 
   return (
@@ -215,30 +244,20 @@ export function DefectsReferenceScreen({
       style={screenStyle}
       aria-label="Дефекты"
     >
-      <header className="defects-reference-crumbs">
-        <strong>Дефекты</strong>
-        {selectedDefect !== undefined ? (
-          <>
-            <span>/</span>
-            <span>{formatDefectDisplayName(selectedDefect)}</span>
-          </>
-        ) : null}
-      </header>
-
       <div className="defects-reference-workspace">
         <aside className="defects-reference-list-panel" aria-label="Список дефектов">
           <header className="defects-reference-header">
             <h1>
               <span>Дефекты</span>
               <span
-                className="defects-reference-count"
+                className="defects-reference-total"
                 title={
                   serverPage
                     ? `${searchOnCurrentPage ? "Всего" : "Найдено"} дефектов в проекте: ${formatCount(total)}`
                     : `Найдено дефектов: ${formatCount(total)}`
                 }
               >
-                {formatCount(total)}
+                ({formatCount(total)})
               </span>
             </h1>
           </header>
@@ -303,12 +322,12 @@ export function DefectsReferenceScreen({
                   <small title={[defect.id, ...defect.affectedTestIds].join(" · ")}>
                     #{formatDefectId(defect.id)}
                     {defect.affectedTestIds.length > 0
-                      ? ` · ${defect.affectedTestIds.slice(0, 2).join(", ")}${
+                      ? ` · ${defect.affectedTestIds.slice(0, 2).map(shortKey).join(", ")}${
                           defect.affectedTestIds.length > 2
                             ? ` +${defect.affectedTestIds.length - 2}`
                             : ""
                         }`
-                      : ` · ${defect.testCaseCount} тест-кейсов`}
+                      : " · Нет связанных кейсов"}
                   </small>
                 </span>
               </button>
@@ -343,7 +362,7 @@ export function DefectsReferenceScreen({
           className="defects-reference-splitter"
           type="button"
           aria-label="Изменить ширину списка дефектов"
-          aria-valuemax={DEFECT_LIST_MAX_WIDTH}
+          aria-valuemax={maxListWidth}
           aria-valuemin={DEFECT_LIST_MIN_WIDTH}
           aria-valuenow={listWidth}
           role="separator"
@@ -356,6 +375,7 @@ export function DefectsReferenceScreen({
           <DefectEmptyState requestedId={routeDefectId} />
         ) : (
           <DefectDetails
+            key={selectedDefect.id}
             defect={selectedDefect}
             onBackToList={() => {
               if (onOpenList) onOpenList();
@@ -393,8 +413,15 @@ function DefectDetails({
   onBackToList: () => void;
   onDeleteDefect?: ((id: string) => void) | undefined;
 }) {
-  const description = defect.results.find((result) => result.id === defect.id)?.description?.trim();
-  const firstResult = collectResultLinks(defect)[0];
+  const cluster = defect.results.find((result) => result.id === defect.id);
+  const description = cluster?.description?.trim();
+  const fields = cluster?.defectStatus ? cluster.customFields : undefined;
+  const firstSeen = fields?.find((field) => field.label === "First seen")?.value;
+  const lastSeen = fields?.find((field) => field.label === "Last seen")?.value;
+  const linkedResults = collectResultLinks(defect);
+  const firstResult = linkedResults[0];
+  const launches = collectLaunchLinks(defect);
+  const testCases = defect.affectedTestIds.map(testCaseLink);
   const linkedTestResults = defect.results.filter((result) => result.defectStatus === undefined);
   const owners = uniqueValues(linkedTestResults.map((result) => result.owner)).filter(
     (owner) => owner !== "Unassigned"
@@ -421,117 +448,90 @@ function DefectDetails({
       </button>
       <header className="defects-reference-detail-header">
         <div className="defects-reference-detail-title">
-          <span className={`defects-reference-status ${defect.status}`}>
-            {formatDefectStatus(defect.status)}
-          </span>
-          <span className="defects-reference-detail-title-copy">
-            <small>#{defect.id.replace(/^defect:/i, "")}</small>
-            <h2>{defect.title}</h2>
-          </span>
+          <div className="defects-reference-detail-meta">
+            <span className={`defects-reference-status typography-role-meta ${defect.status}`}>
+              {defect.status === "closed" ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+              {formatDefectStatus(defect.status)}
+            </span>
+            <span className="defect-id">
+              <code>#{defect.id.replace(/^defect:/i, "")}</code>
+              <CopyDefectText label="Скопировать ID дефекта" value={defect.id} />
+            </span>
+          </div>
+          <h2 className="typography-role-title">{defect.title}</h2>
         </div>
         {firstResult !== undefined || onDeleteDefect !== undefined ? (
           <div className="defects-reference-detail-actions">
-            {firstResult !== undefined ? (
+            {firstResult && (
               <a href={firstResult.href}>
                 Открыть результат
                 <ArrowUpRight aria-hidden="true" size={16} />
               </a>
-            ) : null}
-            {onDeleteDefect !== undefined ? (
+            )}
+            {onDeleteDefect && (
               <button
                 className="danger"
                 title="Удалить дефект из активных связей, сохранив его в истории тестов"
                 type="button"
                 onClick={() => onDeleteDefect(defect.id)}
               >
-                <Trash2 aria-hidden="true" focusable="false" size={16} strokeWidth={2.2} />
+                <Trash2 aria-hidden="true" size={16} />
                 Удалить
               </button>
-            ) : null}
+            )}
           </div>
         ) : null}
       </header>
 
-      {linkedTestResults.length > 0 ? (
-        <div className="defects-reference-triage" aria-label="Данные связанных тестов">
-          {owners.length > 0 ? (
+      {(firstSeen || lastSeen || owners.length > 0 || highestSeverity) && (
+        <div className="defects-reference-triage">
+          {firstSeen && (
             <span>
-              <small>Владельцы тестов</small>
-              <strong>{owners.join(", ")}</strong>
+              <CalendarDays size={15} />
+              Впервые <time dateTime={firstSeen}>{formatHistoryDate(firstSeen)}</time>
             </span>
-          ) : null}
-          {highestSeverity !== undefined ? (
+          )}
+          {lastSeen && lastSeen !== firstSeen && (
             <span>
-              <small>Макс. серьёзность тестов</small>
+              <Clock3 size={15} />
+              Последний раз <time dateTime={lastSeen}>{formatHistoryDate(lastSeen)}</time>
+            </span>
+          )}
+          {owners.length > 0 && (
+            <span>
+              Владельцы тестов <strong>{owners.join(", ")}</strong>
+            </span>
+          )}
+          {highestSeverity && (
+            <span>
+              Макс. серьёзность тестов{" "}
               <strong>
                 {{ critical: "Критичная", normal: "Обычная", minor: "Низкая" }[highestSeverity]}
               </strong>
             </span>
-          ) : null}
+          )}
         </div>
-      ) : null}
-
-      <dl className="defects-reference-detail-meta">
-        <div>
-          <dt>Тест-кейсов</dt>
-          <dd>{formatCount(defect.testCaseCount)}</dd>
-        </div>
-        <div>
-          <dt>Запусков</dt>
-          <dd>{formatCount(collectLaunchLinks(defect).length)}</dd>
-        </div>
-        <div>
-          <dt>Результатов</dt>
-          <dd>{formatCount(collectResultLinks(defect).length)}</dd>
-        </div>
-      </dl>
-
-      {description && description !== defect.title ? (
-        <section className="defects-reference-description" aria-label="Описание дефекта">
-          <h3>Описание дефекта</h3>
-          <p>{description}</p>
-        </section>
-      ) : null}
-
-      {diagnostic ? (
-        <section className="defects-reference-diagnostic" aria-label="Причина сбоя">
-          <h3>Причина сбоя</h3>
-          <p>{diagnostic}</p>
-        </section>
-      ) : null}
+      )}
 
       <div className="defects-reference-detail-grid">
-        <DefectSection className="wide" title="Результаты тестов">
-          <DefectResultList defect={defect} />
-        </DefectSection>
+        <div className="defect-evidence">
+          {description && <DefectDescription text={description} title={defect.title} />}
+          {diagnostic && diagnostic !== description && (
+            <DefectDescription text={diagnostic} title={defect.title} diagnostic />
+          )}
+          <DefectSection title="Результаты тестов" icon={ListChecks} count={linkedResults.length}>
+            <DefectResultList linkedResults={linkedResults} title={defect.title} />
+          </DefectSection>
+        </div>
 
-        <DefectSection title="Запуски">
-          <DefectSimpleList
-            empty="Нет информации о запусках"
-            items={collectLaunchLinks(defect).map((launch) => ({
-              href: getHashFromRoute({ launchId: launch.id, mode: "launch" }),
-              id: launch.id,
-              label: launch.label
-            }))}
-            label="Запуск"
-          />
-        </DefectSection>
-
-        <DefectSection title="Тест-кейсы">
-          <DefectSimpleList
-            empty="Нет тест-кейсов"
-            items={collectTestCaseLinks(defect).map((testCase) => ({
-              href: getHashFromRoute({
-                mode: "case",
-                testCaseId: testCase.id,
-                testCaseTab: "overview"
-              }),
-              id: testCase.id,
-              label: testCase.label
-            }))}
-            label="Кейс"
-          />
-        </DefectSection>
+        <div className="defect-links">
+          <DefectSection title="Запуски" icon={Rocket} count={launches.length}>
+            <DefectSimpleList empty="Нет информации о запусках" items={launches} label="Запуск" />
+          </DefectSection>
+          <DefectSection title="Тест-кейсы" icon={ClipboardCheck} count={testCases.length}>
+            <DefectSimpleList empty="Нет тест-кейсов" items={testCases} label="Кейс" />
+          </DefectSection>
+        </div>
       </div>
     </section>
   );
@@ -539,17 +539,22 @@ function DefectDetails({
 
 function DefectSection({
   children,
-  className,
-  title
+  icon: Icon,
+  title,
+  count
 }: {
   children: ReactNode;
-  className?: string;
+  icon: LucideIcon;
   title: string;
+  count: number;
 }) {
   return (
-    <section className={`defects-reference-section ${className ?? ""}`.trim()}>
+    <section className="defects-reference-section">
       <header>
-        <h3>{title}</h3>
+        <h3>
+          <Icon size={18} aria-hidden="true" />
+          {title} ({formatCount(count)})
+        </h3>
       </header>
       {children}
     </section>
@@ -565,66 +570,82 @@ function DefectSimpleList({
   items: DefectReferenceLink[];
   label: string;
 }) {
-  if (items.length === 0) {
-    return <p>{empty}</p>;
-  }
-
+  if (items.length === 0) return <p>{empty}</p>;
   return (
     <div className="defects-reference-simple-list">
       {items.map((item, index) => (
-        <a href={item.href} key={item.id}>
-          <small>
-            {label} {index + 1}
-          </small>
-          <strong>{item.label}</strong>
-        </a>
+        <div key={item.id}>
+          <a href={item.href} title={item.copyId ? item.id : item.label}>
+            <small>
+              {label} {index + 1}
+            </small>
+            <strong>{item.label}</strong>
+            <ChevronRight size={16} aria-hidden="true" />
+          </a>
+          {item.copyId && <CopyDefectText label="Скопировать ID тест-кейса" value={item.id} />}
+        </div>
       ))}
     </div>
   );
 }
 
-function DefectResultList({ defect }: { defect: DefectSummary }) {
-  const linkedResults = collectResultLinks(defect);
+function DefectResultList({
+  linkedResults,
+  title
+}: {
+  linkedResults: DefectResultLink[];
+  title: string;
+}) {
+  if (linkedResults.length === 0) return <p>Нет результатов тестов</p>;
 
-  if (linkedResults.length === 0) {
-    return <p>Нет результатов тестов</p>;
-  }
-
+  const hasContext = linkedResults.some((result) => result.tags.length || result.owner);
+  const hasDuration = linkedResults.some((result) => result.duration && result.duration !== "—");
   return (
-    <div className="defects-reference-result-list">
-      <div className="defects-reference-result-head" aria-hidden="true">
+    <div
+      className="defects-reference-result-list"
+      data-context={hasContext}
+      data-duration={hasDuration}
+    >
+      <div className="defects-reference-result-head typography-role-meta" aria-hidden="true">
         <span>Статус</span>
         <span>Результат</span>
-        <span>Владелец / теги</span>
-        <span>Длительность</span>
+        {hasContext && <span>Владелец / теги</span>}
+        {hasDuration && <span>Длительность</span>}
       </div>
-      {linkedResults.map((result) => (
-        <a className="defects-reference-result-row" href={result.href} key={result.id}>
-          <span
-            className={`defects-reference-result-status ${result.status}`}
-            aria-label={formatResultStatus(result.status)}
-            role="img"
-            title={formatResultStatus(result.status)}
-          >
-            <DefectResultStatusIcon status={result.status} />
-          </span>
-          <span>
-            <strong>{result.name}</strong>
-            <small>{result.launchName}</small>
-          </span>
-          <span className="defects-reference-result-context">
-            <strong>{result.owner}</strong>
-            <span className="defects-reference-result-tags">
-              {result.tags.length > 0 ? (
-                result.tags.map((tag) => <small key={tag}>{tag}</small>)
-              ) : (
-                <small className="is-empty">Без тегов</small>
+      {linkedResults.map((result) => {
+        const showLaunchAsTitle = title === result.name && Boolean(result.launchName);
+        return (
+          <a className="defects-reference-result-row" href={result.href} key={result.id}>
+            <span
+              className={`defects-reference-result-status typography-role-meta ${result.status}`}
+            >
+              <DefectResultStatusIcon status={result.status} />
+              {formatResultStatus(result.status)}
+            </span>
+            <span className="defect-result-name">
+              <strong>{showLaunchAsTitle ? result.launchName : result.name}</strong>
+              {!showLaunchAsTitle && result.launchName && <small>{result.launchName}</small>}
+              {result.startedAt && (
+                <time dateTime={result.startedAt}>{formatHistoryDate(result.startedAt)}</time>
               )}
             </span>
-          </span>
-          <time>{formatResultDuration(result.duration)}</time>
-        </a>
-      ))}
+            {hasContext && (
+              <span className="defects-reference-result-context">
+                <strong>{result.owner || "Не назначен"}</strong>
+                {result.tags.length > 0 && (
+                  <span className="defects-reference-result-tags">
+                    {result.tags.map((tag) => (
+                      <small key={tag}>{tag}</small>
+                    ))}
+                  </span>
+                )}
+              </span>
+            )}
+            {hasDuration && <time className="defect-duration">{result.duration || "—"}</time>}
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        );
+      })}
     </div>
   );
 }
@@ -742,7 +763,17 @@ function toDefectSearchRecord(defect: DefectSummary) {
   };
 }
 
-function collectLaunchLinks(defect: DefectSummary): Array<{ id: string; label: string }> {
+function testCaseLink(id: string): DefectReferenceLink {
+  const label = shortKey(id);
+  return {
+    href: getHashFromRoute({ mode: "case", testCaseId: id, testCaseTab: "overview" }),
+    id,
+    label,
+    copyId: label !== id
+  };
+}
+
+function collectLaunchLinks(defect: DefectSummary): DefectReferenceLink[] {
   const launches = new Map<string, string>();
 
   for (const result of defect.results) {
@@ -762,27 +793,19 @@ function collectLaunchLinks(defect: DefectSummary): Array<{ id: string; label: s
     }
   }
 
-  return [...launches].map(([id, label]) => ({ id, label }));
-}
-
-function collectTestCaseLinks(defect: DefectSummary): Array<{ id: string; label: string }> {
-  const testCases = new Map<string, string>();
-
-  for (const result of defect.results) {
-    for (const id of result.testKeys) {
-      if (id.trim().length > 0) {
-        testCases.set(id, id);
-      }
-    }
-  }
-
-  return [...testCases].map(([id, label]) => ({ id, label }));
+  return [...launches].map(([id, label]) => ({
+    href: getHashFromRoute({ launchId: id, mode: "launch" }),
+    id,
+    label
+  }));
 }
 
 function collectResultLinks(defect: DefectSummary): DefectResultLink[] {
   const results = new Map<string, DefectResultLink>();
 
   for (const result of defect.results) {
+    // The API cluster's synthetic tags describe its lifecycle and signature.
+    const tags = result.id === defect.id && result.defectStatus ? [] : uniqueValues(result.tags);
     for (const point of result.historyPoints ?? []) {
       if (point.launchId.trim().length === 0 || point.resultUuid.trim().length === 0) {
         continue;
@@ -790,7 +813,8 @@ function collectResultLinks(defect: DefectSummary): DefectResultLink[] {
 
       const id = `${point.launchId}:${point.resultUuid}`;
       results.set(id, {
-        duration: point.duration,
+        duration: formatResultDuration(point.duration),
+        startedAt: point.startedAt,
         href: getHashFromRoute({
           launchId: point.launchId,
           mode: "launch",
@@ -800,9 +824,9 @@ function collectResultLinks(defect: DefectSummary): DefectResultLink[] {
         id,
         launchName: point.launchName,
         name: result.name,
-        owner: !result.owner || result.owner === "Unassigned" ? "Не назначен" : result.owner,
+        owner: result.owner === "Unassigned" ? undefined : result.owner,
         status: point.status,
-        tags: uniqueValues(result.tags)
+        tags
       });
     }
   }
@@ -810,8 +834,8 @@ function collectResultLinks(defect: DefectSummary): DefectResultLink[] {
   return [...results.values()];
 }
 
-function formatDefectDisplayName(defect: DefectSummary): string {
-  return `#${formatDefectId(defect.id)} ${defect.title}`;
+function shortKey(value: string) {
+  return /^[a-f0-9]{24,}$/i.test(value) ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
 }
 
 function formatDefectId(id: string): string {

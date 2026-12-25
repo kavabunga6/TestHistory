@@ -37,14 +37,15 @@ function readWidth({
 
 export function useResizableListWidth(options: ResizableListWidthOptions) {
   const { bodyClass, maxWidth, minWidth, storageKey } = options;
-  const [listWidth, setListWidth] = useState(() => readWidth(options));
+  const [preferredWidth, setPreferredWidth] = useState(() => readWidth(options));
+  const listWidth = clampWidth(preferredWidth, minWidth, maxWidth);
   const [resizing, setResizing] = useState(false);
   const screenRef = useRef<HTMLElement | null>(null);
 
   const updateWidth = useCallback(
     (value: number) => {
       const nextWidth = clampWidth(value, minWidth, maxWidth);
-      setListWidth(nextWidth);
+      setPreferredWidth(nextWidth);
       try {
         window.localStorage.setItem(storageKey, String(nextWidth));
       } catch {
