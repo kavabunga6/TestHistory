@@ -5400,7 +5400,7 @@ paths:
                 properties:
                   items:
                     type: array
-                    items: { $ref: '#/components/schemas/TestRailJob' }
+                    items: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
     post:
       tags: [integrations]
@@ -5431,7 +5431,7 @@ paths:
                   minItems: 1
                   maxItems: 5
                   uniqueItems: true
-                  items: { $ref: '#/components/schemas/TestRailStage' }
+                  items: { $ref: "#/components/schemas/TestRailStage" }
                 estimates:
                   type: object
                   additionalProperties: { type: integer, minimum: 0 }
@@ -5444,10 +5444,13 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
         "409": { description: Job busy, source mismatch or invalid state }
-        "503": { description: The deployment requires a master key for encrypted TestRail connections (encryption_required) }
+        "503":
+          {
+            description: The deployment requires a master key for encrypted TestRail connections (encryption_required)
+          }
   /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}:
     get:
       tags: [integrations]
@@ -5466,7 +5469,7 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
   /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/pause:
     post:
@@ -5493,7 +5496,7 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
         "409": { description: Job busy, source mismatch or invalid state }
   /api/v1/projects/{projectId}/integrations/testrail/jobs/{jobId}/resume:
@@ -5526,10 +5529,13 @@ paths:
                 type: object
                 required: [job]
                 properties:
-                  job: { $ref: '#/components/schemas/TestRailJob' }
+                  job: { $ref: "#/components/schemas/TestRailJob" }
         "403": { description: Missing project permission }
         "409": { description: Job busy, source mismatch or invalid state }
-        "503": { description: The deployment requires a master key for encrypted TestRail connections (encryption_required) }
+        "503":
+          {
+            description: The deployment requires a master key for encrypted TestRail connections (encryption_required)
+          }
   /api/v1/projects/{projectId}/integrations/testrail/archive:
     get:
       tags: [integrations]
@@ -6261,7 +6267,23 @@ components:
       enum: [cases, authoring, runs, details, extras]
     TestRailJob:
       type: object
-      required: [id, projectId, sourceProjectId, deployment, mode, stages, stage, status, createdAt, updatedAt, batches, reports, log, omitted]
+      required:
+        [
+          id,
+          projectId,
+          sourceProjectId,
+          deployment,
+          mode,
+          stages,
+          stage,
+          status,
+          createdAt,
+          updatedAt,
+          batches,
+          reports,
+          log,
+          omitted
+        ]
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string }
@@ -6270,8 +6292,8 @@ components:
         mode: { type: string, enum: [preview, apply] }
         stages:
           type: array
-          items: { $ref: '#/components/schemas/TestRailStage' }
-        stage: { $ref: '#/components/schemas/TestRailStage' }
+          items: { $ref: "#/components/schemas/TestRailStage" }
+        stage: { $ref: "#/components/schemas/TestRailStage" }
         status: { type: string, enum: [running, paused, failed, completed, partial] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -6300,7 +6322,7 @@ components:
             type: object
             required: [stage, batch, reason]
             properties:
-              stage: { $ref: '#/components/schemas/TestRailStage' }
+              stage: { $ref: "#/components/schemas/TestRailStage" }
               batch: { type: integer }
               reason: { type: string }
               kind:
