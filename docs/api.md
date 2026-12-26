@@ -91,6 +91,7 @@ API enforces the same boundary.
 | `launches:read`  | Read launches and result summaries.                    |
 | `launches:write` | Create/update launch lifecycle data.                   |
 | `results:read`   | Read test result detail surfaces.                      |
+| `results:write`  | Accepted scope. Uploads require `uploads:write`.       |
 | `uploads:read`   | Read upload progress together with `launches:read`.    |
 | `uploads:write`  | Create upload sessions and submit Allure result files. |
 | `artifacts:read` | Read redacted artifact descriptors and previews.       |
@@ -591,7 +592,8 @@ uses the same calls below; operators can reproduce them from Swagger, curl, or a
 - Personal tokens require `profile:read` for `GET /api/v1/auth/me`. Listing tokens also requires
   `tokens:read`. Creating and revoking tokens require `tokens:write`. Personal tokens grant no
   project permissions.
-- Grant CI `uploads:write` for uploads and `launches:write` for launch creation and closure.
+- Project API tokens are created from project settings and should be used by CI uploads.
+  Grant CI `uploads:write` for uploads and `launches:write` for launch creation and closure.
   Session and job reads require both `uploads:read` and `launches:read`. The
   [verification CLI](cli.md#configuration) also reads individual results and artifacts.
 - Link providers map Allure labels and custom fields to safe external URLs. Active issue-tracker
