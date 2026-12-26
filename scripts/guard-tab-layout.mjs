@@ -63,7 +63,7 @@ await withUiGuardPage(process.env.WEB_TAB_LAYOUT_PORT ?? "5191", async (page, ba
                 animations: "disabled"
               });
             }
-            if (width === 320) {
+            if (width === 1024 || heading === 32) {
               await checkPages(nav, bar);
               if (name === "automation") await checkKeyboard(nav);
             }

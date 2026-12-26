@@ -24,7 +24,6 @@ describe("launch results navigation", () => {
     container.remove();
     window.localStorage.clear();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it("leaves a routed result when a new status filter is selected", async () => {
@@ -370,86 +369,34 @@ describe("launch results navigation", () => {
     expect(statusFilter?.value).toBe("");
   });
 
-  it("follows result route changes between mobile list and detail", async () => {
+  it("highlights the routed result and restores the selected row when returning", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
       json: async () => ({ kind: "thql-filter-list", items: [] })
     } as Response);
-    const onOpenTab = vi.fn();
+    const launchId = demoM1Workspace.launchItems[0]!.id;
+    const results = demoM1Workspace.results.slice(0, 2).map((result) => ({ ...result, launchId }));
     const props = {
       launchItems: demoM1Workspace.launchItems,
-      onOpenTab,
       projectId: "project-sandbox",
-      results: demoM1Workspace.results,
-      routeLaunchId: demoM1Workspace.launchItems[0]!.id,
-      routeLaunchTab: "results"
+      results,
+      routeLaunchId: launchId,
+      routeLaunchTab: "results",
+      selectedResultId: results[0]!.id
     };
+    const selectedRow = () =>
+      container.querySelector(
+        '.launches-reference-result-table > button.selected[aria-current="true"] .launches-reference-result-table-id'
+      )?.textContent;
 
     await act(async () => root.render(<LaunchesReferenceScreen {...props} />));
-    expect(
-      container.querySelector(".launches-reference-results-split.is-mobile-list")
-    ).not.toBeNull();
-
+    expect(selectedRow()).toBe(results[0]!.id);
     await act(async () =>
-      root.render(
-        <LaunchesReferenceScreen {...props} routeResultId={demoM1Workspace.results[0]!.id} />
-      )
+      root.render(<LaunchesReferenceScreen {...props} routeResultId={results[1]!.id} />)
     );
-    expect(
-      container.querySelector(".launches-reference-results-split.is-mobile-detail")
-    ).not.toBeNull();
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>(".launches-reference-mobile-back")!.click()
-    );
-    expect(onOpenTab).toHaveBeenCalledWith("results");
-
+    expect(selectedRow()).toBe(results[1]!.id);
     await act(async () => root.render(<LaunchesReferenceScreen {...props} />));
-    expect(
-      container.querySelector(".launches-reference-results-split.is-mobile-list")
-    ).not.toBeNull();
-  });
-
-  it("does not mark a default result as selected in the mobile list", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({ kind: "thql-filter-list", items: [] })
-    } as Response);
-    const listeners = new Set<() => void>();
-    const media = {
-      matches: true,
-      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
-      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener)
-    };
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn(() => media)
-    );
-
-    await act(async () =>
-      root.render(
-        <LaunchesReferenceScreen
-          launchItems={demoM1Workspace.launchItems}
-          projectId="project-sandbox"
-          results={demoM1Workspace.results}
-          routeLaunchId={demoM1Workspace.launchItems[0]!.id}
-          routeLaunchTab="results"
-          selectedResultId={demoM1Workspace.results[0]!.id}
-        />
-      )
-    );
-
-    expect(
-      container.querySelector(".launches-reference-result-table > button.selected")
-    ).toBeNull();
-    expect(
-      container.querySelector('.launches-reference-result-table > button[aria-current="true"]')
-    ).toBeNull();
-
-    media.matches = false;
-    await act(async () => listeners.forEach((listener) => listener()));
-    expect(
-      container.querySelector(".launches-reference-result-table > button.selected")
-    ).not.toBeNull();
+    expect(selectedRow()).toBe(results[0]!.id);
   });
 
   it("keeps launches after the first 50 available through pagination", async () => {

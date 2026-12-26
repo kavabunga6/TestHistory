@@ -273,12 +273,8 @@ it("opens a collapsed failure branch and focuses its failed step", () => {
   }
 });
 
-it.each([
-  [390, "Скрыть свойства"],
-  [1440, "Развернуть сценарий"]
-] as const)("hides and restores the properties rail at %i px", (width, label) => {
-  const initialWidth = window.innerWidth;
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+it("hides and restores the properties rail on desktop", () => {
+  vi.stubGlobal("innerWidth", 1440);
   const result = demoM1Workspace.results[0]!;
   const container = document.createElement("div");
   document.body.append(container);
@@ -291,7 +287,7 @@ it.each([
     const toggle = container.querySelector<HTMLButtonElement>(
       'button[aria-controls="tc-detail-reference-side-rail"]'
     );
-    expect(toggle?.textContent).toBe(label);
+    expect(toggle?.textContent).toBe("Развернуть сценарий");
     const rail = container.querySelector<HTMLElement>("#tc-detail-reference-side-rail");
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     act(() => toggle?.click());
@@ -302,7 +298,7 @@ it.each([
     act(() => toggle?.click());
     expect(rail?.hidden).toBe(false);
   } finally {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: initialWidth });
+    vi.unstubAllGlobals();
     act(() => root.unmount());
     container.remove();
   }

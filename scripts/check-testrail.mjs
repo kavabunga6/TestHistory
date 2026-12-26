@@ -72,7 +72,7 @@ export async function checkTestRail(page) {
   await panel.getByText("Статусы и число оценок (1)", { exact: true }).waitFor();
   await panel.getByText("Поля проекта (1)", { exact: true }).waitFor();
   assert.equal(await panel.getByText("get_history_for_case", { exact: false }).count(), 1);
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 1000 });
     await panel.evaluate(
       (node, size) => node.style.setProperty("--th-font-body-delta", size),
@@ -450,7 +450,7 @@ async function checkImportLayout(page, panel, kind) {
   const typography = await page.evaluate(
     () => document.documentElement.dataset.testhistoryTypography
   );
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 1000 });
     await panel.evaluate(
       (element, size) => {
@@ -482,9 +482,9 @@ async function measure(page, panel, name) {
     const same = (a, b) => Math.abs(a - b) <= 1;
     const aligned = rects.every((r, i) => {
       if (controls[i].closest("label:only-of-type"))
-        return same(rects[0].left, r.left) && same(rects[paired ? 1 : 0].right, r.right);
-      const peer = rects[paired ? i % 2 : 0];
-      const first = rects[paired ? i - (i % 2) : i];
+        return same(rects[0].left, r.left) && same(rects[1].right, r.right);
+      const peer = rects[i % 2];
+      const first = rects[i - (i % 2)];
       return (
         same(r.left, peer.left) &&
         same(r.right, peer.right) &&
@@ -506,10 +506,8 @@ async function measure(page, panel, name) {
     const buttons = [...section.querySelectorAll("form.rail-form > .rail-row button")].map(
       (button) => button.getBoundingClientRect()
     );
-    const actions = buttons.every((button) =>
-      paired
-        ? same(button.top, buttons[0].top) && same(button.bottom, buttons[0].bottom)
-        : same(button.left, rects[0].left) && same(button.right, rects[0].right)
+    const actions = buttons.every(
+      (button) => same(button.top, buttons[0].top) && same(button.bottom, buttons[0].bottom)
     );
     const stages = [...section.querySelectorAll(".rail-stage-options label")].map((label) => ({
       rect: label.getBoundingClientRect(),
@@ -604,7 +602,7 @@ async function measure(page, panel, name) {
       grouped: true,
       aligned: true,
       arrows: true,
-      paired: page.viewportSize().width > 800,
+      paired: true,
       actions: true,
       overflow: false
     },
@@ -620,27 +618,6 @@ async function measure(page, panel, name) {
       await report.evaluate((node) => node.scrollIntoView({ block: "start" }));
       await page.screenshot({
         path: process.env.TESTHISTORY_UI_CAPTURE_DIR + "/rail-" + name + "-totals.png",
-        animations: "disabled"
-      });
-      if (name.endsWith("-390")) {
-        await report
-          .getByRole("button", { name: "Импортировать проект", exact: true })
-          .evaluate((node) => node.scrollIntoView({ block: "end" }));
-        await page.screenshot({
-          path:
-            process.env.TESTHISTORY_UI_CAPTURE_DIR + "/rail-" + name.split("-")[0] + "-bottom.png",
-          animations: "disabled"
-        });
-      }
-    }
-    if (name === "report-390" || name === "preview-390") {
-      await panel
-        .locator(".rail-report")
-        .evaluate((node) => node.scrollIntoView({ block: "start" }));
-      await page.screenshot({
-        path:
-          process.env.TESTHISTORY_UI_CAPTURE_DIR +
-          (name === "report-390" ? "/rail-mobile-bottom.png" : "/rail-preview-bottom.png"),
         animations: "disabled"
       });
     }

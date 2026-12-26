@@ -16,7 +16,7 @@ try {
   await waitForPreview();
   browser = await launchChromiumWithFallback();
 
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1024]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(10_000);
     await installApiMocks(page);
@@ -64,7 +64,7 @@ try {
     );
 
     const list = page.locator(".launches-reference-results-pane");
-    const back = page.locator(".launches-reference-mobile-back");
+    const back = page.getByRole("button", { name: "← К списку результатов", exact: true });
     if (width <= 1150) {
       assert(!(await list.isVisible()), `${width}px: the list obscures the selected result`);
       assert(await back.isVisible(), `${width}px: the return-to-list control is hidden`);
@@ -74,7 +74,8 @@ try {
 
     const tabs = report.locator(".launches-reference-result-tabs");
     const attachments = tabs.locator('button[data-tab-id="attachments"]');
-    if (width <= 600) {
+    if (width === 1440) {
+      // The desktop split leaves the report in a narrower pane than the single-column view.
       const picker = report.locator(".screen-tabs__picker");
       // Choosing the current section must reveal it even though the route does not change.
       await report.locator(".screen-tabs__scroll").last().click();
@@ -227,7 +228,7 @@ try {
   );
   await directPage.close();
 
-  console.log("Launch result navigation guard passed at 1440, 1024, and 390 px plus direct links");
+  console.log("Launch result navigation guard passed at 1440 and 1024 px plus direct links");
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

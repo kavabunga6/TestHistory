@@ -213,6 +213,5 @@ it("does not show a successful result on an errors deep link", async () => {
   });
 
   expect(container.querySelector(".launches-reference-result-report")).toBeNull();
-  expect(container.querySelector(".launches-reference-errors.is-mobile-detail")).not.toBeNull();
   expect(container.textContent).toContain("Выберите ошибочный результат");
 });

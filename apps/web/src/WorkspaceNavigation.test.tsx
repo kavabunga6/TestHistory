@@ -38,71 +38,24 @@ describe("WorkspaceNavigation", () => {
     expect(container.querySelector(".sidebar--compact")).toBeNull();
   });
 
-  it("opens the mobile drawer, changes the active section and closes with Escape", () => {
+  it("marks the selected section as the only current sidebar link", () => {
     act(() => root.render(<NavigationHarness />));
-
-    const menuButton = container.querySelector<HTMLButtonElement>(".mobile-shell-menu-button");
-    expect(menuButton).not.toBeNull();
-    expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
-
-    act(() => menuButton?.click());
-    expect(menuButton?.getAttribute("aria-expanded")).toBe("true");
-    expect(container.querySelector('[role="dialog"][aria-modal="true"]')).not.toBeNull();
-    expect(document.activeElement?.getAttribute("aria-current")).toBe("page");
-
-    const launchButton = Array.from(
-      container.querySelectorAll<HTMLButtonElement>(".nav-link")
-    ).find((button) => button.textContent?.includes("Запуски"));
-    expect(launchButton).not.toBeUndefined();
-    act(() => launchButton?.click());
-    expect(launchButton?.getAttribute("aria-current")).toBe("page");
-    expect(container.querySelector(".mobile-shell-current strong")?.textContent).toBe("Запуски");
-    expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(menuButton);
-
-    act(() => menuButton?.click());
-    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
-    expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(menuButton);
+    const launches = container.querySelector<HTMLButtonElement>('.nav-link[title="Запуски"]')!;
+    act(() => launches.click());
+    const current = container.querySelectorAll('.nav-link[aria-current="page"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toBe(launches);
   });
 
-  it("opens the project list from the current project without leaving focus in the closed drawer", () => {
+  it("opens projects from the current project and returns home from the brand", () => {
     act(() => root.render(<NavigationHarness initialMode="launch" />));
-
-    const menuButton = container.querySelector<HTMLButtonElement>(".mobile-shell-menu-button");
-    act(() => menuButton?.click());
-
-    const projectButton = container.querySelector<HTMLButtonElement>(".sidebar-current-project");
-    expect(projectButton?.getAttribute("title")).toContain("Открыть проекты");
-    act(() => projectButton?.click());
-
+    const projectButton = container.querySelector<HTMLButtonElement>(".sidebar-current-project")!;
+    expect(projectButton.title).toContain("Открыть проекты");
+    act(() => projectButton.click());
     expect(container.querySelector('.nav-link[aria-current="page"]')?.textContent).toBe("Проекты");
-    expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(menuButton);
 
-    const homeButton = container.querySelector<HTMLButtonElement>(".mobile-shell-brand");
-    act(() => homeButton?.click());
+    act(() => container.querySelector<HTMLButtonElement>(".brand-home")!.click());
     expect(container.querySelector('.nav-link[aria-current="page"]')?.textContent).toBe("Дашборды");
-  });
-  it("keeps keyboard focus inside the mobile navigation dialog", () => {
-    act(() => root.render(<NavigationHarness />));
-
-    const menuButton = container.querySelector<HTMLButtonElement>(".mobile-shell-menu-button");
-    act(() => menuButton?.click());
-    expect(menuButton?.tabIndex).toBe(-1);
-    expect(
-      container.querySelector<HTMLButtonElement>(".mobile-navigation-backdrop")?.tabIndex
-    ).toBe(-1);
-
-    act(() => {
-      menuButton?.focus();
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-    });
-    expect(document.activeElement).toBe(container.querySelector(".brand-home"));
-
-    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
-    expect(menuButton?.tabIndex).toBe(0);
-    expect(document.activeElement).toBe(menuButton);
   });
 });
 

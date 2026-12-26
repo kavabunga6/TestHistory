@@ -2,17 +2,14 @@ import assert from "node:assert/strict";
 import { resetUiGuardSession } from "./ui-guard-session.mjs";
 import { screens } from "./ui-screenshot-screens.mjs";
 
-// Width, height and actual sizes of headings, body text and counters. Resize the same
+// Desktop width, height and actual sizes of headings, body text and counters. Resize the same
 // mounted row to exercise both directions of the overflow transition.
 export const sizes = [
   [2530, 1292, 18, 16, 14],
   [1440, 1000, 16, 14, 12],
   [1120, 900, 20, 18, 16],
-  [820, 900, 16, 14, 12],
-  [390, 844, 16, 14, 12],
-  [320, 700, 20, 18, 16],
-  [390, 844, 24, 22, 22],
-  [320, 700, 32, 32, 32],
+  [1024, 900, 24, 22, 22],
+  [1440, 1000, 32, 32, 32],
   [1440, 1000, 8, 8, 8]
 ];
 

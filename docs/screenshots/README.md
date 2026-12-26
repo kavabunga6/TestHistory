@@ -72,32 +72,32 @@ $env:WEB_SCREENSHOT_OUTPUT_DIR = '.tmp/tms-screens'
 npm.cmd run screenshots:capture
 ```
 
-For responsive review, also set `WEB_SCREENSHOT_WIDTH` and `WEB_SCREENSHOT_HEIGHT`, for example
-390 and 844, and use a separate output directory. For a reviewed desktop refresh, set
+For a narrower desktop window, set `WEB_SCREENSHOT_WIDTH` to 1120 and `WEB_SCREENSHOT_HEIGHT`
+to 900 and use a separate output directory. For a reviewed desktop refresh, set
 `WEB_SCREENSHOT_OUTPUT_DIR` explicitly to `docs/screenshots/final` and run the same command with the
 default viewport. The script checks unchanged files against the previous manifest and writes the
 full manifest while replacing only the selected PNGs. In a separate output directory the manifest
 contains only the requested screens. Clear the screenshot environment variables or open a fresh
 shell for the full capture.
 
-| File                                | Screen             | Evidence purpose                                                                                    |
-| ----------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------- |
-| `final/projects.png`                | Projects           | Project navigation and project state surface.                                                       |
-| `final/dashboard.png`               | Dashboard          | Project metrics and status distribution with only one launch available.                             |
-| `final/dashboard-trend.png`         | Dashboard          | Five launches, weighted pass rate, interactive trend and links to results with failures.            |
-| `final/dashboard-automation.png`    | Dashboard          | Manual case coverage over time, linked and unlinked cases, and links to case details.               |
-| `final/dashboard-failures.png`      | Dashboard          | Unmuted failures and broken checks by owner, tag and duration for one launch.                       |
-| `final/dashboard-owner-groups.png`  | Dashboard          | Saved problem-owner grouping and active-result metric; mobile capture scrolls the widget into view. |
-| `final/test-cases.png`              | Test case list     | Folder counts, linked automation, filters, selection and pagination.                                |
-| `final/launches.png`                | Launch list        | Launch table, filters, counters, and lifecycle state.                                               |
-| `final/launch-detail.png`           | Launch detail      | A 100-result launch with status counters, artifacts, and close/upload context.                      |
-| `final/selected-test-case.png`      | Selected test case | Full-page manual case with linked automation, steps and recent results.                             |
-| `final/defects.png`                 | Defects            | Defect grouping, mute/readiness state, and operational actions.                                     |
-| `final/automation.png`              | Automation         | Empty test-plan state.                                                                              |
-| `final/automation-plans.png`        | Test plans         | Populated plans with selectors and lifecycle states.                                                |
-| `final/automation-jobs.png`         | CI tasks           | Populated jobs with provider, plan, and varied statuses.                                            |
-| `final/automation-integrations.png` | Integrations       | Notifications, issue trackers, and recent deliveries.                                               |
-| `final/analytics.png`               | Analytics          | Analytics metrics, risk signals, and table output.                                                  |
+| File                                | Screen             | Evidence purpose                                                                         |
+| ----------------------------------- | ------------------ | ---------------------------------------------------------------------------------------- |
+| `final/projects.png`                | Projects           | Project navigation and project state surface.                                            |
+| `final/dashboard.png`               | Dashboard          | Project metrics and status distribution with only one launch available.                  |
+| `final/dashboard-trend.png`         | Dashboard          | Five launches, weighted pass rate, interactive trend and links to results with failures. |
+| `final/dashboard-automation.png`    | Dashboard          | Manual case coverage over time, linked and unlinked cases, and links to case details.    |
+| `final/dashboard-failures.png`      | Dashboard          | Unmuted failures and broken checks by owner, tag and duration for one launch.            |
+| `final/dashboard-owner-groups.png`  | Dashboard          | Saved problem-owner grouping and active-result metric.                                   |
+| `final/test-cases.png`              | Test case list     | Folder counts, linked automation, filters, selection and pagination.                     |
+| `final/launches.png`                | Launch list        | Launch table, filters, counters, and lifecycle state.                                    |
+| `final/launch-detail.png`           | Launch detail      | A 100-result launch with status counters, artifacts, and close/upload context.           |
+| `final/selected-test-case.png`      | Selected test case | Full-page manual case with linked automation, steps and recent results.                  |
+| `final/defects.png`                 | Defects            | Defect grouping, mute/readiness state, and operational actions.                          |
+| `final/automation.png`              | Automation         | Empty test-plan state.                                                                   |
+| `final/automation-plans.png`        | Test plans         | Populated plans with selectors and lifecycle states.                                     |
+| `final/automation-jobs.png`         | CI tasks           | Populated jobs with provider, plan, and varied statuses.                                 |
+| `final/automation-integrations.png` | Integrations       | Notifications, issue trackers, and recent deliveries.                                    |
+| `final/analytics.png`               | Analytics          | Analytics metrics, risk signals, and table output.                                       |
 
 The capture script also records deeper route and dialog states for design review and CI evidence:
 

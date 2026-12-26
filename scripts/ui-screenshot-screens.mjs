@@ -95,11 +95,6 @@ export const screens = [
     name: "dashboard-owner-groups",
     hash: "#dashboard/widgets",
     beforeNavigate: seedDashboardOwnerWidgets,
-    interact: async (page) => {
-      if ((page.viewportSize()?.width ?? 1440) <= 600) {
-        await page.locator(".dashboard-reference-table-widget.is-grouped").scrollIntoViewIfNeeded();
-      }
-    },
     verify: async (page) => {
       const firstGroup = page
         .locator(".dashboard-reference-table-widget.is-grouped tbody tr")
@@ -107,16 +102,6 @@ export const screens = [
       await firstGroup.waitFor();
       if ((await page.locator(".dashboard-reference-widget-card.is-unavailable").count()) !== 0) {
         throw new Error("Grouped dashboard screenshot contains an unavailable widget");
-      }
-      if ((page.viewportSize()?.width ?? 1440) <= 600) {
-        const row = await firstGroup.boundingBox();
-        if (
-          row === null ||
-          row.y < 56 ||
-          row.y + row.height > (page.viewportSize()?.height ?? 844)
-        ) {
-          throw new Error("Grouped dashboard rows are outside the mobile screenshot");
-        }
       }
     }
   },
@@ -187,11 +172,6 @@ export const screens = [
         .click();
       const preview = page.locator(".launches-reference-attachment-body img").first();
       await preview.waitFor();
-      if ((page.viewportSize()?.width ?? 1440) <= 600) {
-        await preview.evaluate((image) =>
-          image.scrollIntoView({ block: "center", inline: "nearest" })
-        );
-      }
     },
     verify: async (page) => {
       const evidence = await page
@@ -297,14 +277,6 @@ export const screens = [
         !(await failure.textContent())?.includes("AssertionError: expected payment confirmation")
       ) {
         throw new Error("Test-case scenario is missing the failed step exception");
-      }
-      if ((page.viewportSize()?.width ?? 1440) > 600) return;
-      const heading = await page
-        .getByRole("heading", { name: "Сценарий из тестового результата" })
-        .boundingBox();
-      const tabs = await page.getByRole("navigation", { name: "Вкладки тест-кейса" }).boundingBox();
-      if (heading === null || tabs === null || heading.y < tabs.y + tabs.height) {
-        throw new Error("Test-case scenario heading is hidden under mobile tabs");
       }
     }
   },

@@ -52,23 +52,21 @@ export async function checkDefectDetails(page, baseUrl) {
   await page.keyboard.press("ArrowLeft");
   assert.equal((await list.boundingBox()).width, max - 24);
 
-  for (const width of [1920, 1440, 1024, 390, 320]) {
+  for (const width of [1920, 1440, 1024]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width > 980) {
-      const { inset, iconOffset } = await list.evaluate((panel) => {
-        const left = (selector) => panel.querySelector(selector).getBoundingClientRect().left;
-        return {
-          inset: left(".defects-reference-row.selected") - panel.getBoundingClientRect().left,
-          iconOffset:
-            left(".defects-reference-row.selected .defects-reference-list-status") -
-            left(".thql-search")
-        };
-      });
-      assert.ok(
-        inset >= 8 && Math.abs(iconOffset) <= 1,
-        `Defect row alignment at ${width}: ${inset}, ${iconOffset}`
-      );
-    }
+    const { inset, iconOffset } = await list.evaluate((panel) => {
+      const left = (selector) => panel.querySelector(selector).getBoundingClientRect().left;
+      return {
+        inset: left(".defects-reference-row.selected") - panel.getBoundingClientRect().left,
+        iconOffset:
+          left(".defects-reference-row.selected .defects-reference-list-status") -
+          left(".thql-search")
+      };
+    });
+    assert.ok(
+      inset >= 8 && Math.abs(iconOffset) <= 1,
+      `Defect row alignment at ${width}: ${inset}, ${iconOffset}`
+    );
     const layout = await detail.evaluate(async (panel) => {
       await document.fonts.ready;
       const rect = (selector) => panel.querySelector(selector).getBoundingClientRect();
@@ -92,8 +90,8 @@ export async function checkDefectDetails(page, baseUrl) {
       layout.aligned && layout.overflow <= 1,
       `Defect layout at ${width}: ${JSON.stringify(layout)}`
     );
-    if (width === 1920 || width === 390) assert.equal(layout.rail, width === 1920);
+    if (width === 1920 || width === 1024) assert.equal(layout.rail, width === 1920);
   }
-  await detail.getByRole("button", { name: "К списку дефектов" }).click();
-  await page.locator(".defects-reference-list-panel").waitFor();
+  await list.locator(".defects-reference-row.selected").click();
+  await detail.getByRole("heading", { name: defect.title, exact: true }).waitFor();
 }

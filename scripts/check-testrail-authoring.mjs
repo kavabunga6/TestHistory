@@ -24,7 +24,7 @@ const fields = Array.from({ length: 26 }, (_, index) => {
 });
 
 async function checkWidths(page, locator, name) {
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 1000 });
     await locator.scrollIntoViewIfNeeded();
     assert.ok(

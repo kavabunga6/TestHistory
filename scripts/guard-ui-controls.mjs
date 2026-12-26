@@ -100,7 +100,7 @@ await withUiGuardPage(process.env.WEB_CONTROLS_PORT ?? "5192", async (page, base
           const issues = await measureControls(control, kind);
           const id = key + " " + size.join("/");
           if (issues.length) failures.push(id + " " + issues.join(", "));
-          if (screenshots && lang === "ru" && (issues.length || [1440, 390].includes(size[0]))) {
+          if (screenshots && lang === "ru" && (issues.length || [1440, 1024].includes(size[0]))) {
             const file =
               [fixture, kind, selector.replace(/[^\w-]/g, ""), size[0], size[3]].join("-") + ".png";
             await page.screenshot({ path: path.join(screenshots, file), animations: "disabled" });

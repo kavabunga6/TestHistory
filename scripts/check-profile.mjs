@@ -148,7 +148,7 @@ export async function checkProfile(page, baseUrl) {
   await dialog.getByRole("alert").waitFor();
   await click("Обновить список");
   await click("Создать токен");
-  for (const width of [1440, 820, 390, 320]) {
+  for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 830 });
     await checkLayout(width);
   }
@@ -178,8 +178,7 @@ export async function checkProfile(page, baseUrl) {
   await button(page, "Сброс пароля").click();
   await dialog.getByText(other.email).waitFor();
   await click("Закрыть профиль");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, "Открыть меню разделов").click();
+  await page.setViewportSize({ width: 1024, height: 830 });
   await menu.click();
   const sections = dialog.getByRole("navigation", { name: "Разделы профиля" });
   const sessionsTab = button(sections, "Сессии");
@@ -188,7 +187,7 @@ export async function checkProfile(page, baseUrl) {
   await click("Завершить");
   await click("Завершить сессию");
   await dialog.getByText("Сессия завершена.").waitFor();
-  await checkLayout(390);
+  await checkLayout(1024);
   await click("Выйти со всех устройств");
   await click("Выйти везде");
   await page.locator("#auth-email").waitFor();

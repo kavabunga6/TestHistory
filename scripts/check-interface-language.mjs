@@ -76,7 +76,7 @@ async function checkControl(page, container, reference, language) {
   assert.equal(await picker.locator("select").inputValue(), language);
   const label = language === "ru" ? "Язык интерфейса" : "Interface language";
   await picker.getByRole("combobox", { name: label }).waitFor();
-  for (const width of [320, 390, 800, 1440]) {
+  for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const result = await page.locator(container).evaluate(async (surface, selector) => {
       await document.fonts.ready;

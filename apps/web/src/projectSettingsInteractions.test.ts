@@ -361,11 +361,6 @@ describe("settings table readability contracts", () => {
       ".tc-detail-reference-side-rail",
       "position: static"
     );
-    const narrowTabsBlock = extractCssBlockContaining(
-      styles,
-      ".case-detail-tabs {",
-      "position: sticky"
-    );
     const screenBlock = extractExactCssBlock(styles, ".tc-detail-reference-screen");
     const railValuesBlock = extractExactCssBlock(
       styles,
@@ -388,11 +383,6 @@ describe("settings table readability contracts", () => {
       styles,
       ".tc-detail-reference-side-rail .rail-section--chips .tc-detail-reference-value-list span,\n.tc-detail-reference-side-rail .rail-section--chips .tc-detail-reference-value-list a,\n.tc-detail-reference-side-rail .rail-section--chips .tc-detail-reference-value-list button"
     );
-    const narrowRailBlock = extractCssBlockContaining(
-      styles,
-      ".tc-detail-reference-side-rail",
-      "position: static"
-    );
     const attemptRowBlock = extractCssBlockContaining(
       styles,
       ".tc-detail-reference-attempt-list article",
@@ -404,8 +394,6 @@ describe("settings table readability contracts", () => {
     expect(screenBlock).toContain("height: 100%");
     expect(screenBlock).toContain("min-height: 0");
     expect(styles).not.toContain(".tc-detail-reference-splitter");
-    expect(narrowTabsBlock).toContain("position: sticky");
-    expect(narrowTabsBlock).toMatch(/^\s*top:\s*0;/m);
     expect(styles).not.toContain("grid-template-rows: 420px auto");
     expect(railBlock).toContain("position: static");
     expect(railBlock).toContain("height: 100%");
@@ -429,7 +417,6 @@ describe("settings table readability contracts", () => {
     expect(railChipListBlock).toContain("flex-wrap: wrap");
     expect(railChipBlock).toContain("border-radius: 6px");
     expect(railChipBlock).toContain("background: #eef2f7");
-    expect(narrowRailBlock).toContain("position: static");
     expect(attemptRowBlock).toContain("border-bottom: 1px solid #edf0f5");
     expect(attemptRowBlock).toContain("background: transparent");
     expect(attemptRowBlock).not.toContain("border-radius: 7px");

@@ -43,6 +43,15 @@ export async function measureControls(locator, kind) {
         "missing copy label"
       );
       icon(root, root.matches(".copy-button--icon"));
+      const id = root.closest(".reference-result-id-copy")?.querySelector("code");
+      if (id) {
+        const label = bounds(id);
+        check(
+          label.width >= parseFloat(getComputedStyle(id).fontSize) * 2 &&
+            (label.right <= box.left + 1 || label.bottom <= box.top + 1),
+          "hidden or overlapping identifier"
+        );
+      }
     } else if (kind === "pager") {
       fit(root, "pagination");
       const buttons = [...root.querySelectorAll(".pagination__actions button")];

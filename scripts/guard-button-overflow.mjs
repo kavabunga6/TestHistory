@@ -30,10 +30,7 @@ validateExpectedManifest();
 try {
   const allViewports = [
     { height: 1000, name: "desktop", width: 1440 },
-    { height: 900, name: "narrow-desktop", width: 1120 },
-    { height: 900, name: "tablet", width: 820 },
-    { height: 844, name: "mobile", width: 390 },
-    { height: 700, name: "small-mobile", width: 320 }
+    { height: 900, name: "narrow-desktop", width: 1120 }
   ];
   const viewportFilter = process.env.WEB_BUTTON_OVERFLOW_VIEWPORT;
   const viewports = viewportFilter

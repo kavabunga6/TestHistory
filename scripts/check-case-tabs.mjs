@@ -31,7 +31,7 @@ export async function checkCaseTabs(page, baseUrl) {
     const historyLayout = await measureTabs(nav);
     assert.deepEqual(historyLayout, overviewLayout, "Changing tabs shifted the row");
 
-    for (const width of [1120, 820, 390, 320]) {
+    for (const width of [1440, 1120, 1024]) {
       await page.setViewportSize({ width, height: 850 });
       await measureTabs(nav);
     }
@@ -41,21 +41,20 @@ export async function checkCaseTabs(page, baseUrl) {
       }
     });
     await measureTabs(nav);
-    await nav.evaluate((row) => {
-      const scroller = row.closest(".tc-detail-reference-details");
-      scroller.scrollTop = scroller.scrollHeight;
-      if (Math.abs(row.getBoundingClientRect().top - scroller.getBoundingClientRect().top) > 1) {
-        throw new Error("Case tabs should stay flush with the top of the scroll area");
-      }
-      scroller.scrollTop = 0;
-    });
     await nav.getByRole("button", { name: "Обзор" }).click();
     await page.waitForURL(/#case\/PAY-1042\/overview$/);
     await checkCaseHeader(page);
     const step = page.locator(".tc-detail-reference-step-copy").first();
     assert.ok(
-      await step.evaluate((label) => label.clientWidth >= label.parentElement.clientWidth * 0.8),
-      "The step name needs space to wrap below its metadata at the largest font size"
+      await step.evaluate((label) => {
+        const row = label.parentElement;
+        return (
+          label.clientWidth > 0 &&
+          label.scrollWidth <= label.clientWidth + 1 &&
+          row.scrollWidth <= row.clientWidth + 1
+        );
+      }),
+      "The step name and its metadata should fit the row at the largest font size"
     );
     await nav.getByRole("button", { name: /Дефекты/ }).click();
     await page.waitForURL(/#case\/PAY-1042\/defects$/);

@@ -52,6 +52,9 @@ x-testhistory-scopes: projects:read,launches:read,results:read,settings:read
 
 ## UI Regression Notes
 
+- Test the TestHistory web interface at desktop widths of 1024 px and above. Keep coverage for
+  different desktop widths, text sizes and languages. Do not run phone or tablet UI checks.
+
 - For test management, use [the route and behavior specification](docs/test-management.md)
   and [the local walkthrough](docs/local-development.md#try-test-management).
 - Check that `#case` opens the catalog and `#case/{id}/overview` opens a separate page.

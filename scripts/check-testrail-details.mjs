@@ -135,7 +135,7 @@ export async function checkManualHistory(page, baseUrl) {
   await page.getByText("Не получен код").waitFor();
   await page.getByText("Сценарий базовой версии").click();
   await page.getByText("Виден профиль", { exact: false }).first().waitFor();
-  for (const width of [1440, 1024, 320, 390]) {
+  for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 1000 });
     const fits = await page.locator(".runs-page").evaluate(async (panel) => {
       await document.fonts.ready;
@@ -194,7 +194,7 @@ export async function checkManualHistory(page, baseUrl) {
   const chunks = [];
   for await (const chunk of await file.createReadStream()) chunks.push(chunk);
   assert.equal(Buffer.concat(chunks).toString(), "Synthetic evidence");
-  for (const width of [390, 1024, 1440]) {
+  for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await history.scrollIntoViewIfNeeded();
     assert.ok(await history.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
@@ -337,7 +337,7 @@ export async function checkDetailsImport(page, panel, checkImportLayout, control
   await people.getByText("Светлана").waitFor();
   await people.getByText("Отключён").waitFor();
   assert.equal(loads, 1);
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 1000 });
     await people.scrollIntoViewIfNeeded();
     assert.ok(

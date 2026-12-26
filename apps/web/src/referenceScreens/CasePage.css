@@ -204,7 +204,7 @@
 .case-metadata > .tc-detail-reference-rail-card + .tc-detail-reference-rail-card {
   border-top: 1px solid #e9eef6;
 }
-@container case-page (max-width: 1110px) {
+@container case-page (max-width: max(1110px, 56em)) {
   .case-detail-page .case-page-bar {
     grid-template: "origin pager" auto "identifiers actions" auto / minmax(0, 1fr) auto;
     gap: 5px 12px;

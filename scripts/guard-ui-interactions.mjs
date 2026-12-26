@@ -228,9 +228,7 @@ async function checkCaseEditor(page) {
   await form.getByRole("button", { name: "Убрать файл Реквизиты.txt" }).waitFor();
   for (const [width, height] of [
     [1440, 900],
-    [1024, 720],
-    [390, 844],
-    [320, 640]
+    [1024, 720]
   ]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready);
