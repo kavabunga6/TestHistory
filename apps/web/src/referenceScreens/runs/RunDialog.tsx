@@ -1,3 +1,4 @@
+import { commonText } from "../../i18n/commonText.js";
 import { X } from "lucide-react";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import "./Runs.css";
@@ -49,7 +50,7 @@ export function RunDialog({
           <button
             className="runs-square"
             type="button"
-            aria-label="Закрыть"
+            aria-label={commonText.close}
             disabled={busy}
             onClick={onClose}
           >
@@ -64,7 +65,7 @@ export function RunDialog({
             </span>
           )}
           <button type="button" disabled={busy} onClick={onClose}>
-            Отмена
+            {commonText.cancel}
           </button>
           {actions}
         </footer>

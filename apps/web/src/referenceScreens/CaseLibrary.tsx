@@ -1,3 +1,6 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { caseFieldsText } from "../i18n/caseFieldsText.js";
+import { commonText } from "../i18n/commonText.js";
 import type { CaseLibraryContent, CaseLibraryItem } from "@testhistory/contracts";
 import {
   Archive,
@@ -16,6 +19,7 @@ import { getJson, requestJson } from "../apiHttp.js";
 import { toUserErrorMessage } from "../userFacingErrors.js";
 import type { ClipboardStep } from "./caseStepClipboard.js";
 
+type LibraryPage = { items: CaseLibraryItem[]; canWrite: boolean };
 type Kind = CaseLibraryItem["kind"];
 export type LibraryRequest = {
   kind: Kind;
@@ -24,8 +28,8 @@ export type LibraryRequest = {
   remaining?: number;
 };
 type Edit = { item?: CaseLibraryItem; kind: Kind; name: string; content: CaseLibraryContent };
-const plural = { step: "Шаги", template: "Шаблоны" };
-const singular = { step: "Общий шаг", template: "Шаблон кейса" };
+const plural = { step: commonText.steps, template: commonText.templates };
+const singular = { step: caseFieldsText.sharedStep, template: caseFieldsText.testCaseTemplate };
 
 export function CaseLibrary({
   request,
@@ -41,7 +45,7 @@ export function CaseLibrary({
   apply: (content: CaseLibraryContent) => string | undefined;
 }) {
   const url = "/api/v1/projects/" + encodeURIComponent(projectId) + "/case-library";
-  const [list, setList] = useState<{ items: CaseLibraryItem[]; canWrite: boolean }>();
+  const [list, setList] = useState<LibraryPage>();
   const [tab, setTab] = useState<Kind | "archive">(request.kind);
   const [edit, setEdit] = useState<Edit | undefined>(() =>
     request.step
@@ -65,12 +69,12 @@ export function CaseLibrary({
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    getJson<NonNullable<typeof list>>(url, { signal: controller.signal }).then(
+    getJson<LibraryPage>(url, { signal: controller.signal }).then(
       (response) => {
         if (!controller.signal.aborted) setList(response);
       },
       () => {
-        if (!controller.signal.aborted) setError("Не удалось загрузить библиотеку проекта.");
+        if (!controller.signal.aborted) setError(caseFieldsText.cannotLoadProjectLibrary);
       }
     );
     return () => controller.abort();
@@ -78,19 +82,6 @@ export function CaseLibrary({
   useEffect(() => {
     ref.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [Boolean(edit)]);
-  const items = (list?.items ?? []).filter(
-    (item) =>
-      (tab === "archive" ? item.archived : !item.archived && item.kind === tab) &&
-      [
-        item.name,
-        item.testRail ? "TestRail #" + item.testRail.sourceId : "",
-        item.content.description,
-        ...item.content.manualSteps.flatMap((s) => [s.action, s.expected])
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.trim().toLowerCase())
-  );
   function reset() {
     setNotice("");
     setError("");
@@ -116,22 +107,20 @@ export function CaseLibrary({
       reset();
       setNotice(
         item.archived
-          ? "Перенесено в архив"
+          ? caseFieldsText.movedToArchive
           : body.archived === false
-            ? "Восстановлено"
-            : "Сохранено в библиотеке"
+            ? caseFieldsText.restored
+            : caseFieldsText.savedToLibrary
       );
     } catch (e) {
-      setError(
-        toUserErrorMessage(e, "Не удалось обновить библиотеку. Проверьте поля и повторите попытку.")
-      );
+      setError(toUserErrorMessage(e, caseFieldsText.cannotUpdateLibraryCheckFields));
     } finally {
       setBusy(false);
     }
   }
   function save() {
     if (!edit || !edit.name.trim() || busy) return;
-    if (edit.item && group) {
+    if (edit.item && isStepGroup(edit)) {
       void write({ name: edit.name.trim() }, edit.item.id);
       return;
     }
@@ -167,17 +156,6 @@ export function CaseLibrary({
     reset();
     setEdit({ kind: "template", name: value.name.slice(0, 200), content: value.content });
   }
-  function changeStep(key: keyof ClipboardStep, value: string) {
-    if (!edit) return;
-    setEdit({
-      ...edit,
-      content: {
-        manualSteps: [{ action: "", expected: "", ...edit.content.manualSteps[0], [key]: value }]
-      }
-    });
-  }
-  const step = edit?.content.manualSteps[0];
-  const group = edit?.kind === "step" && edit.content.manualSteps.length > 1;
   return (
     <dialog
       ref={ref}
@@ -202,14 +180,26 @@ export function CaseLibrary({
     >
       <div className="case-library__bar">
         {edit ? (
-          <button type="button" aria-label="Назад в библиотеку" disabled={busy} onClick={reset}>
+          <button
+            type="button"
+            aria-label={caseFieldsText.backToLibrary}
+            disabled={busy}
+            onClick={reset}
+          >
             <ChevronLeft size={18} />
           </button>
         ) : (
           <BookOpen size={22} aria-hidden="true" />
         )}
-        <h3 id="case-library-title">{edit ? singular[edit.kind] : "Библиотека проекта"}</h3>
-        <button type="button" disabled={busy} onClick={onClose} aria-label="Закрыть библиотеку">
+        <h3 id="case-library-title">
+          {edit ? singular[edit.kind] : caseCommonText.projectLibrary}
+        </h3>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onClose}
+          aria-label={caseFieldsText.closeLibrary}
+        >
           <X size={18} />
         </button>
       </div>
@@ -217,8 +207,8 @@ export function CaseLibrary({
         <label className="case-library__search">
           <Search size={16} />
           <input
-            aria-label="Поиск в библиотеке"
-            placeholder="Поиск по названию и сценарию"
+            aria-label={caseFieldsText.searchLibrary}
+            placeholder={caseFieldsText.searchByNameOrScenario}
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -239,7 +229,7 @@ export function CaseLibrary({
                   setTab(key);
                 }}
               >
-                {key === "archive" ? "Архив" : plural[key]}
+                {key === "archive" ? commonText.archive : plural[key]}
               </button>
             ))}
           </div>
@@ -262,7 +252,7 @@ export function CaseLibrary({
               }
             >
               <Plus size={16} />
-              {tab === "template" ? "Сохранить как шаблон" : "Новый шаг"}
+              {tab === "template" ? caseFieldsText.saveAsTemplate : caseFieldsText.newStep}
             </button>
           )}
         </div>
@@ -278,204 +268,273 @@ export function CaseLibrary({
                 setRetry(retry + 1);
               }}
             >
-              Повторить
+              {commonText.retry}
             </button>
           )}
         </div>
       ) : notice ? (
         <small role="status">{notice}</small>
       ) : null}
-      {!list && !error ? <p>Загружаем библиотеку…</p> : null}
+      {!list && !error ? <p>{caseFieldsText.loadingLibrary}</p> : null}
       {list && edit ? (
-        <div className="case-library__edit">
-          <label>
-            Название в библиотеке
-            <input
-              maxLength={200}
-              value={edit.name}
-              onChange={(e) => setEdit({ ...edit, name: e.target.value })}
-            />
-          </label>
-          {group ? (
-            <>
-              <p>
-                Группу можно переименовать. Для изменения шагов обновите их в TestRail и повторите
-                импорт.
-              </p>
-              <Preview content={edit.content} />
-            </>
-          ) : edit.kind === "step" ? (
-            <>
-              <label>
-                Действие
-                <textarea
-                  rows={3}
-                  maxLength={50000}
-                  value={step?.action ?? ""}
-                  onChange={(e) => changeStep("action", e.target.value)}
-                />
-              </label>
-              <label>
-                Ожидание
-                <textarea
-                  rows={3}
-                  maxLength={50000}
-                  value={step?.expected ?? ""}
-                  onChange={(e) => changeStep("expected", e.target.value)}
-                />
-              </label>
-              <p>
-                Сохранятся только действие и ожидание. Вставленные копии можно менять независимо.
-              </p>
-            </>
-          ) : (
-            <>
-              <p>
-                В шаблон войдут описание, предусловия, сценарий, ожидания, теги и свойства. Папка,
-                люди, ссылки, файлы и привязки АТ останутся только в кейсе.
-              </p>
-              {edit.item && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    const value = readTemplate();
-                    if (typeof value === "string") {
-                      setError(value);
-                      return;
-                    }
-                    setEdit({ ...edit, content: value.content });
-                    setNotice("Для сохранения подготовлена замена содержимого.");
-                    setError("");
-                  }}
-                >
-                  Заменить содержимым открытого кейса
-                </button>
-              )}
-              <Preview content={edit.content} />
-            </>
-          )}
-          {!list.canWrite && <p role="alert">У вас есть доступ только к чтению библиотеки.</p>}
-          <button
-            type="button"
-            className="case-library__primary"
-            onClick={save}
-            disabled={
-              !list.canWrite ||
-              !edit.name.trim() ||
-              busy ||
-              (edit.kind === "step" && !step?.action.trim())
+        <LibraryEditor
+          edit={edit}
+          setEdit={setEdit}
+          save={save}
+          busy={busy}
+          canWrite={list.canWrite}
+          replaceContent={() => {
+            const value = readTemplate();
+            if (typeof value === "string") {
+              setError(value);
+              return;
             }
-          >
-            Сохранить в библиотеке
-          </button>
-        </div>
+            setEdit({ ...edit, content: value.content });
+            setNotice(caseFieldsText.replacementContentReadySave);
+            setError("");
+          }}
+        />
       ) : (
         list && (
-          <div className="case-library__items">
-            {tab === "template" && (
-              <p>
-                Шаблон добавит шаги в конец, заполнит пустые тексты, добавит поля и теги. Тип,
-                приоритет, оценка и свойства автоматизации обновятся.
-              </p>
-            )}
-            {!items.length && (
-              <p>
-                {search
-                  ? "Совпадений нет"
-                  : tab === "archive"
-                    ? "В архиве пока пусто"
-                    : tab === "step"
-                      ? "Здесь будут общие шаги. Создайте шаг или сохраните его из сценария."
-                      : "Сохраните открытый кейс как шаблон, чтобы использовать его в других проверках."}
-              </p>
-            )}
-            {items.map((item) => (
-              <article key={item.id}>
-                <div className="case-library__bar">
-                  {item.kind === "step" ? <ListPlus size={18} /> : <FileStack size={18} />}
-                  <strong>{item.name}</strong>
-                  <div className="case-library__actions">
-                    {list.canWrite && (
-                      <>
-                        {!item.archived && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            title="Изменить"
-                            aria-label={"Изменить «" + item.name + "»"}
-                            onClick={() => {
-                              reset();
-                              setEdit({
-                                item,
-                                kind: item.kind,
-                                name: item.name,
-                                content: item.content
-                              });
-                            }}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          title={item.archived ? "Восстановить" : "В архив"}
-                          aria-label={
-                            (item.archived ? "Восстановить «" : "В архив «") + item.name + "»"
-                          }
-                          onClick={() => void write({ archived: !item.archived }, item.id)}
-                        >
-                          {item.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
-                        </button>
-                      </>
-                    )}
-                    {!item.archived && (
-                      <button
-                        type="button"
-                        className="case-library__insert"
-                        disabled={busy || exceedsLimit(item)}
-                        onClick={() => insert(item)}
-                      >
-                        {item.kind === "template" ? "Применить" : "Вставить"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {item.testRail && (
-                  <p>
-                    TestRail · {item.kind === "step" ? "Общий шаг" : "Шаблон"} #
-                    {item.testRail.sourceId} · Проект #{item.testRail.sourceProjectId}
-                    {item.testRail.isDefault && " · По умолчанию"}
-                    {!!item.testRail.fieldIds?.length &&
-                      " · Полей в шаблоне " + item.testRail.fieldIds.length}
-                  </p>
-                )}
-                {!item.archived && exceedsLimit(item) && (
-                  <p>
-                    Для вставки нужно шагов — {item.content.manualSteps.length}. Осталось мест —{" "}
-                    {request.remaining}.
-                  </p>
-                )}
-                {item.kind === "step" && item.content.manualSteps.length === 1 ? (
-                  <p>
-                    {item.content.manualSteps[0]?.action}
-                    {item.content.manualSteps[0]?.expected && (
-                      <>
-                        <br />
-                        Ожидание — {item.content.manualSteps[0].expected}
-                      </>
-                    )}
-                  </p>
-                ) : (
-                  <Preview content={item.content} />
-                )}
-              </article>
-            ))}
-          </div>
+          <LibraryItems
+            list={list}
+            tab={tab}
+            search={search}
+            busy={busy}
+            remaining={request.remaining}
+            exceedsLimit={exceedsLimit}
+            insert={insert}
+            onArchive={(item) => void write({ archived: !item.archived }, item.id)}
+            onEdit={(item) => {
+              reset();
+              setEdit({ item, kind: item.kind, name: item.name, content: item.content });
+            }}
+          />
         )
       )}
     </dialog>
+  );
+}
+
+function isStepGroup(edit: Edit) {
+  return edit.kind === "step" && edit.content.manualSteps.length > 1;
+}
+
+function LibraryEditor({
+  edit,
+  setEdit,
+  save,
+  busy,
+  canWrite,
+  replaceContent
+}: {
+  edit: Edit;
+  setEdit: (edit: Edit) => void;
+  save: () => void;
+  busy: boolean;
+  canWrite: boolean;
+  replaceContent: () => void;
+}) {
+  function changeStep(key: keyof ClipboardStep, value: string) {
+    setEdit({
+      ...edit,
+      content: {
+        manualSteps: [{ action: "", expected: "", ...edit.content.manualSteps[0], [key]: value }]
+      }
+    });
+  }
+  const step = edit.content.manualSteps[0];
+  return (
+    <div className="case-library__edit">
+      <label>
+        {caseFieldsText.nameInLibrary}
+        <input
+          maxLength={200}
+          value={edit.name}
+          onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+        />
+      </label>
+      {isStepGroup(edit) ? (
+        <>
+          <p>{caseFieldsText.renameGroupChangeStepsUpdate}</p>
+          <Preview content={edit.content} />
+        </>
+      ) : edit.kind === "step" ? (
+        <>
+          <label>
+            {caseCommonText.action}
+            <textarea
+              rows={3}
+              maxLength={50000}
+              value={step?.action ?? ""}
+              onChange={(e) => changeStep("action", e.target.value)}
+            />
+          </label>
+          <label>
+            {commonText.expectedResult}
+            <textarea
+              rows={3}
+              maxLength={50000}
+              value={step?.expected ?? ""}
+              onChange={(e) => changeStep("expected", e.target.value)}
+            />
+          </label>
+          <p>{caseFieldsText.onlyActionExpectedResultWill}</p>
+        </>
+      ) : (
+        <>
+          <p>{caseFieldsText.templateWillIncludeDescriptionPreconditions}</p>
+          {edit.item && (
+            <button type="button" disabled={busy} onClick={replaceContent}>
+              {caseFieldsText.replaceContentsOpenTestCase}
+            </button>
+          )}
+          <Preview content={edit.content} />
+        </>
+      )}
+      {!canWrite && <p role="alert">{caseFieldsText.youHaveReadOnlyAccess}</p>}
+      <button
+        type="button"
+        className="case-library__primary"
+        onClick={save}
+        disabled={
+          !canWrite || !edit.name.trim() || busy || (edit.kind === "step" && !step?.action.trim())
+        }
+      >
+        {caseFieldsText.saveToLibrary}
+      </button>
+    </div>
+  );
+}
+
+function LibraryItems({
+  list,
+  tab,
+  search,
+  busy,
+  remaining,
+  exceedsLimit,
+  onEdit,
+  onArchive,
+  insert
+}: {
+  list: LibraryPage;
+  tab: Kind | "archive";
+  search: string;
+  busy: boolean;
+  remaining: number | undefined;
+  exceedsLimit: (item: CaseLibraryItem) => boolean;
+  onEdit: (item: CaseLibraryItem) => void;
+  onArchive: (item: CaseLibraryItem) => void;
+  insert: (item: CaseLibraryItem) => void;
+}) {
+  const query = search.trim().toLowerCase();
+  const items = list.items.filter(
+    (item) =>
+      (tab === "archive" ? item.archived : !item.archived && item.kind === tab) &&
+      [
+        item.name,
+        item.testRail ? "TestRail #" + item.testRail.sourceId : "",
+        item.content.description,
+        ...item.content.manualSteps.flatMap((s) => [s.action, s.expected])
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+  );
+  return (
+    <div className="case-library__items">
+      {tab === "template" && <p>{caseFieldsText.templateWillAppendStepsFill}</p>}
+      {!items.length && (
+        <p>
+          {search
+            ? caseFieldsText.noMatches
+            : tab === "archive"
+              ? caseFieldsText.theArchiveIsEmpty
+              : tab === "step"
+                ? caseFieldsText.sharedStepsWillAppearHere
+                : caseFieldsText.saveOpenTestCaseTemplate}
+        </p>
+      )}
+      {items.map((item) => (
+        <article key={item.id}>
+          <div className="case-library__bar">
+            {item.kind === "step" ? <ListPlus size={18} /> : <FileStack size={18} />}
+            <strong>{item.name}</strong>
+            <div className="case-library__actions">
+              {list.canWrite && (
+                <>
+                  {!item.archived && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      title={commonText.edit}
+                      aria-label={caseFieldsText.edit + item.name + "»"}
+                      onClick={() => onEdit(item)}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title={item.archived ? caseCommonText.restore : caseCommonText.archive}
+                    aria-label={
+                      (item.archived ? caseFieldsText.restore : caseFieldsText.archive) +
+                      item.name +
+                      "»"
+                    }
+                    onClick={() => onArchive(item)}
+                  >
+                    {item.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+                  </button>
+                </>
+              )}
+              {!item.archived && (
+                <button
+                  type="button"
+                  className="case-library__insert"
+                  disabled={busy || exceedsLimit(item)}
+                  onClick={() => insert(item)}
+                >
+                  {item.kind === "template" ? commonText.apply : caseFieldsText.insert}
+                </button>
+              )}
+            </div>
+          </div>
+          {item.testRail && (
+            <p>
+              TestRail ·{" "}
+              {item.kind === "step" ? caseFieldsText.sharedStep : caseFieldsText.template} #
+              {item.testRail.sourceId} {caseFieldsText.project}
+              {item.testRail.sourceProjectId}
+              {item.testRail.isDefault && " " + caseFieldsText.default}
+              {!!item.testRail.fieldIds?.length &&
+                " " + caseFieldsText.templateFields + " " + item.testRail.fieldIds.length}
+            </p>
+          )}
+          {!item.archived && exceedsLimit(item) && (
+            <p>
+              {caseFieldsText.stepsNeededForInsertion} {item.content.manualSteps.length}
+              {caseFieldsText.slotsRemaining} {remaining}.
+            </p>
+          )}
+          {item.kind === "step" && item.content.manualSteps.length === 1 ? (
+            <p>
+              {item.content.manualSteps[0]?.action}
+              {item.content.manualSteps[0]?.expected && (
+                <>
+                  <br />
+                  {caseFieldsText.expectedResult} {item.content.manualSteps[0].expected}
+                </>
+              )}
+            </p>
+          ) : (
+            <Preview content={item.content} />
+          )}
+        </article>
+      ))}
+    </div>
   );
 }
 
@@ -483,8 +542,8 @@ function Preview({ content }: { content: CaseLibraryContent }) {
   return (
     <details>
       <summary>
-        Шагов {content.manualSteps.length} · Полей {Object.keys(content.customFields ?? {}).length}{" "}
-        · Предпросмотр
+        {caseFieldsText.steps} {content.manualSteps.length} {caseFieldsText.fields}{" "}
+        {Object.keys(content.customFields ?? {}).length} {caseFieldsText.preview}
       </summary>
       {content.description && <p>{content.description}</p>}
       {content.precondition && <p>{content.precondition}</p>}

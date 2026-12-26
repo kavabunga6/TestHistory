@@ -1,3 +1,6 @@
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { qualityText } from "../i18n/qualityText.js";
 import type { AutomationCoverageReadModel } from "@testhistory/contracts";
 import { ChartNoAxesCombined } from "lucide-react";
 import { useId, useState } from "react";
@@ -18,9 +21,14 @@ function rate(point: Point) {
 }
 
 function describe(point: Point) {
-  if (point.partial) return "Неполная история";
-  if (!point.total) return "Нет ручных кейсов";
-  return formatCount(point.linked) + " из " + formatCount(point.total) + " с АТ";
+  if (point.partial) return qualityText.incompleteHistory;
+  if (!point.total) return qualityText.noManualTestCases;
+  return (
+    formatCount(point.linked) +
+    (" " + commonText.of + " ") +
+    formatCount(point.total) +
+    (" " + commonText.withAutomationLowercase)
+  );
 }
 
 export function CoverageDelta({ series }: { series: Point[] }) {
@@ -34,7 +42,7 @@ export function CoverageDelta({ series }: { series: Point[] }) {
   return (
     <span className={"quality-change " + (delta > 0 ? "gain" : delta < 0 ? "loss" : "")}>
       {delta > 0 ? "+" : ""}
-      {delta.toLocaleString("ru-RU")} п.п. с {day(first)}
+      {delta.toLocaleString(locale)} {qualityText.ppSince} {day(first)}
     </span>
   );
 }
@@ -79,7 +87,7 @@ export function CoverageTrend({
           <span>{config.title}</span>
           {config.settings}
         </h2>
-        <div className="boards-switch" role="group" aria-label="Период покрытия">
+        <div className="boards-switch" role="group" aria-label={qualityText.coveragePeriod}>
           {([7, 30, 90] as const).map((days) => (
             <button
               type="button"
@@ -87,13 +95,13 @@ export function CoverageTrend({
               aria-pressed={data.days === days}
               onClick={() => onDays(days)}
             >
-              {days} дней
+              {days} {commonText.daysMany}
             </button>
           ))}
         </div>
       </div>
       {!paths.length ? (
-        <div className="quality-single">За этот период нет данных о покрытии.</div>
+        <div className="quality-single">{qualityText.noCoverageDataPeriod}</div>
       ) : (
         <div className="quality-plot coverage-plot">
           {[0, 25, 50, 75, 100].map((tick) => (
@@ -163,7 +171,7 @@ export function CoverageTrend({
             min={0}
             max={last}
             value={active}
-            aria-label="Дата на графике покрытия"
+            aria-label={qualityText.coverageChartDate}
             aria-valuetext={
               day(point, true) + ", " + describe(point) + ", " + formatted(pointRate, "rate")
             }

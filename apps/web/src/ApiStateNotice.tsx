@@ -1,3 +1,5 @@
+import { commonText } from "./i18n/commonText.js";
+import { workspaceText } from "./i18n/workspaceText.js";
 import { AlertTriangle, CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
 
 import { getDeniedUiModel, type ApiState } from "./api.js";
@@ -15,7 +17,10 @@ export function ApiStateNotice({
     const model = getDeniedUiModel(apiState.denied);
 
     return (
-      <section className="surface-state denied" aria-label={`${scope} denied state`}>
+      <section
+        className="surface-state denied"
+        aria-label={workspaceText.sectionAccessDenied(scope)}
+      >
         <ShieldCheck size={17} />
         <span>
           <strong>{model.title}</strong>
@@ -27,11 +32,13 @@ export function ApiStateNotice({
 
   if (apiState.loading) {
     return (
-      <section className="surface-state loading" aria-label={`${scope} loading state`}>
+      <section className="surface-state loading" aria-label={workspaceText.loadingSection(scope)}>
         <Clock3 size={17} />
         <span>
-          <strong>Загружаем {scope}</strong>
-          <small>Ждем данные API, локальная демо-модель остается доступной.</small>
+          <strong>
+            {workspaceText.loading} {scope}
+          </strong>
+          <small>{workspaceText.waitingApiLocalDemoStill}</small>
         </span>
       </section>
     );
@@ -41,14 +48,14 @@ export function ApiStateNotice({
     const offline = apiState.error.toLowerCase().includes("fetch");
 
     return (
-      <section className="surface-state offline" aria-label={`${scope} offline state`}>
+      <section className="surface-state offline" aria-label={workspaceText.offline(scope)}>
         <AlertTriangle size={17} />
         <span>
-          <strong>{offline ? "API недоступен" : "Ошибка API"}</strong>
+          <strong>{offline ? commonText.apiUnavailable : commonText.apiError}</strong>
           <small>
             {offline
-              ? `Показываем кешированные данные раздела "${scope}", пока API не восстановится.`
-              : `Показываем резервные данные раздела "${scope}", потому что API вернул ошибку.`}
+              ? workspaceText.showingCachedDataUntilApi(scope)
+              : workspaceText.showingFallbackDataBecauseApi(scope)}
           </small>
         </span>
       </section>
@@ -56,23 +63,12 @@ export function ApiStateNotice({
   }
 
   return (
-    <section className="surface-state ready" aria-label={`${scope} ready state`}>
+    <section className="surface-state ready" aria-label={workspaceText.ready(scope)}>
       <CheckCircle2 size={17} />
       <span>
-        <strong>{modeReadyLabel(scope)}</strong>
+        <strong>{workspaceText.jobsAreReady}</strong>
         <small>{readyText}</small>
       </span>
     </section>
   );
-}
-
-function modeReadyLabel(scope: string): string {
-  if (scope === "аналитика") {
-    return "Аналитика готова";
-  }
-  if (scope === "дашборды") {
-    return "Дашборды готовы";
-  }
-
-  return `${scope.charAt(0).toUpperCase()}${scope.slice(1)} готовы`;
 }

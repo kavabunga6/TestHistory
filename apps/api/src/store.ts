@@ -7,6 +7,7 @@ import type {
   UploadResultReferenceReadModel
 } from "@testhistory/contracts";
 import {
+  type ArchiveManifestMetadata,
   type AutomationJob,
   type DefectMuteAuditEvent,
   type DefectDispositionEvent,
@@ -116,19 +117,7 @@ export type UploadJob = {
     sessionId: string;
     payloadAvailable: true;
   };
-  archive?: {
-    name?: string;
-    format: "allure-results-archive-manifest";
-    totalEntries: number;
-    supportedFiles: number;
-    attachmentFiles: number;
-    ignoredFiles: number;
-    totalUncompressedBytes: number;
-    totalCompressedBytes: number;
-    workerBoundary: "archive-unpack-planned";
-    storesArchivePayload: false;
-    payloadsAcceptedOnThisEndpoint: false;
-  };
+  archive?: ArchiveManifestMetadata;
 };
 
 export type UploadSessionFile = {
@@ -158,6 +147,7 @@ export type UploadSession = {
   totalBytes?: number;
   receivedBytes: number;
   chunks?: Map<number, string>;
+  pendingChunkKeys?: string[];
   files: Map<string, UploadSessionFile>;
   createdAt: string;
   updatedAt: string;
@@ -287,11 +277,16 @@ export type PersonalApiTokenRecord = {
   revokedAt?: string;
 };
 
+export type PendingCaseFile = { id: string; recheckUntil?: number; retryAlone?: boolean };
+
 export type AppStore = {
   driver: "file" | "memory" | "postgres";
-  closePersistence?: (() => void) | undefined;
+  closePersistence?: (() => void | Promise<void>) | undefined;
   flushPersistence?: () => void;
   projects: Map<string, Project>;
+  // Only for the lifetime of this process. A restart reloads the committed rows.
+  unconfirmedProjectIds: Set<string>;
+  unconfirmedCaseProjects: Map<string, string>;
   users: Map<string, UserRecord>;
   userSessions: Map<string, UserSessionRecord>;
   personalApiTokens: Map<string, PersonalApiTokenRecord>;
@@ -306,6 +301,8 @@ export type AppStore = {
   widgets: Map<string, WidgetRecord>;
   thqlFilters: Map<string, ThqlSavedFilterRecord>;
   artifacts: Map<string, ArtifactDescriptor>;
+  pendingLaunchArtifactCleanup: Map<string, ArtifactDescriptor["storageKey"][]>;
+  pendingCaseFileCleanup: Map<string, PendingCaseFile[]>;
   artifactObjects: ArtifactObjectStorePort;
   uploadJobs: Map<string, UploadJob>;
   uploadSessions: Map<string, UploadSession>;
@@ -336,6 +333,8 @@ export function createAppStore(): AppStore {
   const store = {
     driver: "memory" as const,
     projects: new Map(),
+    unconfirmedProjectIds: new Set<string>(),
+    unconfirmedCaseProjects: new Map(),
     users: new Map(),
     userSessions: new Map(),
     personalApiTokens: new Map(),
@@ -350,6 +349,8 @@ export function createAppStore(): AppStore {
     widgets: new Map(),
     thqlFilters: new Map(),
     artifacts: new Map(),
+    pendingLaunchArtifactCleanup: new Map(),
+    pendingCaseFileCleanup: new Map(),
     artifactObjects: createMemoryArtifactObjectStore(),
     uploadJobs: new Map(),
     uploadSessions: new Map(),

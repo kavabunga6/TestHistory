@@ -1,11 +1,10 @@
+import { commonText } from "../i18n/commonText.js";
+import { resultText } from "../i18n/resultText.js";
+import { formatStatus } from "../resultStatus.js";
 import { ChevronRight } from "lucide-react";
 import type { TestCaseHistoryPoint, TestResult } from "../m1Workspace.js";
 import { getCurrentRunAttempts } from "../resultHistory.js";
-import {
-  formatHistoryDate,
-  formatHistoryRailLabel,
-  formatStatus
-} from "./LaunchesReferenceFormatters.js";
+import { formatHistoryDate, formatHistoryRailLabel } from "../resultFormatters.js";
 import { getHistoryPoints } from "./LaunchesReferenceModel.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
@@ -26,13 +25,13 @@ function historyButtonProps(
     formatStatus(point.status),
     formatHistoryDate(point.startedAt),
     formatResultDuration(point.duration),
-    point.flaky ? "нестабилен" : ""
+    point.flaky ? commonText.flaky : ""
   ]
     .filter(Boolean)
     .join(" · ");
   return {
     "aria-label": label,
-    title: onSelect ? label : "Навигация к результату недоступна в этом контексте",
+    title: onSelect ? label : resultText.youCannotOpenResultFrom,
     disabled: onSelect === undefined,
     onClick: () => onSelect?.(point.resultUuid, point.launchId)
   };
@@ -44,10 +43,8 @@ export function ResultHistoryTab({ onSelectResult, result }: HistoryProps) {
   return (
     <div className="launches-reference-result-tab-panel">
       <section>
-        <h4>История результатов</h4>
-        <p className="launches-reference-history-note">
-          В каждом запуске показана последняя попытка для каждого набора параметров.
-        </p>
+        <h4>{commonText.resultHistory}</h4>
+        <p className="launches-reference-history-note">{resultText.eachLaunchShowsLastAttempt}</p>
         <HistoryList result={result} points={historyPoints} onSelectResult={onSelectResult} />
       </section>
     </div>
@@ -58,10 +55,8 @@ export function ResultRetriesTab({ result }: { result: TestResult }) {
   return (
     <div className="launches-reference-result-tab-panel">
       <section>
-        <h4>Перезапуски</h4>
-        <p className="launches-reference-history-note">
-          Попытки относятся только к текущему запуску. Итоговой считается последняя попытка.
-        </p>
+        <h4>{commonText.retries}</h4>
+        <p className="launches-reference-history-note">{resultText.theseAttemptsAreFromCurrent}</p>
         <RetryAttemptsSection result={result} />
       </section>
     </div>
@@ -74,15 +69,15 @@ export function HistoryRail({ onSelectResult, result }: HistoryProps) {
   if (points.length === 0) {
     return (
       <h4>
-        <span className="launches-reference-muted">История результатов</span>
+        <span className="launches-reference-muted">{commonText.resultHistory}</span>
       </h4>
     );
   }
 
   return (
     <>
-      <h4>История результатов</h4>
-      <div className="launches-reference-history-rail" aria-label="Последние запуски теста">
+      <h4>{commonText.resultHistory}</h4>
+      <div className="launches-reference-history-rail" aria-label={resultText.recentTestLaunches}>
         {points.map((point, index) => (
           <button
             key={`${point.resultUuid}-${index}`}
@@ -104,12 +99,12 @@ function RetryAttemptsSection({ result }: { result: TestResult }) {
   const attempts = getCurrentRunAttempts(result);
 
   if (attempts.length <= 1) {
-    return <p className="launches-reference-muted">В текущем запуске перезапусков не было.</p>;
+    return <p className="launches-reference-muted">{resultText.thereWereNoRetriesCurrent}</p>;
   }
 
   return (
-    <div className="launches-reference-attempts" aria-label="Попытки текущего запуска">
-      <h5>Попытки текущего запуска</h5>
+    <div className="launches-reference-attempts" aria-label={resultText.attemptsCurrentLaunch}>
+      <h5>{resultText.attemptsCurrentLaunch}</h5>
       <div className="launches-reference-attempt-list">
         {attempts.map((attempt) => (
           <article className={attempt.final ? "is-final" : ""} key={attempt.attempt}>
@@ -118,8 +113,8 @@ function RetryAttemptsSection({ result }: { result: TestResult }) {
             </span>
             <div>
               <strong>
-                Попытка {attempt.attempt}
-                {attempt.final ? " · итоговый результат" : ""}
+                {commonText.attempt} {attempt.attempt}
+                {attempt.final ? " " + commonText.finalResult : ""}
               </strong>
               <small>
                 {formatStatus(attempt.status)}
@@ -143,11 +138,11 @@ function HistoryList({
   points: TestCaseHistoryPoint[];
 }) {
   if (points.length === 0) {
-    return <p className="launches-reference-muted">История пока пустая.</p>;
+    return <p className="launches-reference-muted">{resultText.noHistoryYet}</p>;
   }
 
   return (
-    <div className="launches-reference-history-table" aria-label="История запусков теста">
+    <div className="launches-reference-history-table" aria-label={resultText.testLaunchHistory}>
       {points.map((point, index) => (
         <button
           key={`${point.resultUuid}-${index}`}
@@ -167,7 +162,7 @@ function HistoryList({
             <small>
               {formatStatus(point.status)}
               {point.startedAt ? ` · ${formatHistoryDate(point.startedAt)}` : ""}
-              {point.flaky ? " · нестабилен" : ""}
+              {point.flaky ? " " + commonText.flakySuffix : ""}
             </small>
             {point.variant && <small>{point.variant}</small>}
           </span>

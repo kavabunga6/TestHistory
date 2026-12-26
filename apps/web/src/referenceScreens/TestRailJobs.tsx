@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { migrationText } from "../i18n/migrationText.js";
+import { testRailText } from "../i18n/testRailText.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Download } from "lucide-react";
 import type { TestRailJob, TestRailJobStage } from "@testhistory/contracts";
@@ -7,11 +11,11 @@ import { IssueList, issueMessage } from "./TestRailAnalyzerImport.js";
 import { ProjectSummary, projectStatus } from "./TestRailProjectImport.js";
 
 const statusNames = {
-  running: "В работе",
-  completed: "Завершено",
-  partial: "Есть замечания",
-  failed: "Ошибка",
-  paused: "На паузе"
+  running: commonText.inProgress,
+  completed: migrationText.completed,
+  partial: migrationText.hasWarnings,
+  failed: commonText.error,
+  paused: migrationText.paused
 };
 
 function jobPath(base: string, id: string) {
@@ -144,7 +148,7 @@ export function useTestRailJobs(base: string) {
 }
 
 function jobLabel(job: TestRailJob) {
-  const action = job.mode === "preview" ? "Предпросмотр" : "Импорт";
+  const action = job.mode === "preview" ? commonText.preview : migrationText.import;
   const source = job.deployment === "cloud" ? "Cloud" : "Server";
   return `${action} · ${source} #${job.sourceProjectId} · ${statusNames[job.status]}`;
 }
@@ -162,20 +166,28 @@ function JobJournal({ job }: { job: TestRailJob }) {
   return (
     <div className="rail-job-journal">
       <div className="rail-row">
-        <strong>Журнал задания ({job.log.length})</strong>
+        <strong>
+          {migrationText.jobLog}
+          {job.log.length})
+        </strong>
         <button className="project-settings__button" type="button" onClick={download}>
           <Download size={16} />
-          Скачать JSON
+          {testRailText.downloadJson}
         </button>
       </div>
-      {failed && <p role="alert">Не удалось скачать JSON. Проверьте разрешения браузера.</p>}
+      {failed && <p role="alert">{migrationText.couldntDownloadJsonFileCheck}</p>}
       {!!job.log.length && (
         <details className="rail-log-issues">
-          <summary>Показать журнал</summary>
+          <summary>{migrationText.showLog}</summary>
           <IssueList items={job.log} />
         </details>
       )}
-      {!!job.omitted && <p>В журнал и JSON вошли не все записи. Пропущено ({job.omitted}).</p>}
+      {!!job.omitted && (
+        <p>
+          {migrationText.someRecordsAreMissingFrom}
+          {job.omitted}).
+        </p>
+      )}
     </div>
   );
 }
@@ -200,10 +212,10 @@ export function JobPanel({
   const interrupted = job?.status === "paused" || job?.status === "failed";
   if (!items.length && !jobs.error) return null;
   return (
-    <section className="rail-form rail-log-container" aria-label="Задания TestRail">
+    <section className="rail-form rail-log-container" aria-label={migrationText.testrailJobs}>
       {!!items.length && (
         <label>
-          Серверные задания
+          {migrationText.serverJobs}
           <span className="rail-select">
             <select
               value={job?.id ?? ""}
@@ -212,10 +224,10 @@ export function JobPanel({
                 event.target.value ? void jobs.read(event.target.value) : jobs.hide()
               }
             >
-              <option value="">Выбрать задание</option>
+              <option value="">{migrationText.selectJob}</option>
               {items.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {new Date(item.createdAt).toLocaleString("ru-RU")} · {jobLabel(item)}
+                  {new Date(item.createdAt).toLocaleString(locale)} · {jobLabel(item)}
                 </option>
               ))}
             </select>
@@ -225,14 +237,14 @@ export function JobPanel({
       )}
       {jobs.error && (
         <div className="rail-row rail-job-state">
-          <p role="status">Обновите список, чтобы проверить состояние заданий на сервере.</p>
+          <p role="status">{migrationText.refreshListCheckStatusJobs}</p>
           <button
             className="project-settings__button"
             type="button"
             onClick={() => void jobs.read()}
             disabled={reading || busy}
           >
-            Обновить список
+            {commonText.refreshList}
           </button>
         </div>
       )}
@@ -240,7 +252,10 @@ export function JobPanel({
         <>
           <div className="rail-row rail-job-state">
             <strong>{jobLabel(job)}</strong>
-            <span>Пакеты ({job.batches})</span>
+            <span>
+              {migrationText.batches}
+              {job.batches})
+            </span>
             {running && (
               <button
                 className="project-settings__button"
@@ -248,7 +263,7 @@ export function JobPanel({
                 disabled={busy || job.pauseRequested}
                 onClick={onPause}
               >
-                {job.pauseRequested ? "Приостанавливаем…" : "Приостановить"}
+                {job.pauseRequested ? migrationText.pausing : migrationText.pause}
               </button>
             )}
             {interrupted && (
@@ -258,14 +273,14 @@ export function JobPanel({
                 disabled={busy || reading}
                 onClick={onResume}
               >
-                {job.mode === "preview" ? "Продолжить проверку" : "Продолжить импорт"}
+                {job.mode === "preview" ? migrationText.resumePreview : migrationText.resumeImport}
               </button>
             )}
           </div>
           {running && (
             <p role="status">
-              {projectStatus(job)}. Можно закрыть вкладку. При постоянном хранении задание
-              продолжится автоматически после перезапуска сервера.
+              {projectStatus(job)}
+              {migrationText.closeTabPersistentStorageJob}
             </p>
           )}
           {job.reason && (
@@ -275,11 +290,8 @@ export function JobPanel({
           )}
           {interrupted && (
             <p>
-              {job.needsConnection
-                ? "Для продолжения заново введите данные той же установки TestRail. "
-                : ""}
-              Сервер начнёт с первого неподтверждённого пакета. Уже сохранённые записи не
-              дублируются.
+              {job.needsConnection ? migrationText.resumeReenterConnectionDetailsSame + " " : ""}
+              {migrationText.serverWillResumeFromFirst}
             </p>
           )}
           <JobJournal key={"journal-" + job.id} job={job} />

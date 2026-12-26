@@ -1,22 +1,3 @@
-import type { ResultStatus } from "./m1Workspace.js";
-
-export type DashboardEntity = "test_results" | "test_cases" | "launches" | "defects";
-export type DashboardMetric =
-  "count" | "count_by_status" | "failure_rate" | "duration_p95" | "top_failed";
-export type DashboardChartType = "number" | "pie" | "stacked_bar" | "line" | "table" | "heatmap";
-export type DashboardPeriod = "last_launch" | "last_7_days" | "last_30_days" | "all";
-
-export type DashboardWidgetDefinition = {
-  id: string;
-  title: string;
-  entity: DashboardEntity;
-  query: string;
-  metric: DashboardMetric;
-  groupBy: string[];
-  period: DashboardPeriod;
-  chart: DashboardChartType;
-};
-
 export type QueryValidationResult =
   | {
       ast: QueryExpression | undefined;
@@ -27,21 +8,6 @@ export type QueryValidationResult =
       error: string;
       ok: false;
     };
-
-export type AnalyticsRunResult = {
-  filteredCount: number;
-  groups: Array<{
-    key: string;
-    count: number;
-    counters: Record<ResultStatus, number>;
-    failureRate: number;
-    durationP95Ms: number;
-  }>;
-  metric: DashboardMetric;
-  rows: Array<Record<string, string | number>>;
-  series: Array<{ label: string; value: number; status?: ResultStatus }>;
-  total: number;
-};
 
 export type Token =
   | { type: "identifier"; value: string }

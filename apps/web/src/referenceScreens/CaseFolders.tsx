@@ -1,3 +1,6 @@
+import { catalogText } from "../i18n/catalogText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
 import {
   ChevronDown,
   ChevronRight,
@@ -133,7 +136,7 @@ export function CaseFolders({
             <button
               type="button"
               className="case-tree__expand"
-              aria-label={(open ? "Свернуть " : "Развернуть ") + label}
+              aria-label={(open ? commonText.collapse + " " : commonText.expand + " ") + label}
               aria-expanded={open}
               onClick={() => {
                 const next = new Set(collapsed);
@@ -157,7 +160,7 @@ export function CaseFolders({
           >
             <Icon size={16} aria-hidden="true" />
             <span>{name}</span>
-            <small>{count.toLocaleString("ru-RU")}</small>
+            <small>{count.toLocaleString(locale)}</small>
           </button>
         </div>
         {hasChildren && open && children && <ul>{branch(children, depth + 1)}</ul>}
@@ -173,9 +176,9 @@ export function CaseFolders({
   const exists =
     clean !== "" && control.items.some((item) => item.path.toLowerCase() === clean.toLowerCase());
   return (
-    <nav className="case-tree" data-expanded={expanded} aria-label="Папки тест-кейсов">
+    <nav className="case-tree" data-expanded={expanded} aria-label={catalogText.testCaseFolders}>
       <header>
-        <h2>Папки</h2>
+        <h2>{catalogText.folders}</h2>
         <button
           type="button"
           className="case-tree__toggle"
@@ -183,15 +186,17 @@ export function CaseFolders({
           onClick={() => setExpanded(!expanded)}
         >
           <Folders size={17} />
-          <span>{selected === undefined ? "Все папки" : selected || "Без папки"}</span>
+          <span>
+            {selected === undefined ? catalogText.allFolders : selected || catalogText.noFolder}
+          </span>
           <ChevronDown size={16} />
         </button>
         {writable && (
           <button
             type="button"
             className="case-tree__add"
-            title="Новая папка"
-            aria-label="Новая папка"
+            title={catalogText.newFolder}
+            aria-label={catalogText.newFolder}
             onClick={() => setNewPath(selected ? selected + "/" : "")}
           >
             <FolderPlus size={18} />
@@ -199,13 +204,13 @@ export function CaseFolders({
         )}
       </header>
       <ul>
-        {row(undefined, "Все папки", total)}
-        {row("", "Без папки", loose)}
+        {row(undefined, catalogText.allFolders, total)}
+        {row("", catalogText.noFolder, loose)}
         {branch(root, 0)}
       </ul>
       {newPath !== undefined && (
         <RunDialog
-          title="Новая папка"
+          title={catalogText.newFolder}
           onClose={() => setNewPath(undefined)}
           onSubmit={() => {
             if (!clean) return;
@@ -214,24 +219,24 @@ export function CaseFolders({
           }}
           actions={
             <button type="submit" className="runs-primary" disabled={!clean}>
-              {exists ? "Открыть папку" : "Создать папку"}
+              {exists ? catalogText.openFolder : catalogText.createFolder}
             </button>
           }
         >
           <label>
-            Путь папки
+            {catalogText.folderPath}
             <input
               required
               maxLength={200}
               value={newPath}
               onChange={(event) => setNewPath(event.target.value)}
-              placeholder="Например, Оплата / Карты"
+              placeholder={catalogText.forExamplePaymentsCards}
             />
           </label>
           <p>
             {exists
-              ? "Этот путь уже существует."
-              : "Разделяйте уровни знаком /. Папка сохранится в проекте, когда вы создадите или перенесёте в неё первый кейс."}
+              ? catalogText.thisPathAlreadyExists
+              : catalogText.separateFolderLevelsFolderSaved}
           </p>
         </RunDialog>
       )}

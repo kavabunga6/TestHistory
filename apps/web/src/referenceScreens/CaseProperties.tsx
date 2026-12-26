@@ -1,3 +1,5 @@
+import { caseFieldsText } from "../i18n/caseFieldsText.js";
+import { commonText } from "../i18n/commonText.js";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { CaseProperties, TestResult } from "../m1WorkspaceTypes.js";
@@ -14,24 +16,32 @@ export type PropertyError = { field: "section" | "reference"; index: number; mes
 type SelectProperty = "template" | "type" | "priority" | "automationType" | "automationStatus";
 
 const testTypes = [
-  "Функциональный",
+  caseFieldsText.functional,
   "Smoke",
-  "Регрессионный",
-  "Интеграционный",
-  "Приёмочный",
-  "Нагрузочный",
-  "Безопасность",
-  "Удобство использования",
-  "Другой"
+  caseFieldsText.regression,
+  caseFieldsText.integration,
+  caseFieldsText.acceptance,
+  caseFieldsText.load,
+  caseFieldsText.security,
+  caseFieldsText.usability,
+  caseFieldsText.other
 ];
-const automationTypes = ["Нет", "UI", "API", "E2E", "Unit", "Интеграционный", "Другой"];
+const automationTypes = [
+  commonText.no,
+  "UI",
+  "API",
+  "E2E",
+  "Unit",
+  caseFieldsText.integration,
+  caseFieldsText.other
+];
 
 export const defaultCaseProperties = {
-  section: "Общее",
+  section: caseFieldsText.general,
   template: "steps",
-  type: "Функциональный",
+  type: caseFieldsText.functional,
   priority: "medium",
-  automationType: "Нет",
+  automationType: commonText.no,
   automationStatus: "evaluate"
 } satisfies CaseProperties;
 
@@ -49,7 +59,7 @@ export function readCaseProperties(
 ): { caseProperties?: CaseProperties } | PropertyError {
   const section = String(form.get("section") ?? "").trim();
   if (!section)
-    return { field: "section", index: 0, message: "Укажите раздел или выберите «Общее»." };
+    return { field: "section", index: 0, message: caseFieldsText.enterSectionOrSelectGeneral };
   const references = [
     ...new Set([
       ...form.getAll("savedReference").map(String),
@@ -60,7 +70,7 @@ export function readCaseProperties(
     return {
       field: "reference",
       index: 0,
-      message: "Можно добавить до 50 ссылок или задач по 1 000 символов."
+      message: caseFieldsText.addUp50LinksOr
     };
   }
   const value = (key: keyof CaseProperties) => String(form.get(key) ?? "").trim();
@@ -160,7 +170,7 @@ function References({
   function add(text: string) {
     const next = [...new Set([...values, ...splitReferences(text)])];
     if (next.length > 50 || next.some((item) => item.length > 1000)) {
-      setMessage("Можно добавить до 50 ссылок или задач по 1 000 символов.");
+      setMessage(caseFieldsText.addUp50LinksOr);
       input.current?.focus();
       return;
     }
@@ -180,7 +190,7 @@ function References({
           id="case-reference"
           ref={input}
           name="reference"
-          placeholder="QA-123 или URL"
+          placeholder={caseFieldsText.qa123OrUrl}
           autoComplete="off"
           aria-invalid={Boolean(problem)}
           aria-describedby={problem ? "case-reference-error" : undefined}
@@ -208,8 +218,8 @@ function References({
         />
         <button
           type="button"
-          aria-label="Добавить ссылку или задачу"
-          title="Добавить ссылку или задачу (Enter)"
+          aria-label={caseFieldsText.addLinkOrIssue}
+          title={caseFieldsText.addLinkOrIssueEnter}
           onClick={() => add(input.current?.value ?? "")}
         >
           <Plus size={18} aria-hidden="true" />
@@ -228,7 +238,7 @@ function References({
               <span title={value}>{value}</span>
               <button
                 type="button"
-                aria-label={"Убрать " + value}
+                aria-label={caseFieldsText.remove + " " + value}
                 onClick={() => {
                   setValues(values.filter((item) => item !== value));
                   setMessage("");
@@ -266,7 +276,7 @@ export function CaseBasicFields({
   const assignee = useRef<HTMLInputElement>(null);
   const suggestions = useMemo(() => {
     const people = new Set<string>();
-    const sections = new Set<string>(["Общее"]);
+    const sections = new Set<string>([caseFieldsText.general]);
     if (currentUserName) people.add(currentUserName);
     for (const result of cases) {
       for (const name of result.members) people.add(name);
@@ -278,7 +288,7 @@ export function CaseBasicFields({
   }, [cases, currentUserName]);
   const invalid = error?.field === "section";
   return (
-    <section className="case-properties" aria-label="Основные поля">
+    <section className="case-properties" aria-label={caseFieldsText.basicFields}>
       <label>
         <span>
           {labels.section} <span aria-hidden="true">*</span>
@@ -288,7 +298,7 @@ export function CaseBasicFields({
           name="section"
           required
           maxLength={200}
-          placeholder="Выберите или введите раздел"
+          placeholder={caseFieldsText.selectOrEnterSection}
           defaultValue={initial?.section ?? defaultCaseProperties.section}
           onFocus={(event) => event.currentTarget.select()}
           autoComplete="off"
@@ -328,7 +338,7 @@ export function CaseBasicFields({
                 assignee.current.focus();
               }}
             >
-              На меня
+              {caseFieldsText.assignToMe}
             </button>
           )}
         </div>
@@ -340,7 +350,7 @@ export function CaseBasicFields({
           autoComplete="off"
           defaultValue={initial?.assignee}
           maxLength={200}
-          placeholder="Не назначен"
+          placeholder={commonText.unassigned}
         />
         <datalist id="case-people">
           {suggestions.people.map((item) => (
@@ -353,7 +363,7 @@ export function CaseBasicFields({
         <input
           name="estimate"
           defaultValue={initial?.estimate}
-          placeholder="30с, 15м или 1ч 30м"
+          placeholder={caseFieldsText.value30s15mOr1h30m}
           maxLength={60}
         />
       </label>

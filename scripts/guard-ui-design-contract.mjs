@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readUiSource } from "./read-ui-source.mjs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 
 const workspace = process.cwd();
@@ -66,10 +67,6 @@ const sources = new Map([
     read("apps/web/src/referenceScreens/TestCaseDetailReferenceScreen.css")
   ],
   [
-    "apps/web/src/referenceScreens/TestCaseListReferenceScreen.css",
-    read("apps/web/src/referenceScreens/TestCaseListReferenceScreen.css")
-  ],
-  [
     "apps/web/src/referenceScreens/ThqlSearchPanel.css",
     read("apps/web/src/referenceScreens/ThqlSearchPanel.css")
   ],
@@ -89,6 +86,7 @@ const sources = new Map([
   ["apps/web/package.json", read("apps/web/package.json")],
   ["apps/web/src/main.tsx", read("apps/web/src/main.tsx")],
   ["apps/web/src/WorkspaceSurface.tsx", read("apps/web/src/WorkspaceSurface.tsx")],
+  ["docs/ui-smoke-checks.md", read("docs/ui-smoke-checks.md")],
   ["apps/web/src/styles.css", read("apps/web/src/styles.css")],
   ["scripts/guard-button-overflow.mjs", read("scripts/guard-button-overflow.mjs")],
   ["scripts/capture-ui-screenshots.mjs", read("scripts/capture-ui-screenshots.mjs")],
@@ -216,10 +214,13 @@ for (const screen of overflowGuardExclusions) {
   expectSnippet("scripts/guard-button-overflow.mjs", `"${screen}"`);
 }
 
-expectNoSnippet(
-  "apps/web/src/referenceScreens/DashboardReferenceScreen.tsx",
-  "globalThis.confirm("
-);
+for (const file of [
+  "DashboardReferenceScreen.tsx",
+  "DashboardWidgetDialogs.tsx",
+  "useDashboardWidgetActions.ts"
+]) {
+  expectNoSnippet("apps/web/src/referenceScreens/" + file, "globalThis.confirm(");
+}
 expectNoSnippet("apps/web/src/styles.css", ".empty-chip");
 expectNoSnippet("apps/web/src/styles.css", ".workspace-loading-bar");
 expectNoSnippet("apps/web/src/WorkspaceSurface.tsx", "WorkspaceLoadingBar");
@@ -235,7 +236,11 @@ for (const snippet of [
   expectSnippet("apps/web/src/styles.css", snippet);
 }
 
-for (const snippet of ["WorkspaceLoadingIndicator", "Обновляем данные", 'aria-live="polite"']) {
+for (const snippet of [
+  "WorkspaceLoadingIndicator",
+  "workspaceText.refreshingData",
+  'aria-live="polite"'
+]) {
   expectSnippet("apps/web/src/WorkspaceSurface.tsx", snippet);
 }
 
@@ -307,7 +312,7 @@ for (const snippet of [
   "launches-reference-overview-score-value",
   "launches-reference-overview-distribution",
   "launches-reference-overview-legend-item",
-  "Переменные окружения",
+  "launchOverviewText.environmentVariables",
   "overviewStatusOrder",
   "resultStatusGroupLabels"
 ]) {
@@ -320,23 +325,29 @@ expectSnippet(
 );
 expectSnippet("apps/web/src/referenceScreens/resultStatusPresentation.ts", "resultStatusOrder");
 
-for (const snippet of [
-  "launches-reference-section-bar",
-  "const primaryTabs = launchTabs;",
-  "resultPage={resultPage}"
-]) {
-  expectSnippet("apps/web/src/referenceScreens/LaunchesReferenceScreen.tsx", snippet);
+for (const snippet of ["launches-reference-section-bar", "const primaryTabs = launchTabs;"]) {
+  expectSnippet("apps/web/src/referenceScreens/LaunchDetailNavigation.tsx", snippet);
 }
+expectSnippet(
+  "apps/web/src/referenceScreens/LaunchesReferenceScreen.tsx",
+  "resultPage={resultPage}"
+);
 expectNoSnippet("apps/web/src/referenceScreens/LaunchesReferenceScreen.tsx", "LaunchesRunSummary");
 expectNoSnippet("apps/web/src/referenceScreens/LaunchesReferenceScreen.tsx", "загружено");
 
 expectSnippet(
-  "apps/web/src/referenceScreens/LaunchesReferenceScreen.tsx",
+  "apps/web/src/referenceScreens/useLaunchNavigation.ts",
   "const effectiveSelectedLaunchId = routeLaunchId ?? selectedLaunchId;"
 );
 expectNoSnippet("apps/web/src/referenceScreens/LaunchesReferenceTabs.tsx", "collectRestartItems");
 expectNoSnippet("apps/web/src/referenceScreens/LaunchesReferenceTabs.tsx", "Перезапуски тестов");
-expectNoSnippet("apps/web/src/referenceScreens/LaunchesReferenceTabs.tsx", "Участники");
+for (const file of [
+  "LaunchesReferenceTabs.tsx",
+  "TestCaseDetails.tsx",
+  "LaunchesResultReport.tsx"
+]) {
+  expectNoSnippet("apps/web/src/referenceScreens/" + file, "settingsText.members");
+}
 expectNoSnippet(
   "apps/web/src/referenceScreens/LaunchesReferenceScreen.css",
   '"copy identifier duration status"'
@@ -380,18 +391,15 @@ expectNoSnippet(
 expectNoSnippet("apps/web/src/referenceScreens/LaunchesReferenceScreen.tsx", 'empty="Нет ');
 expectNoSnippet("apps/web/src/referenceScreens/TestCaseDetailReferenceScreen.tsx", 'empty="Нет ');
 
-expectSnippet("apps/web/src/AuthPanel.tsx", "Не удалось войти. Проверьте данные для входа.");
+expectSnippet("apps/web/src/AuthPanel.tsx", "accountText.invalidCredentials");
 expectNoSnippet("apps/web/src/AuthPanel.tsx", "error.message");
+expectSnippet("docs/ui-smoke-checks.md", "Открыть #case и выбрать кейс со сравнением истории.");
 expectSnippet(
-  "apps/web/src/WorkspaceSurface.tsx",
-  "Открыть #case и выбрать кейс со сравнением истории."
-);
-expectSnippet(
-  "apps/web/src/WorkspaceSurface.tsx",
+  "docs/ui-smoke-checks.md",
   "Открыть вкладку вложений результата и проверить, что dry-run расписание дескрипторов видно только в деталях вложений."
 );
 expectSnippet(
-  "apps/web/src/WorkspaceSurface.tsx",
+  "docs/ui-smoke-checks.md",
   "Открыть #defects и проверить, что видны только список дефектов и детали выбранного дефекта."
 );
 
@@ -400,7 +408,7 @@ for (const snippet of [
   "Use one application rhythm",
   "Use cards only for KPI widgets",
   "Make every section visually separable",
-  "Keep UI copy Russian",
+  "Use Russian by default",
   "Use the same modal contract everywhere",
   "Use the same tab contract everywhere",
   "Evidence To Refresh",
@@ -521,14 +529,6 @@ for (const [relativePath, snippets] of [
   [
     "apps/web/src/styles.css",
     [
-      ".attribute-group.is-empty",
-      ".attribute-group.is-empty h3",
-      ".attribute-group span",
-      ".value-group.is-empty",
-      ".value-group.is-empty h4",
-      ".value-group span",
-      "min-height: 30px;",
-      "font-size: 14px;",
       ".confirm-delete-backdrop",
       "background: rgb(15 23 42 / 48%);",
       "max-height: calc(100vh - 40px);",
@@ -565,7 +565,7 @@ for (const [relativePath, snippets] of [
 console.log("UI design contract guard passed");
 
 function read(relativePath) {
-  return readFileSync(path.join(workspace, relativePath), "utf8");
+  return readUiSource(path.join(workspace, relativePath));
 }
 
 function listUiSourceFiles(relativeDirectory) {
@@ -580,8 +580,8 @@ function listUiSourceFiles(relativeDirectory) {
 }
 
 function expectSnippet(relativePath, snippet) {
-  const source = sources.get(relativePath);
-  if (source === undefined || !source.includes(snippet)) {
+  const source = sources.get(relativePath) ?? read(relativePath);
+  if (!source.includes(snippet)) {
     throw new Error(`${relativePath} is missing UI design contract snippet: ${snippet}`);
   }
 }

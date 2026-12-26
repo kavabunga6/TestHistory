@@ -1,36 +1,39 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { caseFieldsText } from "../i18n/caseFieldsText.js";
+import { commonText } from "../i18n/commonText.js";
 import type { CaseProperties } from "../m1WorkspaceTypes.js";
 
 type Labels<K extends keyof CaseProperties> = Record<Extract<CaseProperties[K], string>, string>;
 
 export const templateLabels: Labels<"template"> = {
-  steps: "Шаги с ожиданиями",
-  checklist: "Чек-лист",
-  text: "Текстовый сценарий"
+  steps: caseFieldsText.stepsWithExpectedResults,
+  checklist: caseCommonText.checklist,
+  text: caseCommonText.textScenario
 };
 
 export const priorityLabels: Labels<"priority"> = {
-  low: "Низкий",
-  medium: "Средний",
-  high: "Высокий",
-  critical: "Критический"
+  low: caseFieldsText.low,
+  medium: caseFieldsText.medium,
+  high: caseFieldsText.high,
+  critical: caseFieldsText.critical
 };
 
 export const automationStatusLabels: Labels<"automationStatus"> = {
-  evaluate: "На оценке",
-  planned: "Запланирована",
-  in_progress: "В работе",
-  automated: "Автоматизирован",
-  not_planned: "Не планируется"
+  evaluate: caseFieldsText.underEvaluation,
+  planned: caseFieldsText.planned,
+  in_progress: commonText.inProgress,
+  automated: caseFieldsText.automated,
+  not_planned: caseFieldsText.notPlanned
 };
 
 export const casePropertyLabels = {
-  section: "Раздел",
-  template: "Шаблон",
-  type: "Тип теста",
-  priority: "Приоритет",
-  assignee: "Исполнитель",
-  estimate: "Оценка времени",
-  references: "Ссылки и задачи",
-  automationType: "Тип автоматизации",
-  automationStatus: "Статус автоматизации"
+  section: commonText.section,
+  template: caseFieldsText.template,
+  type: commonText.testType,
+  priority: commonText.priority,
+  assignee: commonText.assignee,
+  estimate: caseFieldsText.timeEstimate,
+  references: caseFieldsText.linksAndIssues,
+  automationType: commonText.automationType,
+  automationStatus: commonText.automationStatus
 } satisfies Record<keyof CaseProperties, string>;

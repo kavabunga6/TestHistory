@@ -1,3 +1,6 @@
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { qualityText } from "../i18n/qualityText.js";
 import { useEffect, useId, useState } from "react";
 import { ArrowUpRight, Activity } from "lucide-react";
 import type { QualityView } from "./qualityWidgets.js";
@@ -11,9 +14,9 @@ import {
 } from "./qualityMetrics.js";
 
 const measures = [
-  { id: "rate", name: "Успешность", color: "#365fe9" },
-  { id: "issues", name: "Сбои", color: "#db4c5d" },
-  { id: "duration", name: "Время p95", color: "#7954cf" }
+  { id: "rate", name: commonText.passRate, color: "#365fe9" },
+  { id: "issues", name: qualityText.failures, color: "#db4c5d" },
+  { id: "duration", name: qualityText.p95Duration, color: "#7954cf" }
 ] as const;
 function deltaLabel(points: LaunchPoint[]) {
   const latest = points.at(-1)?.metrics.passRate;
@@ -23,7 +26,7 @@ function deltaLabel(points: LaunchPoint[]) {
   return (
     <span className={"quality-change " + (delta > 0 ? "gain" : delta < 0 ? "loss" : "")}>
       {delta > 0 ? "+" : ""}
-      {delta.toLocaleString("ru-RU")} п.п. к предыдущему
+      {delta.toLocaleString(locale)} {qualityText.ppVsPrevious}
     </span>
   );
 }
@@ -60,7 +63,7 @@ export function QualityChart({ config, slice: { launches: points }, notice }: Qu
           </h2>
           {config.settings}
         </div>
-        <div role="group" aria-label="Метрика графика" className="boards-switch">
+        <div role="group" aria-label={qualityText.chartMetric} className="boards-switch">
           {measures.map(({ id, name }) => (
             <button type="button" key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>
               {name}
@@ -77,14 +80,14 @@ export function QualityChart({ config, slice: { launches: points }, notice }: Qu
           <strong className="quality-number">{formatted(series[0] ?? null, mode)}</strong>
           <span>
             {config.value("window") === "1"
-              ? "Выбран один запуск. Чтобы увидеть динамику, расширьте период."
+              ? qualityText.oneLaunchSelectedExpandDate
               : config.thql
-                ? "По фильтру найден один запуск. Для сравнения измените период или запрос."
-                : "Один запуск с результатами. Сравнение появится после следующего запуска."}
+                ? qualityText.onlyOneLaunchMatchesFilter
+                : qualityText.onlyOneLaunchResultsComparison}
           </span>
         </div>
       ) : series.every((value) => value == null) ? (
-        <div className="quality-single">Для этой метрики пока нет данных.</div>
+        <div className="quality-single">{qualityText.noDataMetricYet}</div>
       ) : (
         <div
           className="quality-plot"
@@ -130,7 +133,7 @@ export function QualityChart({ config, slice: { launches: points }, notice }: Qu
               </g>
             ))}
           </svg>
-          <nav aria-label="Запуски в динамике" className="quality-hitboxes">
+          <nav aria-label={qualityText.launchesOverTime} className="quality-hitboxes">
             {points.map((point, i) => {
               const value = series[i] ?? null;
               const date = formatTrendDate(point.createdAt);
@@ -168,7 +171,7 @@ export function QualityChart({ config, slice: { launches: points }, notice }: Qu
           <strong>{formatted(series[active] ?? null, mode)}</strong>
           {mode === "rate" && active === points.length - 1 ? deltaLabel(points) : null}
           {mode === "duration" && series[active] != null ? (
-            <span>95% проверок с замером уложились в это время</span>
+            <span>{qualityText.value95TimedTestsFinishedWithin}</span>
           ) : null}
         </footer>
       )}

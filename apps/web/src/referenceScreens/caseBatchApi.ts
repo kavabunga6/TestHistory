@@ -1,3 +1,4 @@
+import { catalogText } from "../i18n/catalogText.js";
 import { getJson } from "../apiHttp.js";
 import type {
   ApiTestCaseListReadModel,
@@ -122,14 +123,14 @@ export async function applyCaseBatch(
         data.canEdit === false ||
         (data.testCase && (data.testCase.id !== item.id || data.testCase.projectId !== projectId))
       ) {
-        report.failures.push({ ...item, message: "Кейс недоступен для изменения." });
+        report.failures.push({ ...item, message: catalogText.testCaseCannotBeEdited });
       } else {
         const status = data.testCase?.workflowStatus;
         const archived = status === "archived" || status === "deprecated";
         if (archived !== (changes.workflow === "restore")) {
           report.failures.push({
             ...item,
-            message: "Статус кейса изменился. Проверьте его перед повтором."
+            message: catalogText.testCaseStatusChangedCheck
           });
         } else {
           const patch = makeCasePatch(data.testCase, changes);
@@ -145,7 +146,7 @@ export async function applyCaseBatch(
       if (stop.aborted && error instanceof Error && error.name === "AbortError") break;
       report.failures.push({
         ...item,
-        message: toUserErrorMessage(error, "Изменения не подтверждены. Проверьте кейс.")
+        message: toUserErrorMessage(error, catalogText.changesCouldNotBeConfirmed)
       });
     }
     onProgress(++done);

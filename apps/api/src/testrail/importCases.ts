@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import type { FastifyBaseLogger } from "fastify";
 import type { TestRailCaseImportReport, TestRailCaseCursor } from "@testhistory/contracts";
-import { saveTestCase, type CaseFileInput } from "../routes/testCaseFiles.js";
-import { caseContentError } from "../routes/testCaseProperties.js";
+import type { CaseFileInput } from "../testManagement/caseFiles.js";
+import { saveTestCase } from "../testManagement/casePersistence.js";
+import { currentCaseForWrite } from "../testManagement/caseRecovery.js";
+import { caseContentError } from "../testManagement/caseContent.js";
 import { serializeWrites } from "../serializeWrites.js";
+import type { WarningLogger } from "../serviceLogger.js";
 import type { AppStore, TestCaseRecord } from "../store.js";
 import { newTestCaseRecord } from "../storeTestCaseSync.js";
 import {
@@ -196,7 +198,7 @@ export async function importCases(
   reader: TestRailReader,
   { sourceProjectId, mode, offset = 0, limit = 50, cursor }: ImportOptions,
   actorId: string,
-  log: FastifyBaseLogger,
+  log: WarningLogger,
   projectCase?: (record: TestCaseRecord) => void
 ): Promise<TestRailCaseImportReport> {
   const base = railBase(reader.connection);
@@ -263,8 +265,8 @@ export async function importCases(
       // Downloads happen outside the case lock. Re-read the current local version
       // under the same lock used by PATCH and launch synchronization.
       await serializeWrites(store.testCases, [id], async () => {
+        const current = await currentCaseForWrite(store, id);
         checkActive(reader);
-        const current = store.testCases.get(id);
         const last = current?.testRailImport;
         if (
           current &&

@@ -6,4 +6,3 @@ export type * from "./apiDefectMuteTypes.js";
 export type * from "./apiPermissionTypes.js";
 export type * from "./apiRetentionTypes.js";
 export type * from "./apiRuntimeTypes.js";
-export { m5DeniedApiState, m5DeniedPermissionDeniedError } from "./apiM5Fixtures.js";

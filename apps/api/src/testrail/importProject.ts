@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import type { FastifyBaseLogger } from "fastify";
 import type { TestRailProjectBatch, TestRailImportStage } from "@testhistory/contracts";
+import type { WarningLogger } from "../serviceLogger.js";
 import type { AppStore, TestCaseRecord } from "../store.js";
+import { recoverCaseReads } from "../testManagement/caseRecovery.js";
 import { railBase, RailError, type TestRailReader } from "./client.js";
 import { importCases, type ImportOptions } from "./importCases.js";
 import { importAuthoring } from "./importAuthoring.js";
@@ -82,10 +83,11 @@ export async function batchFor(
   reader: TestRailReader,
   { mode, sourceProjectId, stages }: ProjectImportOptions,
   actorId: string,
-  log: FastifyBaseLogger,
+  log: WarningLogger,
   { position, projection }: Omit<Session, "binding">
 ): Promise<TestRailProjectBatch> {
   const { stage, offset } = position;
+  if (app.unconfirmedCaseProjects.size) await recoverCaseReads(app, projectId);
   const store = projection?.data.view(app) ?? app;
   const options = { sourceProjectId, mode, offset };
   switch (stage) {
@@ -165,7 +167,7 @@ export class ProjectImports {
     reader: TestRailReader,
     options: ProjectImportOptions,
     actorId: string,
-    log: FastifyBaseLogger
+    log: WarningLogger
   ): Promise<TestRailProjectBatch> {
     const { sourceProjectId, mode, continuation } = options;
     const stages = projectStages.filter(

@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
 
-import type { AppStore, Launch } from "../store.js";
+import type { AppStore } from "../store.js";
 import { authorizeProjectMutation } from "./project-auth.js";
-import { removeLaunchRecords } from "./launchDeletion.js";
+import { deleteLaunch } from "./launchDeletion.js";
+import { cleanupLaunchArtifacts } from "./launchDeletionCleanup.js";
 
 export function registerLaunchDeletionRoute(app: FastifyInstance, store: AppStore) {
   app.delete<{ Params: { launchId: string } }>(
@@ -43,15 +44,15 @@ export function registerLaunchDeletionRoute(app: FastifyInstance, store: AppStor
       if (authDenial !== undefined) {
         return reply.code(403).send(authDenial);
       }
-      const launchStatus = (launch as Launch).status;
-      if (launchStatus === "open" || launchStatus === "processing") {
-        return reply.code(409).send({
-          message: `Active launch cannot be deleted; current status is ${launchStatus}`,
-          redacted: true
-        });
+      const removed = await deleteLaunch(store, launch).catch(() => {
+        throw new Error("Could not delete launch");
+      });
+      if ("statusCode" in removed) {
+        return reply.code(removed.statusCode).send({ message: removed.message, redacted: true });
       }
-
-      const removed = await removeLaunchRecords(store, launch.id);
+      if (!(await cleanupLaunchArtifacts(store, launch.id))) {
+        app.log.warn("Launch artifact cleanup pending, will retry");
+      }
       return reply.send({
         kind: "launch-deletion",
         launchId: launch.id,

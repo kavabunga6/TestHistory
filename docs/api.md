@@ -52,6 +52,7 @@ The OpenAPI contract declares `bearerAuth` globally. Public system/auth bootstra
 (`health`, Swagger, capabilities, registration, login, and query validation) explicitly opt out with
 `security: []`. Profile edits, password changes and resets, user and session management, and
 [personal dashboard preferences](#personal-dashboard-preferences) require `sessionBearer`.
+Queue polling, claims, processing and integration delivery dispatch use `workerBearer`.
 Both password endpoints take `currentPassword` (the caller's password) and `newPassword`.
 An administrator reset ends all sessions of the target account. See
 [account and session management](auth-access.md#account-and-sessions) for the UI and storage limits.
@@ -63,8 +64,8 @@ Default local test credentials are available for local development only:
 
 ## Project Scope
 
-Project settings and scoped reads should carry explicit project/actor metadata when the token does
-not already encode it:
+Use a verified session or a scoped project API token for project requests. Local tests and a
+trusted proxy configured with `TESTHISTORY_TRUSTED_HEADER_AUTH=true` can also send these headers.
 
 ```text
 x-testhistory-project-scope: <project-id>
@@ -72,9 +73,8 @@ x-testhistory-actor-id: <user-or-service-subject>
 x-testhistory-scopes: settings:read
 ```
 
-The actor header is audit metadata for local/dev and synthetic smoke flows. In production, bearer
-tokens and project membership determine access; do not treat `x-testhistory-actor-id` as proof of
-identity.
+Production ignores client-supplied identity headers by default. See
+[project access](auth-access.md#visibility) for the trust boundary.
 
 ## Scopes And Permissions
 
@@ -91,7 +91,7 @@ API enforces the same boundary.
 | `launches:read`  | Read launches and result summaries.                    |
 | `launches:write` | Create/update launch lifecycle data.                   |
 | `results:read`   | Read test result detail surfaces.                      |
-| `results:write`  | Upload/import result data.                             |
+| `uploads:read`   | Read upload progress together with `launches:read`.    |
 | `uploads:write`  | Create upload sessions and submit Allure result files. |
 | `artifacts:read` | Read redacted artifact descriptors and previews.       |
 | `defects:read`   | Read defect and quarantine projections.                |
@@ -207,6 +207,49 @@ Project settings are split so high-risk secrets and mutable access data stay exp
 | GET    | `/api/v1/projects/{projectId}/settings/artifacts`               | Read artifact retention settings.                                                                      |
 | PATCH  | `/api/v1/projects/{projectId}/settings/artifacts`               | Update global and per-artifact retention rules.                                                        |
 
+`GET /api/v1/projects` returns the project ID, key, name, creation time and optional artifact
+retention settings. Read memberships and token metadata through the authorized settings endpoints.
+
+### Editing settings concurrently
+
+Read the current version before editing. Send a partial PATCH for one section and include its
+version in `expectedVersion`. Omitted fields keep their current values. Sending `[]` clears the
+specified list.
+
+| PATCH endpoint | Fields in the section                                 | Version from GET                       |
+| -------------- | ----------------------------------------------------- | -------------------------------------- |
+| `access`       | `memberships`                                         | `sectionVersions.memberships`          |
+| `access`       | `visibility` and `visibilityPolicies` share a version | `sectionVersions.visibility`           |
+| `access`       | `integrationProviders`                                | `sectionVersions.integrationProviders` |
+| `access`       | `customFieldMappings`                                 | `sectionVersions.customFieldMappings`  |
+| `artifacts`    | Retention options and `retentionPolicies`             | `retention.version`                    |
+
+For example, to clear link providers after reading version 3, send this body to
+`PATCH /api/v1/projects/{projectId}/settings/access`.
+
+```json
+{ "expectedVersion": 3, "integrationProviders": [] }
+```
+
+Independent sections can change concurrently. Supplying `expectedVersion` on an access PATCH
+requires exactly one section. Otherwise the server returns 400. A stale version returns 409
+with `ProjectSettingsConflict` and leaves stored values unchanged. Reload the section and
+reconcile the edits before submitting again.
+
+Versions start at 0 for existing unversioned sections. Each supplied list replaces the entire
+list. Legacy patches without `expectedVersion` can update multiple sections and advance their
+versions without checking for conflicts. SCIM membership changes also advance
+`sectionVersions.memberships`. Token creation and revocation leave the four versions unchanged.
+
+The API rechecks permissions when applying the update. Settings and their audit events commit
+together. A file snapshot failure rolls both back and returns 500. If PostgreSQL loses the
+commit acknowledgement, the server discards the cached permissions and reloads the project
+without replaying the write. If the database is still unavailable, access remains blocked
+until the project can be read again. After recovery, reopen the project list or settings
+to refresh the state. Check the stored values and version before retrying a request with
+a missing response. For a lost token secret, follow the
+[token recovery steps](auth-access.md#api-tokens).
+
 Integration providers map imported result metadata to external URLs. The complete setup and
 extension walkthrough is in the [integration guide](integrations.md). For example, configure Jira
 issue keys with:
@@ -220,7 +263,8 @@ issue keys with:
   "baseUrl": "https://jira.example.com/browse/",
   "suffixTemplate": "{value}",
   "encodeSuffix": true,
-  "enabled": true
+  "enabled": true,
+  "updatedAt": "2026-06-01T12:00:00Z"
 }
 ```
 
@@ -315,7 +359,7 @@ curl -s http://127.0.0.1:18080/api/v1/auth/me \
   -H "authorization: Bearer <session-token>"
 ```
 
-Create a personal token for local CLI use:
+Create a personal token for profile and token management.
 
 ```bash
 curl -s http://127.0.0.1:18080/api/v1/auth/tokens \
@@ -327,52 +371,41 @@ curl -s http://127.0.0.1:18080/api/v1/auth/tokens \
 Revoke a personal token:
 
 ```bash
-curl -s -X DELETE http://127.0.0.1:18080/api/v1/auth/tokens/<token-id> \
+curl -s -X DELETE "http://127.0.0.1:18080/api/v1/auth/tokens/<token-id>" \
   -H "authorization: Bearer <session-token>"
 ```
 
 Create a project-scoped API token:
 
 ```bash
-curl -s http://127.0.0.1:18080/api/v1/projects/<project-id>/settings/access/tokens \
+curl -s "http://127.0.0.1:18080/api/v1/projects/<project-id>/settings/access/tokens" \
   -H "authorization: Bearer <session-token>" \
-  -H "x-testhistory-actor-id: admin" \
-  -H "x-testhistory-project-scope: <project-id>" \
-  -H "x-testhistory-scopes: settings:write" \
   -H "content-type: application/json" \
-  -d '{"name":"CI upload","ownerSubject":"ci-regression","scopes":["launches:write","results:write"],"expiresAt":"2026-09-03T10:00:00.000Z"}'
+  -d '{"name":"CI upload","ownerSubject":"ci-regression","scopes":["launches:write","uploads:write","launches:read","uploads:read"]}'
 ```
 
 Read project access settings:
 
 ```bash
-curl -s http://127.0.0.1:18080/api/v1/projects/<project-id>/settings/access \
-  -H "authorization: Bearer <session-token>" \
-  -H "x-testhistory-actor-id: admin" \
-  -H "x-testhistory-project-scope: <project-id>" \
-  -H "x-testhistory-scopes: settings:read"
+curl -s "http://127.0.0.1:18080/api/v1/projects/<project-id>/settings/access" \
+  -H "authorization: Bearer <session-token>"
 ```
 
-Update artifact retention settings:
+Update artifact retention after reading `retention.version` (here, 3).
 
 ```bash
-curl -s -X PATCH http://127.0.0.1:18080/api/v1/projects/<project-id>/settings/artifacts \
+curl -s -X PATCH "http://127.0.0.1:18080/api/v1/projects/<project-id>/settings/artifacts" \
   -H "authorization: Bearer <session-token>" \
-  -H "x-testhistory-actor-id: admin" \
-  -H "x-testhistory-project-scope: <project-id>" \
-  -H "x-testhistory-scopes: settings:write" \
   -H "content-type: application/json" \
-  -d '{"attachmentRetentionDays":21,"cleanupGraceDays":7,"compressRetainedTextArtifacts":true,"deleteBinaryArtifactsAfterRetention":true}'
+  -d '{"expectedVersion":3,"attachmentRetentionDays":21,"cleanupGraceDays":7}'
 ```
 
 Upload a small Allure JSON batch into an existing launch:
 
 ```bash
-curl -s http://127.0.0.1:18080/api/v1/launches/<launch-id>/results/json \
+curl -s "http://127.0.0.1:18080/api/v1/launches/<launch-id>/results/json" \
   -H "content-type: application/json" \
-  -H "x-testhistory-actor-id: admin" \
-  -H "x-testhistory-project-scope: <project-id>" \
-  -H "x-testhistory-scopes: uploads:write" \
+  -H "authorization: Bearer <project-api-token>" \
   -d '{"files":[{"path":"sample-result.json","content":"{\"uuid\":\"sample\",\"name\":\"Sample\",\"status\":\"passed\"}"}]}'
 ```
 
@@ -418,34 +451,59 @@ payloads; Swagger remains the source of truth for the full schema of every reque
 
 ### Chunked Allure Upload
 
-1. Create a chunked upload session with
-   `POST /api/v1/launches/{launchId}/uploads/chunked`.
-2. Upload every chunk with `PUT /api/v1/uploads/{uploadId}/chunks/{index}`.
-3. Read upload session state with `GET /api/v1/uploads/{uploadId}/session` when a client needs to
-   resume or verify missing chunks.
-4. Complete the upload with `POST /api/v1/uploads/{uploadId}/complete`.
-5. Poll `GET /api/v1/uploads/{uploadId}/status` or `GET /api/v1/launches/{launchId}/ingestion/status`
-   until processing is finished.
+1. Use `POST /api/v1/launches/{launchId}/uploads/chunked` on an open launch. Save the session
+   `id` as `uploadId`. If the reply is lost, check `GET /api/v1/launches/{launchId}/ingestion/status`
+   for existing sessions before creating another.
+2. Send `PUT /api/v1/uploads/{uploadId}/chunks/{index}` for each zero-based index. Repeating
+   an accepted chunk with the same bytes is safe. Different bytes return 409.
+3. Use `GET /api/v1/uploads/{uploadId}/session` for counts, expiry and `completedJobId`.
+   Keep your own list of acknowledged indexes. See [upload modes](upload-modes.md#chunked-upload-flow)
+   for multi-file requests, limits, retries and cleanup.
+4. `POST /api/v1/uploads/{uploadId}/complete` returns 202 with `job.id` and empty `job.results`.
+   Follow `links.status` to `GET /api/v1/uploads/{jobId}/status` for the import outcome and result
+   IDs. Looking up the session ID instead reports session status, which can already be `completed`
+   while parsing is pending.
 
-The complete response returns `job.id` immediately. Result IDs are available in `job.results` and
-the upload status `results` after parsing finishes; the queued response has an empty array.
+### Worker processing and launch close
 
-Required scopes are usually `uploads:write` for mutation calls and `uploads:read,launches:read` for
-status reads.
+The worker claims queued jobs and expired leases with `POST /api/v1/uploads/jobs/claim`.
+Each item supplies `links.process` and `claim.token`. POST `{"claimToken":"<claim-token>"}`
+to `/api/v1/uploads/{jobId}/process` with the [worker credential](auth-access.md#upload-permissions).
+The lease defaults to five minutes (`leaseMs` accepts 1,000–900,000). Legacy unleased queued
+jobs still support direct processing.
+
+An expired or mismatched claim returns 409. Claim again before processing. A 409 with
+`retryable: true` means the import could not be confirmed. Retry the same job with a valid
+lease. Reprocessing a `completed` or `completed_with_errors` job returns its saved results and
+`idempotent: true`. A `failed` job needs a new upload.
+
+Close with `POST /api/v1/launches/{launchId}/close`. If a session is open or completing, or
+an import is queued or processing, expect 409 and inspect `closePipeline.pendingUploads`. Resolve
+outstanding uploads and retry close. Check `status` and `errors` even on 200. A failed
+test-case sync leaves the launch `failed`. Repeating close on a closed or failed launch reads
+its final state without repeating the sync. An archived launch returns 409.
+
+`POST /api/v1/launches/{launchId}/uploads/archive` validates manifest metadata only. Its
+`queued` status and the `uploadModes.archive.enterpriseRecommended` flag in
+`GET /api/v1/ingestion/readiness` remain for compatibility. Recognized manifests carry no
+payload, stay out of the worker queue and do not block close. Older PostgreSQL jobs without
+source metadata can still block close because their type cannot be verified. Use JSON,
+chunked uploads or the Allure adapter to import actual files.
 
 ### Allure-Compatible Uploads
 
 Allure-compatible producers can use the `/api/rs/*` and `/api/allurectl/upload` routes:
 
-1. Create or resolve a launch with `POST /api/rs/launch`.
+1. Use an existing launch ID or create one with `POST /api/rs/launch`.
 2. Create a session with `POST /api/rs/session`.
 3. Upload files with `POST /api/rs/session/{sessionId}/file`.
-4. Close the session with `POST /api/rs/session/{sessionId}/close`.
-5. Close the launch with `POST /api/rs/launch/{launchId}/close`.
+4. `POST /api/rs/session/{sessionId}/close` closes the session and attempts to close its launch.
+   If other uploads block close, finish them and retry `POST /api/rs/launch/{launchId}/close`.
 
-For one-shot CLI uploads, use `POST /api/allurectl/upload`. Project id based compatibility imports
-use `POST /api/rs/import/{projectId}`. These compatibility routes normalize Allure payloads into the
-same ingestion pipeline as the native upload endpoints.
+For one-shot adapter uploads, use `POST /api/allurectl/upload` or
+`POST /api/rs/import/{projectId}`. A call that combines upload and launch creation or closure
+requires both `uploads:write` and `launches:write`. See the
+[adapter guide](upload-modes.md#allurectl-compatibility) for recovery after a close conflict.
 
 ### Retention Cleanup
 
@@ -533,9 +591,9 @@ uses the same calls below; operators can reproduce them from Swagger, curl, or a
 - Personal tokens require `profile:read` for `GET /api/v1/auth/me`. Listing tokens also requires
   `tokens:read`. Creating and revoking tokens require `tokens:write`. Personal tokens grant no
   project permissions.
-- Project API tokens are created from project settings and should be used by CI uploads. Keep them
-  scoped to `launches:write`, `results:write`, and `uploads:write` unless the pipeline needs read
-  operations.
+- Grant CI `uploads:write` for uploads and `launches:write` for launch creation and closure.
+  Session and job reads require both `uploads:read` and `launches:read`. The
+  [verification CLI](cli.md#configuration) also reads individual results and artifacts.
 - Link providers map Allure labels and custom fields to safe external URLs. Active issue-tracker
   adapters can also create Jira, YouTrack, GitHub, or generic issues through the durable delivery
   outbox. Tracker tokens are referenced by environment-variable name and are never stored in the

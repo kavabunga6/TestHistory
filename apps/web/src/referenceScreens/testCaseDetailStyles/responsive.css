@@ -1,0 +1,300 @@
+@container tc-case-details (max-width: 720px) {
+  .tc-detail-reference-detail-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tc-detail-reference-title-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tc-detail-reference-actions {
+    justify-content: flex-start;
+  }
+
+  .tc-detail-reference-secondary {
+    gap: 6px;
+    border-left: 0;
+    padding: 8px 0 0;
+  }
+}
+
+@container case-page (max-width: 790px) {
+  .tc-detail-reference-overview {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+
+  .tc-detail-reference-overview-main {
+    min-height: max-content;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 980px) {
+  .tc-detail-reference-screen {
+    display: block;
+    height: 100%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .tc-detail-reference-list-panel {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .tc-detail-reference-list {
+    flex: 1 1 auto;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .tc-detail-reference-details {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .tc-detail-reference-detail-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tc-detail-reference-secondary {
+    border-left: 0;
+    padding: 8px 0 0;
+  }
+
+  .tc-detail-reference-overview {
+    height: auto;
+    overflow: visible;
+  }
+
+  .tc-detail-reference-title-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tc-detail-reference-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .tc-detail-reference-heading-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tc-detail-reference-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+
+  .tc-detail-reference-tabs button {
+    min-height: calc(44px + var(--th-font-heading-delta));
+  }
+
+  .tc-detail-reference-tab-panel {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .tc-detail-reference-overview-main section {
+    grid-template-columns: 1fr;
+  }
+
+  .tc-detail-reference-overview-main section > h3,
+  .tc-detail-reference-overview-main section > :not(h3) {
+    grid-column: 1;
+  }
+
+  .tc-detail-reference-overview-main section > h3 {
+    border-bottom: 0;
+    scroll-margin-top: 60px;
+  }
+
+  .tc-detail-reference-scenario-heading h3 {
+    scroll-margin-top: 60px;
+  }
+
+  .tc-detail-reference-parameter-list div {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .tc-detail-reference-list-header {
+    min-height: 56px;
+    padding: 12px;
+  }
+
+  .tc-detail-reference-filter-panel {
+    margin: 0 12px 12px;
+  }
+
+  .tc-detail-reference-filter-panel > section button {
+    min-height: 40px;
+  }
+
+  .tc-detail-reference-row {
+    padding-left: 0;
+  }
+
+  .tc-detail-reference-detail-header {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px 12px;
+  }
+
+  .tc-detail-reference-title-row {
+    order: 4;
+    gap: 5px;
+    border-top: 1px solid #eef1f5;
+    border-bottom: 0;
+    margin-top: 8px;
+    padding: 7px 0 0;
+  }
+
+  .tc-detail-reference-id {
+    display: none;
+  }
+
+  .tc-detail-reference-actions {
+    gap: 6px;
+  }
+
+  .tc-detail-reference-primary {
+    order: 1;
+    padding-top: 3px;
+  }
+
+  .tc-detail-reference-secondary {
+    order: 3;
+    gap: 5px;
+    padding-top: 7px;
+  }
+
+  .tc-detail-reference-primary p {
+    overflow: hidden;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tc-detail-reference-heading-line {
+    gap: 5px;
+    margin-top: 4px;
+  }
+
+  .tc-detail-reference-failure-summary {
+    order: 2;
+    grid-template-columns: auto minmax(0, 1fr);
+    margin-top: 6px;
+    padding: 8px;
+  }
+
+  .tc-detail-reference-failure-summary button {
+    justify-self: start;
+    grid-column: 2;
+  }
+
+  .tc-detail-reference-badges {
+    gap: 4px;
+    margin: 0;
+  }
+
+  .tc-detail-reference-badges span {
+    min-height: 20px;
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+
+  .tc-detail-reference-highlights {
+    gap: 6px 12px;
+  }
+
+  .tc-detail-reference-open-latest {
+    min-height: 24px;
+  }
+
+  .tc-detail-reference-quick-fields {
+    margin-top: 0;
+  }
+
+  .tc-detail-reference-mobile-allure-id {
+    display: block;
+    color: #536074;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+
+  .tc-detail-reference-actions .tc-detail-reference-action {
+    min-height: 36px;
+  }
+
+  .tc-detail-reference-detail-header h2 {
+    font-size: 20px;
+  }
+
+  .tc-detail-reference-step-children {
+    margin-left: 10px;
+  }
+
+  .tc-detail-reference-step-children .tc-detail-reference-step-children {
+    margin-left: 4px;
+  }
+
+  .tc-detail-reference-step-line {
+    grid-template-columns: 14px 16px 16px minmax(0, 1fr) auto auto;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .tc-detail-reference-step-expander {
+    width: 14px;
+  }
+
+  .tc-detail-reference-step-index {
+    font-size: 12px;
+  }
+
+  .tc-detail-reference-step-index-full {
+    display: none;
+  }
+
+  .tc-detail-reference-step-index-compact {
+    display: inline;
+  }
+
+  .tc-detail-reference-step-copy strong {
+    font-size: 12px;
+  }
+
+  .tc-detail-reference-step-failure {
+    margin-left: 8px;
+  }
+
+  .tc-detail-reference-step-attachment-row {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+
+  .tc-detail-reference-step-attachment-row > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .tc-detail-reference-step-attachment-row strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tc-detail-reference-step-attachment-row em {
+    display: none;
+  }
+}

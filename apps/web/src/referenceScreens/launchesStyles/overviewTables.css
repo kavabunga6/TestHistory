@@ -1,0 +1,441 @@
+.launches-reference-compact-results,
+.launches-reference-compact-text,
+.launches-reference-defect-overview-list {
+  min-width: 0;
+  display: grid;
+  gap: 0;
+  align-content: start;
+}
+
+.launches-reference-compact-results-head {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 104px;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(42px + var(--th-font-meta-delta));
+  border-bottom: 1px solid #e8edf3;
+  padding: 0 20px;
+  background: #f8fafc;
+  color: #7a8798;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.launches-reference-compact-results-head span:nth-child(n + 2) {
+  text-align: right;
+}
+
+.launches-reference-compact-results button {
+  min-width: 0;
+  min-height: calc(70px + var(--th-font-body-delta) + var(--th-font-meta-delta));
+  display: grid;
+  grid-template-areas: "copy duration status";
+  grid-template-columns: minmax(0, 1fr) 72px 104px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid #e8edf3;
+  border-radius: 0;
+  padding: 8px 20px;
+  background: transparent;
+  color: #535d6c;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.launches-reference-compact-results button:last-child {
+  border-bottom: 0;
+}
+
+.launches-reference-compact-results button:hover,
+.launches-reference-compact-results button:focus-visible {
+  background: #f7f9fc;
+  outline: 0;
+}
+
+.launches-reference-defect-overview-list button {
+  min-width: 0;
+  min-height: calc(44px + var(--th-font-body-delta) + var(--th-font-meta-delta));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid #e8edf3;
+  border-radius: 0;
+  padding: 8px 2px;
+  background: transparent;
+  color: #243044;
+  font: inherit;
+  text-align: left;
+}
+
+.launches-reference-defect-overview-head,
+.launches-reference-variables-head {
+  min-width: 0;
+  min-height: calc(30px + var(--th-font-meta-delta));
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #e8edf3;
+  color: #7a8798;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.launches-reference-defect-overview-head {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.launches-reference-variables-head {
+  min-height: calc(42px + var(--th-font-meta-delta));
+  display: grid;
+  grid-template-columns: minmax(180px, 0.34fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid #e8edf3;
+  padding: 0 20px;
+  background: #f8fafc;
+  color: #7a8798;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.launches-reference-defect-overview-list button:hover,
+.launches-reference-defect-overview-list button:focus-visible {
+  background: #f7f9fc;
+  outline: 0;
+}
+
+.launches-reference-defect-overview-list button:last-child {
+  border-bottom: 0;
+}
+
+.launches-reference-defect-overview-list button > span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.launches-reference-defect-overview-list strong,
+.launches-reference-defect-overview-list small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launches-reference-defect-overview-list strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.launches-reference-defect-overview-list small {
+  color: #687485;
+  font-size: 11px;
+}
+
+.launches-reference-defect-overview-list em {
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0 8px;
+  background: #eef2f7;
+  color: #38465a;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.launches-reference-compact-result-copy,
+.launches-reference-compact-result-duration,
+.launches-reference-compact-text span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.launches-reference-compact-result-copy {
+  grid-area: copy;
+  display: grid;
+  gap: 2px;
+}
+
+.launches-reference-compact-result-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #27364d;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.launches-reference-compact-result-copy small {
+  overflow: hidden;
+  color: #7a8798;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launches-reference-compact-result-duration {
+  grid-area: duration;
+  justify-self: end;
+  color: #657083;
+  white-space: nowrap;
+}
+
+.launches-reference-compact-results .launches-reference-status-badge {
+  grid-area: status;
+  justify-self: end;
+  min-height: calc(36px + var(--th-font-meta-delta));
+  justify-content: center;
+  border: 1px solid currentColor;
+  background: #ffffff;
+  text-transform: uppercase;
+}
+
+.launches-reference-compact-results .launches-reference-status-badge.failed {
+  background: var(--launches-status-failed-bg);
+  color: var(--launches-status-failed-text);
+}
+
+.launches-reference-compact-results .launches-reference-status-badge.broken {
+  background: var(--launches-status-broken-bg);
+  color: var(--launches-status-broken-text);
+}
+
+.launches-reference-compact-results .launches-reference-status-badge.unknown {
+  background: var(--launches-status-unknown-bg);
+  color: var(--launches-status-unknown-text);
+}
+
+.launches-reference-status-badge {
+  min-height: calc(22px + var(--th-font-meta-delta));
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.launches-reference-status-badge.failed {
+  border-color: var(--launches-status-failed-border);
+  background: var(--launches-status-failed-bg);
+  color: var(--launches-status-failed-text);
+}
+
+.launches-reference-status-badge.broken {
+  border-color: var(--launches-status-broken-border);
+  background: var(--launches-status-broken-bg);
+  color: var(--launches-status-broken-text);
+}
+
+.launches-reference-status-badge.unknown {
+  border-color: var(--launches-status-unknown-border);
+  background: var(--launches-status-unknown-bg);
+  color: var(--launches-status-unknown-text);
+}
+
+.launches-reference-status-badge.passed {
+  border-color: var(--launches-status-passed-border);
+  background: var(--launches-status-passed-bg);
+  color: var(--launches-status-passed-text);
+}
+
+.launches-reference-status-badge.skipped {
+  border-color: var(--launches-status-skipped-border);
+  background: var(--launches-status-skipped-bg);
+  color: var(--launches-status-skipped-text);
+}
+
+.launches-reference-variables {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.launches-reference-variables div {
+  min-width: 0;
+  min-height: calc(52px + var(--th-font-body-delta) + var(--th-font-meta-delta));
+  display: grid;
+  grid-template-columns: minmax(180px, 0.34fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  border-bottom: 1px solid #e8edf3;
+  border-radius: 0;
+  padding: 0 20px;
+  background: #ffffff;
+  color: #4f5968;
+  font-size: 13px;
+}
+
+.launches-reference-variables div:last-child {
+  border-bottom: 0;
+}
+
+.launches-reference-variables dt,
+.launches-reference-variables dd {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launches-reference-variables dt {
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.launches-reference-variables dd {
+  color: #526172;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.launches-reference-centered {
+  min-height: 88px;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  color: #687485;
+  font-size: 13px;
+  text-align: center;
+}
+
+.launches-reference-card-content {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  margin-top: 0;
+  padding: 0;
+}
+
+.launches-reference-defects-empty {
+  height: 100%;
+  min-height: 0;
+  align-content: center;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.launches-reference-defects-empty svg {
+  width: 40px;
+  height: 40px;
+  color: #cbd5e1;
+}
+
+.launches-reference-card-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.launches-reference-card-spacer {
+  min-height: 0;
+}
+
+.launches-reference-card-pager {
+  min-width: 0;
+  min-height: 28px;
+  display: grid;
+  grid-template-columns: minmax(58px, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid #edf1f6;
+  padding-top: 8px;
+  color: #6a7585;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.launches-reference-card-pager > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launches-reference-card-pager label {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.launches-reference-card-pager label span {
+  color: #7a8494;
+}
+
+.launches-reference-card-pager select {
+  height: 26px;
+  border: 1px solid #d7e0eb;
+  border-radius: 6px;
+  padding: 0 22px 0 8px;
+  background: #ffffff;
+  color: #324154;
+  font: inherit;
+  cursor: pointer;
+}
+
+.launches-reference-card-pager select:focus-visible {
+  border-color: #9db3cf;
+  outline: 2px solid rgb(49 95 211 / 18%);
+}
+
+.launches-reference-card-pager div {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.launches-reference-card-pager button {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid #d7e0eb;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #324154;
+  cursor: pointer;
+}
+
+.launches-reference-card-pager button:hover:not(:disabled),
+.launches-reference-card-pager button:focus-visible:not(:disabled) {
+  border-color: #b9c7d8;
+  background: #f3f6fa;
+  outline: 0;
+}
+
+.launches-reference-card-pager button:disabled {
+  color: #a6b0bf;
+  cursor: not-allowed;
+  opacity: 0.68;
+}

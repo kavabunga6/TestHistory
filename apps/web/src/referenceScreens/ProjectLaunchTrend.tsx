@@ -1,8 +1,10 @@
+import { commonText } from "../i18n/commonText.js";
+import { qualityText } from "../i18n/qualityText.js";
+import { formatResultCount } from "../localizedCounts.js";
 import { BarChart3, RefreshCw } from "lucide-react";
 
 import { getHashFromRoute } from "../workspaceRouting.js";
 import {
-  formatCount,
   formatDurationMilliseconds,
   formatLaunchSeriesCount,
   formatTrendDate
@@ -27,22 +29,22 @@ export function ProjectLaunchTrend({ trend }: { trend: Trend }) {
 
   return (
     <section
-      aria-label="Динамика запусков проекта"
+      aria-label={qualityText.projectLaunchTrends}
       className="project-launch-trend analytics-reference-trend"
     >
       <header className="project-launch-trend__heading">
         <div className="project-launch-trend__title">
           <BarChart3 aria-hidden="true" size={17} />
           <div>
-            <h2>Динамика запусков</h2>
+            <h2>{qualityText.launchTrends}</h2>
             <span>
               {trend.status === "ready"
                 ? points.length === 0
-                  ? "Запусков с результатами пока нет"
+                  ? qualityText.noLaunchesResultsYet
                   : points.length === 1
-                    ? "Один запуск с результатами"
-                    : `${formatLaunchSeriesCount(points.length)} с результатами`
-                : "Весь проект · успешность запусков"}
+                    ? qualityText.oneLaunchWithResults
+                    : qualityText.withResults(formatLaunchSeriesCount(points.length))
+                : qualityText.entireProjectLaunchPassRate}
             </span>
           </div>
         </div>
@@ -50,22 +52,22 @@ export function ProjectLaunchTrend({ trend }: { trend: Trend }) {
 
       {trend.status === "loading" ? (
         <div className="project-launch-trend__state" role="status">
-          Загружаем динамику запусков…
+          {qualityText.loadingLaunchTrends}
         </div>
       ) : trend.status === "error" ? (
         <div className="project-launch-trend__state is-error" role="alert">
-          <span>Динамика проекта не загрузилась.</span>
+          <span>{qualityText.couldntLoadProjectTrends}</span>
           <button onClick={trend.retry} type="button">
-            <RefreshCw aria-hidden="true" size={14} /> Повторить
+            <RefreshCw aria-hidden="true" size={14} /> {commonText.retry}
           </button>
         </div>
       ) : trend.status === "denied" ? (
         <div className="project-launch-trend__state" role="status">
-          Для просмотра динамики проекта нужны права на аналитику.
+          {qualityText.youNeedAnalyticsPermissionsView}
         </div>
       ) : points.length === 0 ? (
         <div className="project-launch-trend__state" role="status">
-          Тренд появится после загрузки результатов в запуски проекта.
+          {qualityText.trendsWillAppearOnceResults}
         </div>
       ) : points.length === 1 ? (
         <div className="project-launch-trend__single">
@@ -75,20 +77,20 @@ export function ProjectLaunchTrend({ trend }: { trend: Trend }) {
           <div>
             <a href={getHashFromRoute({ mode: "launch", launchId: latest!.id })}>{latest?.name}</a>
             <span>
-              {formatResultCount(latest?.metrics.count ?? 0)} · сравнение появится после следующего
-              запуска
+              {formatResultCount(latest?.metrics.count ?? 0)}{" "}
+              {qualityText.comparisonAvailableAfterNextLaunch}
             </span>
           </div>
         </div>
       ) : (
         <>
-          <nav aria-label="Запуски в динамике" className="project-launch-trend__chart">
+          <nav aria-label={qualityText.launchesOverTime} className="project-launch-trend__chart">
             {points.map((point) => {
               const rate = point.metrics.passRate;
               const percent = rate === null ? null : Math.round(rate * 100);
               return (
                 <a
-                  aria-label={`${point.name}, ${formatTrendDate(point.createdAt)}: ${percent === null ? "нет данных об успешности" : `успешность ${percent}%`}, ${formatResultCount(point.metrics.count)}`}
+                  aria-label={`${point.name}, ${formatTrendDate(point.createdAt)}: ${percent === null ? qualityText.noPassRateData : qualityText.passRate(percent)}, ${formatResultCount(point.metrics.count)}`}
                   className="project-launch-trend__point"
                   href={getHashFromRoute({ mode: "launch", launchId: point.id })}
                   key={point.id}
@@ -115,20 +117,21 @@ export function ProjectLaunchTrend({ trend }: { trend: Trend }) {
           </nav>
           <footer className="project-launch-trend__footer">
             <span>
-              Последний запуск:{" "}
+              {qualityText.latestLaunchLabel}{" "}
               <strong>{latestPercent === null ? "—" : `${latestPercent}%`}</strong>
             </span>
             {change !== null ? (
               <span className={change > 0 ? "is-better" : change < 0 ? "is-worse" : ""}>
                 {change > 0 ? "+" : ""}
-                {change} п.п. к предыдущему
+                {change} {qualityText.ppVsPrevious}
               </span>
             ) : null}
             {trend.read ? (
               <span className="project-launch-trend__durations">
-                Медиана {formatDurationMilliseconds(trend.read.metrics.p50DurationMs)} · 95-й
-                перцентиль {formatDurationMilliseconds(trend.read.metrics.p95DurationMs)} ·{" "}
-                {formatCount(trend.read.metrics.count)} результатов
+                {qualityText.median} {formatDurationMilliseconds(trend.read.metrics.p50DurationMs)}{" "}
+                {qualityText.value95thPercentile}{" "}
+                {formatDurationMilliseconds(trend.read.metrics.p95DurationMs)} ·{" "}
+                {formatResultCount(trend.read.metrics.count)}
               </span>
             ) : null}
           </footer>
@@ -146,16 +149,4 @@ function rateTone(percent: number | null): string {
       : percent < 80
         ? "is-mid"
         : "is-high";
-}
-
-function formatResultCount(count: number): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  const noun =
-    mod10 === 1 && mod100 !== 11
-      ? "результат"
-      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
-        ? "результата"
-        : "результатов";
-  return `${formatCount(count)} ${noun}`;
 }

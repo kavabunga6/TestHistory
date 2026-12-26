@@ -1,24 +1,32 @@
+import { statusText } from "../i18n/statusText.js";
+import { caseText } from "../i18n/caseText.js";
+import { commonText } from "../i18n/commonText.js";
+import { isResultQuarantined } from "../resultQuarantine.js";
 import { AlertCircle } from "lucide-react";
 
 import type { TestResult } from "../m1Workspace.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
 import { getResultDefectReferences } from "./ResultDefectReferences.js";
-import { formatHistoryDate } from "./TestCaseDetailReferenceUtils.js";
+import { formatHistoryDate } from "../resultFormatters.js";
 
 export function TestCaseQuarantineTab({ result }: { result: TestResult }) {
   return (
     <div className="tc-detail-reference-tab-panel">
       <section>
-        <h3>Карантин</h3>
-        {result.muted || result.defectMute ? (
+        <h3>{statusText.quarantine.label}</h3>
+        {isResultQuarantined(result) ? (
           <div className="tc-detail-reference-quarantine">
-            <strong>Тест помечен как приглушенный</strong>
-            <span>
-              {result.defectMute?.reason ?? "Причина будет загружена из политики карантина."}
-            </span>
+            <strong>{caseText.latestResultInQuarantine}</strong>
+            {result.latestAutomationId &&
+            (result.automations?.length ?? result.automationIds?.length ?? 0) > 1 ? (
+              <span>
+                {caseText.automatedTest} {result.latestAutomationId}
+              </span>
+            ) : null}
+            <span>{result.defectMute?.reason ?? caseText.reasonWillBeLoadedFrom}</span>
           </div>
         ) : (
-          <p className="muted">Карантинные правила не применяются.</p>
+          <p className="muted">{commonText.noQuarantineRulesApply}</p>
         )}
       </section>
     </div>
@@ -38,9 +46,9 @@ export function TestCaseDefectsTab({
   return (
     <div className="tc-detail-reference-tab-panel">
       <section>
-        <h3>Дефекты и задачи из баг-трекера</h3>
+        <h3>{commonText.defectsIssuesFromIssueTracker}</h3>
         {defects.length === 0 ? (
-          <p className="muted">Дефекты не связаны с тест-кейсом.</p>
+          <p className="muted">{caseText.noDefectsAreLinkedTest}</p>
         ) : (
           <div className="tc-detail-reference-defects">
             {defects.map((defect) => (
@@ -59,7 +67,9 @@ export function TestCaseDefectsTab({
                     <strong>{defect.id}</strong>
                   )}
                   <span>
-                    {defect.kind === "internal" ? "Внутренний дефект" : "Задача из баг-трекера"}
+                    {defect.kind === "internal"
+                      ? commonText.internalDefect
+                      : commonText.issueFromIssueTracker}
                   </span>
                 </div>
               </article>
@@ -68,10 +78,10 @@ export function TestCaseDefectsTab({
         )}
         {archivedDefects.length > 0 ? (
           <div className="tc-detail-reference-defect-history">
-            <h4>История дефектов</h4>
+            <h4>{caseText.defectHistory}</h4>
             {archivedDefects.map((defect) => (
               <span key={`${defect.id}-${defect.removedAt}`}>
-                {defect.id} · удален из активных связей {formatHistoryDate(defect.removedAt)}
+                {defect.id} {caseText.removedFromActiveLinks} {formatHistoryDate(defect.removedAt)}
               </span>
             ))}
           </div>

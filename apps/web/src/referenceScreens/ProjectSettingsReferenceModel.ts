@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { settingsText } from "../i18n/settingsText.js";
 import {
   Database,
   Eye,
@@ -9,7 +11,6 @@ import {
 } from "lucide-react";
 
 import {
-  demoProjectSettings,
   type ApiTokenScope,
   type IntegrationLinkProvider,
   type ProjectMember,
@@ -28,12 +29,12 @@ export type TokenDraft = {
 };
 
 export const tabs: Array<{ id: SettingsTab; label: string; icon: typeof ShieldCheck }> = [
-  { id: "access", label: "Доступ", icon: Users },
-  { id: "tokens", label: "API токены", icon: KeyRound },
-  { id: "visibility", label: "Видимость", icon: Eye },
-  { id: "integrations", label: "Интеграции", icon: Link2 },
-  { id: "retention", label: "Хранение", icon: Database },
-  { id: "fields", label: "Поля", icon: SlidersHorizontal }
+  { id: "access", label: commonText.access, icon: Users },
+  { id: "tokens", label: settingsText.apiTokens, icon: KeyRound },
+  { id: "visibility", label: settingsText.visibility, icon: Eye },
+  { id: "integrations", label: commonText.integrations, icon: Link2 },
+  { id: "retention", label: commonText.retention, icon: Database },
+  { id: "fields", label: commonText.fields, icon: SlidersHorizontal }
 ];
 
 export function parseSettingsTab(value: string | undefined): SettingsTab {
@@ -41,16 +42,16 @@ export function parseSettingsTab(value: string | undefined): SettingsTab {
 }
 
 export const visibilityLabels: Record<ProjectSettings["project"]["visibility"], string> = {
-  internal: "Внутренний",
-  private: "Закрытый",
-  "public-demo": "Публичная демоверсия"
+  internal: settingsText.internal,
+  private: settingsText.private,
+  "public-demo": settingsText.publicDemo
 };
 
 export const memberSourceLabels: Record<ProjectMember["source"], string> = {
-  manual: "Вручную",
+  manual: settingsText.manual,
   scim: "SCIM",
   sso: "SSO",
-  token: "Токен"
+  token: commonText.token
 };
 
 export function getProviderLinkTemplate(provider: IntegrationLinkProvider): string {
@@ -75,8 +76,8 @@ export function patchProviderLinkTemplate(
 }
 
 export const defaultTokenDraft: TokenDraft = {
-  expiresAt: "через 90 дней",
-  name: "Новый API токен",
-  owner: demoProjectSettings.members[0]?.name ?? "Владелец проекта",
+  expiresAt: "90",
+  name: commonText.newApiToken,
+  owner: "",
   scopes: ["launches:write", "results:write"]
 };

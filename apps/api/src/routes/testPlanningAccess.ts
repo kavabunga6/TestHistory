@@ -1,6 +1,5 @@
 import type { ProjectRole } from "@testhistory/contracts";
 import {
-  appendSecurityAuditEvent,
   createSecurityAuditEvent,
   type Milestone,
   type Project,
@@ -10,7 +9,7 @@ import {
 } from "@testhistory/domain";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { AppStore } from "../store.js";
-import { serializeWrites } from "../serializeWrites.js";
+import { withRunLock } from "../testManagement/runLock.js";
 import { linkedRuns } from "../testrail/linkedDetails.js";
 import {
   actorIdHeader,
@@ -52,11 +51,6 @@ export function planningProject(
 type PlanningChange =
   | { resource: TestRun | Milestone; changedCase?: TestRunCase }
   | { code: 400 | 404 | 409; message: string };
-
-// Import and grading must take the same lock outside PostgreSQL.
-export function withRunLock<T>(store: AppStore, work: () => Promise<T>) {
-  return store.driver === "postgres" ? work() : serializeWrites(store.testRuns, ["planning"], work);
-}
 
 export function createPlanningWriter(store: AppStore) {
   return async function write(
@@ -104,14 +98,10 @@ export function createPlanningWriter(store: AppStore) {
           updatedAt: event.occurredAt,
           version: 1
         });
-        return { resource, event };
+        return { resource };
       });
     const result = await withRunLock(store, apply);
     if ("code" in result) return reply.code(result.code).send({ message: result.message });
-    if (store.driver === "postgres") {
-      const events = appendSecurityAuditEvent(store.securityAuditEvents, result.event);
-      store.securityAuditEvents.splice(0, store.securityAuditEvents.length, ...events);
-    }
     const resource = result.resource;
     return reply
       .code(creating ? 201 : 200)

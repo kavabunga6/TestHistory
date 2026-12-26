@@ -1,0 +1,361 @@
+.confirm-delete-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 48%);
+}
+
+.confirm-delete-dialog,
+.quarantine-dialog {
+  width: min(420px, 100%);
+  max-height: calc(100vh - 40px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid #d7e1ee;
+  border-radius: 10px;
+  padding: 0;
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgb(15 23 42 / 18%);
+}
+
+.quarantine-dialog {
+  width: min(520px, 100%);
+}
+
+.confirm-delete-dialog header,
+.quarantine-dialog header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  border-bottom: 1px solid #e8edf3;
+  padding: 12px 16px;
+}
+
+.confirm-delete-dialog header svg,
+.quarantine-dialog header svg {
+  flex: 0 0 auto;
+  color: #b42318;
+}
+
+.confirm-delete-dialog h2,
+.confirm-delete-dialog p,
+.quarantine-dialog h2 {
+  margin: 0;
+}
+
+.confirm-delete-dialog h2,
+.quarantine-dialog h2 {
+  color: #111827;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.quarantine-dialog header span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.quarantine-dialog header small {
+  min-width: 0;
+  overflow: hidden;
+  color: #667085;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-delete-dialog__body,
+.quarantine-dialog__body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.confirm-delete-dialog p {
+  padding: 16px;
+  color: #475467;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.confirm-delete-dialog footer,
+.quarantine-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid #e8edf3;
+  padding: 12px 16px;
+  background: #f8fafc;
+}
+
+.quarantine-dialog__body {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+
+.quarantine-dialog label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quarantine-dialog input,
+.quarantine-dialog textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #cfd8e3;
+  border-radius: 6px;
+  padding: 9px 10px;
+  color: #182231;
+  font: inherit;
+  font-size: 13px;
+}
+
+.quarantine-dialog textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.quarantine-dialog input:focus,
+.quarantine-dialog textarea:focus {
+  border-color: #98b4dc;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 14%);
+  outline: 0;
+}
+
+.quarantine-dialog-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.confirm-delete-secondary,
+.confirm-delete-danger {
+  min-width: 36px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 6px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.confirm-delete-secondary {
+  border: 1px solid #cfd8e3;
+  background: #ffffff;
+  color: #344054;
+}
+
+.confirm-delete-danger {
+  border: 1px solid #d92d20;
+  background: #d92d20;
+  color: #ffffff;
+}
+
+.confirm-delete-danger:disabled {
+  border-color: #e4b2ad;
+  background: #e4b2ad;
+  cursor: not-allowed;
+}
+
+.confirm-delete-dialog:focus-visible,
+.quarantine-dialog:focus-visible,
+.attachment-viewer__dialog:focus-visible {
+  outline: 3px solid rgb(37 99 235 / 20%);
+  outline-offset: 2px;
+}
+
+.ready-pill {
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0 7px;
+  background: #e2f6ee;
+  color: #0f6b46;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.denied-pill {
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0 8px;
+  background: #fff0d9;
+  color: #8a4c00;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.workspace-body {
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  overflow: auto;
+  padding: 16px var(--workspace-page-gutter) 24px;
+}
+
+.workspace-body.reference-workspace-body {
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  background: #ffffff;
+}
+
+.workspace-body.reference-workspace-body--split {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.eyebrow {
+  color: #657487;
+  font-size: 12px;
+}
+
+.primary-column {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+}
+
+.primary-column.reference-primary-column {
+  min-height: 100%;
+  gap: 0;
+}
+
+.primary-column.reference-primary-column--split {
+  height: 100%;
+  min-height: 0;
+  align-content: stretch;
+  overflow: hidden;
+}
+
+.runtime-panel,
+.surface-state {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid #dfe5ec;
+  border-radius: 8px;
+  background: white;
+}
+
+.surface-state {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+}
+
+.surface-state span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.surface-state small {
+  color: #657487;
+  overflow-wrap: anywhere;
+}
+
+.surface-state.ready {
+  border-color: #c9eadc;
+  background: #f3fbf7;
+}
+
+.surface-state.ready svg {
+  color: #168a5b;
+}
+
+.surface-state.loading {
+  border-color: #d8e0ea;
+  background: #fbfcfe;
+}
+
+.surface-state.loading svg {
+  color: #657487;
+}
+
+.surface-state.partial {
+  border-color: #f3d08b;
+  background: #fffaf0;
+}
+
+.surface-state.partial svg {
+  color: #a15c0f;
+}
+
+.surface-state.offline {
+  border-color: #f1d1a6;
+  background: #fff9ef;
+}
+
+.surface-state.offline svg {
+  color: #b86a04;
+}
+
+.surface-state.denied {
+  border-color: #f1d1a6;
+  background: #fff9ef;
+}
+
+.surface-state.denied svg {
+  color: #8a4c00;
+}
+
+.runtime-panel {
+  padding: 14px;
+  display: grid;
+  gap: 14px;
+}
+
+.section-heading {
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.section-heading > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.eyebrow {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0;
+}

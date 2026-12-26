@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { resultText } from "../i18n/resultText.js";
+import { noun } from "../i18n/language.js";
+
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
@@ -25,7 +29,7 @@ export function getResultDiagnostic(result: TestResult): {
   const context = message && message !== cause && !repeatsTitle ? message : undefined;
 
   return {
-    cause: cause || "Причина не передана вместе с результатом",
+    cause: cause || commonText.resultDidNotIncludeReason,
     ...(context ? { context } : {}),
     lines: errorIndex >= 0 ? lines.filter((_, index) => index !== errorIndex) : lines
   };
@@ -37,12 +41,12 @@ export function ResultDiagnostics({ result }: { result: TestResult }) {
   const [showAll, setShowAll] = useState(false);
   const label =
     result.status === "skipped"
-      ? "Причина пропуска"
+      ? resultText.reasonForSkipping
       : result.status === "broken"
-        ? "Причина сбоя"
+        ? commonText.failureReason
         : result.status === "failed"
-          ? "Причина падения"
-          : "Диагностика";
+          ? commonText.testFailureReason
+          : resultText.diagnostics;
   const className = `launches-reference-trace launches-result-diagnostic is-${result.status}`;
   const copy = (
     <span className="launches-reference-trace-summary-copy">
@@ -53,7 +57,7 @@ export function ResultDiagnostics({ result }: { result: TestResult }) {
       ) : null}
       {result.trace === undefined ? (
         <span className="launches-result-diagnostic-context">
-          Проверьте шаги и вложения ниже: подробности ошибки не сохранены.
+          {resultText.noErrorDetailsWereSaved}
         </span>
       ) : null}
     </span>
@@ -73,13 +77,13 @@ export function ResultDiagnostics({ result }: { result: TestResult }) {
       <summary>
         {copy}
         <span className="launches-reference-trace-disclosure">
-          {expanded ? "Скрыть стек" : "Показать стек"}
+          {expanded ? resultText.hideStackTrace : resultText.showStackTrace}
           <ChevronDown aria-hidden="true" size={16} />
         </span>
       </summary>
       <div className="launches-reference-trace-stack">
         <div className="launches-result-diagnostic-stack-heading">
-          <span>Стек вызовов</span>
+          <span>{commonText.stackTrace}</span>
           <span>{formatLineCount(diagnostic.lines.length)}</span>
         </div>
         <div className={`launches-result-diagnostic-stack-lines ${showAll ? "is-full" : ""}`}>
@@ -90,8 +94,8 @@ export function ResultDiagnostics({ result }: { result: TestResult }) {
         {diagnostic.lines.length > STACK_PREVIEW_LINES ? (
           <button type="button" onClick={() => setShowAll((value) => !value)}>
             {showAll
-              ? "Свернуть стек"
-              : `Показать весь стек (${formatLineCount(diagnostic.lines.length)})`}
+              ? commonText.collapseStackTrace
+              : commonText.showFullStackTrace(formatLineCount(diagnostic.lines.length))}
           </button>
         ) : null}
       </div>
@@ -100,7 +104,6 @@ export function ResultDiagnostics({ result }: { result: TestResult }) {
 }
 
 function formatLineCount(count: number): string {
-  const plural = new Intl.PluralRules("ru-RU").select(count);
-  const noun = plural === "one" ? "строка" : plural === "few" ? "строки" : "строк";
-  return `${count} ${noun}`;
+  const unit = noun(count, resultText.line, resultText.linesFew, commonText.linesMany);
+  return `${count} ${unit}`;
 }

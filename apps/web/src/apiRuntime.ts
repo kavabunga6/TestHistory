@@ -1,3 +1,6 @@
+import { statusText } from "./i18n/statusText.js";
+import { commonText } from "./i18n/commonText.js";
+import { jobsText } from "./i18n/jobsText.js";
 import type {
   ApiState,
   Capabilities,
@@ -39,148 +42,156 @@ export function getRuntimeUiModel(apiState: ApiState): RuntimeUiModel {
     lifecycle: [
       {
         id: "created",
-        label: "Создан",
-        description: "Запись запуска создана и принимает результаты.",
+        label: commonText.created,
+        description: jobsText.launchBeenCreatedAcceptingResults,
         state: apiReady ? "ready" : "waiting",
-        meta: `${openLaunches} открыто`
+        meta: jobsText.open(openLaunches)
       },
       {
         id: "ingesting",
-        label: "Загрузка",
-        description: "JSON-результаты принимаются поддержанными режимами загрузки.",
+        label: jobsText.upload,
+        description: jobsText.jsonResultsAreAcceptedVia,
         state: ingestionReady ? "running" : "blocked",
         meta: summary.chunkedJson
-          ? "пакетно + чанками"
+          ? jobsText.batchAndChunked
           : summary.batchJson
-            ? "только пакетно"
-            : "не объявлено"
+            ? jobsText.batchOnly
+            : commonText.unspecifiedLowercase
       },
       {
         id: "processing",
-        label: "Обработка",
-        description: "Результаты нормализуются для запусков, кейсов и истории.",
+        label: jobsText.processing,
+        description: jobsText.resultsAreNormalizedLaunchesTest,
         state: processingReady ? "running" : "waiting",
-        meta: modules.has("test-cases")
-          ? "синхронизация кейсов готова"
-          : "синхронизация кейсов ожидает"
+        meta: modules.has("test-cases") ? jobsText.testCaseSyncReady : jobsText.testCaseSyncPending
       },
       {
         id: "quality-gate",
-        label: "Гейт качества",
-        description: "Статус запуска и дефекты готовы для оценки гейта.",
+        label: jobsText.qualityGate,
+        description: jobsText.launchStatusDefectsAreReady,
         state: modules.has("quality-gates") && apiReady ? "ready" : "waiting",
-        meta: modules.has("defects") ? "дефекты связаны" : "дефекты ожидают"
+        meta: modules.has("defects") ? jobsText.defectsLinked : jobsText.defectsPending
       },
       {
         id: "closed",
-        label: "Закрыт",
-        description: "Закрытые запуски доступны для аналитики и истории.",
+        label: statusText.closed.label,
+        description: jobsText.closedLaunchesAreAvailableAnalytics,
         state: apiReady ? "ready" : "waiting",
-        meta: `${closedLaunches} закрыто`
+        meta: jobsText.closed(closedLaunches)
       }
     ],
     pipeline: [
       {
         id: "upload",
-        label: "Прием загрузок",
-        description: "Принимает Allure-совместимые JSON пакеты или чанки.",
+        label: jobsText.uploadIntake,
+        description: jobsText.acceptsAllureCompatibleJsonBatches,
         state: ingestionReady ? "running" : "blocked",
         meta: summary.maxUploadConcurrency
-          ? `${summary.maxUploadConcurrency} параллельных загрузок`
-          : "параллельность не объявлена"
+          ? jobsText.concurrentUploads(summary.maxUploadConcurrency)
+          : jobsText.concurrencyUnspecified
       },
       {
         id: "parse",
-        label: "Разбор результатов",
-        description: "Преобразует исходные данные запуска в сущности результатов.",
+        label: jobsText.resultParsing,
+        description: jobsText.convertsRawLaunchDataInto,
         state: processingReady ? "running" : "waiting",
         meta: "ingestion.parse queue"
       },
       {
         id: "sync",
-        label: "Синхронизация кейсов",
-        description: "Дополняет кейсы данными из входящих результатов.",
+        label: jobsText.testCaseSync,
+        description: jobsText.updatesTestCasesIncomingResults,
         state: modules.has("test-cases") && apiReady ? "ready" : "waiting",
-        meta: "50 кейсов"
+        meta: jobsText.value50TestCases
       },
       {
         id: "history",
-        label: "Материализация истории",
-        description: "Обновляет историю тестов и данные для будущих разрезов качества.",
+        label: jobsText.historyMaterialization,
+        description: jobsText.updatesTestHistoryDataFuture,
         state: modules.has("test-cases") && apiReady ? "ready" : "waiting",
-        meta: "данные истории готовы"
+        meta: jobsText.historyDataReady
       },
       {
         id: "cleanup",
-        label: "Очистка артефактов",
-        description: "Готовит сохраненные файлы к выполнению политики очистки.",
+        label: jobsText.artifactCleanup,
+        description: jobsText.preparesStoredFilesScheduledCleanup,
         state: cleanupReady ? "waiting" : "blocked",
-        meta: cleanupReady ? `${summary.retentionDays} дней хранения` : "политика хранения ожидает"
+        meta: cleanupReady
+          ? jobsText.daysOfRetention(summary.retentionDays)
+          : jobsText.retentionPolicyPending
       }
     ],
     cleanup: {
-      label: cleanupReady ? "Политика очистки объявлена" : "Очистке нужна политика хранения",
+      label: cleanupReady ? jobsText.cleanupPolicyDefined : jobsText.cleanupRequiresRetentionPolicy,
       state: cleanupReady ? "ready" : "waiting",
-      retention: summary.retentionDays ? `${summary.retentionDays} дней` : "не объявлено",
-      storage: artifactsReady ? `${artifacts} артефактов в индексе` : "модуль артефактов ожидает",
-      queue: cleanupReady ? "политика готова" : "политика не объявлена"
+      retention: summary.retentionDays
+        ? jobsText.days(summary.retentionDays)
+        : commonText.unspecifiedLowercase,
+      storage: artifactsReady
+        ? jobsText.indexedArtifacts(artifacts)
+        : jobsText.artifactModulePending,
+      queue: cleanupReady ? jobsText.policyReady : jobsText.policyUnspecified
     },
     queues: [
       {
         name: "ingestion.parse",
         scope: "ingestion",
         state: ingestionReady ? "running" : "blocked",
-        detail: "Глубина очереди отражается через capabilities и bounded status projections"
+        detail: jobsText.capabilitiesLimitedStatusDataIndicate
       },
       {
         name: "launch.close",
         scope: "processing",
         state: processingReady ? "waiting" : "blocked",
-        detail: "Задачи закрытия выводятся из состояния жизненного цикла запуска"
+        detail: jobsText.launchLifecycleStatusDeterminesClosing
       },
       {
         name: "testcase.sync",
         scope: "processing",
         state: modules.has("test-cases") && apiReady ? "ready" : "waiting",
-        detail: "Готовность синхронизации кейсов берется из модулей API"
+        detail: jobsText.apiModulesReportTestCase
       },
       {
         name: "history.materialize",
         scope: "processing",
         state: modules.has("test-cases") && apiReady ? "ready" : "waiting",
-        detail: "Готовность истории тестов берется из модулей API"
+        detail: jobsText.apiModulesReportTestHistory
       },
       {
         name: "artifact.cleanup",
         scope: "cleanup",
         state: cleanupReady ? "waiting" : "blocked",
-        detail: "Очистка выполняется worker boundary; UI показывает политику и безопасные счетчики"
+        detail: jobsText.workerHandlesCleanupInterfaceDisplays
       }
     ],
     workers: [
       {
         id: "api",
         label: "API",
-        value: apiState.loading ? "проверка" : apiState.error ? "недоступен" : "доступен",
+        value: apiState.loading
+          ? jobsText.check
+          : apiState.error
+            ? jobsText.unavailable
+            : jobsText.available,
         state: apiReady ? "ready" : apiState.loading ? "waiting" : "blocked",
         detail:
           summary.apiVersion === "unknown"
-            ? "capabilities ожидаются"
+            ? jobsText.waitingForCapabilities
             : `capabilities ${summary.apiVersion}`
       },
       {
         id: "worker",
-        label: "Воркер",
-        value: "только чтение",
+        label: jobsText.worker,
+        value: commonText.readOnlyLowercase,
         state: apiReady ? "waiting" : "blocked",
-        detail: "Готовность воркера представлена безопасными capabilities и статусными проекциями"
+        detail: jobsText.safeCapabilitiesStatusDataIndicate
       },
       {
         id: "queue",
-        label: "Транспорт очередей",
-        value: "только чтение",
+        label: jobsText.queueTransport,
+        value: commonText.readOnlyLowercase,
         state: ingestionReady ? "waiting" : "blocked",
-        detail: "Очереди показаны как ограниченные диагностические статусы без runtime-секретов"
+        detail: jobsText.onlyLimitedQueueDiagnosticsAre
       }
     ]
   };

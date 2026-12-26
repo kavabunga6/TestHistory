@@ -1,3 +1,7 @@
+import { caseEditorText } from "../i18n/caseEditorText.js";
+import { commonText } from "../i18n/commonText.js";
+import { noun } from "../i18n/language.js";
+
 import { ClipboardPaste } from "lucide-react";
 import { useRef, useState } from "react";
 import { parseSteps, type ClipboardStep } from "./caseStepClipboard.js";
@@ -15,15 +19,19 @@ export function CaseStepsPaste({
   const [text, setText] = useState("");
   const parsed = parseSteps(text, remaining);
   const steps = Array.isArray(parsed) ? parsed : [];
-  const plural = new Intl.PluralRules("ru-RU").select(steps.length);
-  const unit = plural === "one" ? "шаг" : plural === "few" ? "шага" : "шагов";
+  const unit = noun(
+    steps.length,
+    caseEditorText.stepOne,
+    caseEditorText.stepFew,
+    caseEditorText.stepMany
+  );
   return (
     <>
       <button
         className="case-paste-button"
         type="button"
-        aria-label="Вставить список шагов"
-        title="Вставить список шагов из текста или таблицы"
+        aria-label={caseEditorText.pasteListSteps}
+        title={caseEditorText.pasteListStepsFromText}
         disabled={remaining <= 0}
         onClick={() => {
           dialog.current?.showModal();
@@ -31,7 +39,7 @@ export function CaseStepsPaste({
         }}
       >
         <ClipboardPaste size={16} aria-hidden="true" />
-        <span>Вставить список</span>
+        <span>{caseEditorText.pasteList}</span>
       </button>
       <dialog
         ref={dialog}
@@ -46,26 +54,25 @@ export function CaseStepsPaste({
           if (event.clipboardData.getData("text/plain")) event.stopPropagation();
         }}
       >
-        <h3 id="case-paste-title">Вставить список шагов</h3>
-        <p>
-          Одна строка — один шаг. Из таблицы скопируйте два столбца без заголовков, сначала
-          действие, затем ожидаемый результат.
-        </p>
+        <h3 id="case-paste-title">{caseEditorText.pasteListSteps}</h3>
+        <p>{caseEditorText.enterOneStepPerLine}</p>
         <textarea
           ref={input}
           rows={5}
-          aria-label="Текст или строки таблицы"
-          placeholder={"Выбрать товар\nДобавить в корзину\nПерейти к оплате"}
+          aria-label={caseEditorText.textOrTableRows}
+          placeholder={caseEditorText.selectProductAddCartProceed}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
         <div className="case-paste__preview">
           {typeof parsed === "string" && <small role="alert">{parsed}</small>}
-          {Array.isArray(parsed) && !steps.length && <p>Здесь появится предпросмотр шагов.</p>}
+          {Array.isArray(parsed) && !steps.length && (
+            <p>{caseEditorText.previewStepsWillAppearHere}</p>
+          )}
           {steps.length > 0 && (
             <>
               <strong role="status">
-                Добавим {steps.length} {unit} в конец
+                {caseEditorText.add} {steps.length} {unit} {caseEditorText.toTheEnd}
               </strong>
               <ol>
                 {steps.map(({ action, expected }, index) => (
@@ -80,7 +87,7 @@ export function CaseStepsPaste({
         </div>
         <div className="case-paste__actions">
           <button type="button" onClick={() => dialog.current?.close()}>
-            Отмена
+            {commonText.cancel}
           </button>
           <button
             type="button"
@@ -91,7 +98,7 @@ export function CaseStepsPaste({
               onInsert(steps);
             }}
           >
-            Вставить шаги
+            {caseEditorText.insertSteps}
           </button>
         </div>
       </dialog>

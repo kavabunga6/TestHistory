@@ -1,4 +1,6 @@
-﻿import {
+import { commonText } from "./i18n/commonText.js";
+import { historyText } from "./i18n/historyText.js";
+import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
@@ -7,105 +9,112 @@
   GitBranch,
   ShieldCheck
 } from "lucide-react";
-
 import type { ApiState } from "./api.js";
 import type {
   TestCaseHistoryCompareAvailability,
   TestCaseHistoryCompareChange,
   TestCaseHistoryComparePage,
-  TestCaseHistoryComparePermissionAudit,
-  TestCaseHistoryCompareScope,
-  TestCaseHistoryCompareValue,
-  TestResult
-} from "./m1Workspace.js";
-import {
-  EmptyState,
-  formatListCount,
-  ListReadinessPanel,
-  ReadOnlyAction,
-  StatusBadge
-} from "./workspaceCommon.js";
+  TestCaseHistoryCompareScope
+} from "./m1WorkspaceTypes.js";
+import { EmptyState, formatListCount, StatusBadge } from "./workspaceCommon.js";
 import { formatAuditDate } from "./workspaceDate.js";
 import {
   HistoryComparePermissionAuditInvariantPanel,
   HistoryComparePermissionAuditPanel
 } from "./HistoryCompareAudit.js";
+import {
+  containsSensitiveHistoryCompareText,
+  getCompareDisplayValue,
+  hiddenHistoryFields,
+  historyCompareDenied,
+  safeHistoryText
+} from "./historyCompareValues.js";
+
 export function TestCaseHistoryCompare({
   apiState,
-  result
+  compare
 }: {
   apiState: ApiState;
-  result: TestResult;
+  compare: TestCaseHistoryComparePage;
 }) {
-  const compare = result.historyCompare;
-  const availability = getHistoryCompareAvailability(apiState, compare);
-  const canRenderComparePage =
-    compare !== undefined &&
-    availability.state !== "denied" &&
-    availability.state !== "loading" &&
-    availability.state !== "error";
-  const renderedChanges = compare?.changes.slice(0, compare.limit) ?? [];
+  if (apiState.denied) return null;
+  const state = historyCompareDenied(compare)
+    ? "denied"
+    : apiState.loading
+      ? "loading"
+      : apiState.error !== undefined
+        ? "error"
+        : (compare.availability?.state ?? "ready");
+  const unavailable = state === "denied" || state === "loading" || state === "error";
+  const hidden = unavailable ? new Set<string>() : hiddenHistoryFields(compare);
+  const changes = unavailable ? [] : compare.changes.slice(0, Math.max(0, compare.limit));
 
   return (
     <section
       className="detail-section history-compare"
-      aria-label="Selected test case history compare"
+      aria-label={historyText.historyComparisonSelectedTestCase}
     >
       <div className="history-compare-title">
         <div>
-          <h3>Сравнение истории</h3>
-          <p>Постраничный diff истории выбранного тест-кейса.</p>
+          <h3>{historyText.changesBetweenLaunches}</h3>
+          <p>{historyText.showingComparisonPageSelectedTest}</p>
         </div>
-        <ReadOnlyAction icon={<GitBranch size={16} />} label="Сравнение из read model" />
+        <span className="readonly-action">
+          <GitBranch size={16} />
+          {historyText.readOnlyComparison}
+        </span>
       </div>
-      <HistoryCompareStateNotice apiState={apiState} availability={availability} />
-      {!canRenderComparePage ? (
-        <HistoryCompareUnavailableState
-          audit={compare?.permissionAudit}
-          availability={availability}
-          scope={compare?.scope}
-          showScope={availability.state === "denied"}
-        />
+      <HistoryCompareStateNotice state={state} apiError={apiState.error} />
+      {unavailable ? (
+        <div className="history-compare-unavailable">
+          {state === "denied" && (
+            <>
+              <HistoryCompareScopePanel scope={compare.scope} denied />
+              <HistoryComparePermissionAuditPanel audit={compare.permissionAudit} denied />
+              {compare.availability?.reason === "insufficient_scope" && (
+                <small>{historyText.insufficientPermissionsToCompare}</small>
+              )}
+            </>
+          )}
+          {state === "loading" && !compare.permissionAuditInvariant && (
+            <HistoryComparePermissionAuditInvariantPanel loading invariant={undefined} />
+          )}
+        </div>
       ) : (
         <>
-          <HistoryComparePoints compare={compare} />
-          <HistoryCompareScopePanel scope={compare.scope} />
+          <HistoryComparePoints compare={compare} hidden={hidden} />
+          {compare.scope && <HistoryCompareScopePanel scope={compare.scope} hidden={hidden} />}
           <HistoryComparePermissionAuditPanel audit={compare.permissionAudit} />
           <HistoryComparePermissionAuditInvariantPanel
             invariant={compare.permissionAuditInvariant}
-            loading={apiState.loading && compare.permissionAuditInvariant === undefined}
           />
-          {availability.state === "partial" ? (
-            <HistoryComparePartialPanel availability={availability} scope={compare.scope} />
-          ) : null}
-          <ListReadinessPanel
-            rendered={renderedChanges.length}
-            scope="History compare changes"
-            states={{
-              filter: "ready",
-              pagination: "ready",
-              search: "ready",
-              sort: "ready"
-            }}
-            total={compare.total}
-          />
-          {renderedChanges.length === 0 ? (
+          {state === "partial" && (
+            <HistoryComparePartialPanel availability={compare.availability} scope={compare.scope} />
+          )}
+          {changes.length === 0 ? (
             <EmptyState
-              title="Между сравниваемыми запусками нет изменений"
-              copy="Статус, длительность, повторы, нестабильность, параметры и детали статуса не изменились."
+              title={historyText.noChangesBetweenSelectedLaunches}
+              copy={historyText.statusDurationRetriesFlakinessParameters}
             />
           ) : (
             <div className="history-compare-list">
-              {renderedChanges.map((change) => (
-                <HistoryCompareChangeRow change={change} key={change.id} />
+              {changes.map((change) => (
+                <HistoryCompareChangeRow
+                  change={change}
+                  key={change.id}
+                  masked={hidden.has(change.field)}
+                />
               ))}
             </div>
           )}
           <div className="history-compare-footer">
-            <span>{formatComparePageRange(compare, renderedChanges.length)}</span>
-            {compare.hasMore ? (
-              <ReadOnlyAction icon={<ChevronDown size={16} />} label="Следующая страница в API" />
-            ) : null}
+            <span>{formatComparePageRange(compare, changes.length)}</span>
+            {compare.hasMore && (
+              <span className="readonly-action">
+                <ChevronDown size={16} />
+                {historyText.anotherPageComparisonResultsAvailable}
+              </span>
+            )}
           </div>
         </>
       )}
@@ -113,158 +122,62 @@ export function TestCaseHistoryCompare({
   );
 }
 
-function getHistoryCompareAvailability(
-  apiState: ApiState,
-  compare: TestCaseHistoryComparePage | undefined
-): TestCaseHistoryCompareAvailability {
-  if (compare?.availability !== undefined) {
-    return compare.availability;
-  }
-
-  if (compare === undefined) {
-    if (apiState.loading) {
-      return {
-        state: "loading",
-        title: "Сравнение истории загружается",
-        message: "Ждем данные сравнения с учетом прав доступа, выбранный кейс остается видимым."
-      };
-    }
-
-    if (apiState.error !== undefined) {
-      return {
-        state: "error",
-        title: "Сравнение истории недоступно",
-        message:
-          "Строки сравнения недоступны, потому что API не вернул страницу сравнения для выбранного кейса."
-      };
-    }
-
-    return {
-      state: "empty",
-      title: "Записей сравнения пока нет",
-      message: "В текущей read-модели для выбранного кейса нет постраничного ответа сравнения."
-    };
-  }
-
-  if (compare.total === 0 && compare.changes.length === 0) {
-    return {
-      state: "empty",
-      title: "Между сравниваемыми запусками нет изменений",
-      message:
-        "Статус, длительность, повторы, нестабильность, параметры и детали статуса не изменились."
-    };
-  }
-
-  return { state: "ready" };
-}
-
 function HistoryCompareStateNotice({
-  apiState,
-  availability
+  state,
+  apiError
 }: {
-  apiState: ApiState;
-  availability: TestCaseHistoryCompareAvailability;
+  state: TestCaseHistoryCompareAvailability["state"];
+  apiError: string | undefined;
 }) {
-  if (availability.state === "denied") {
+  if (state === "denied") {
     return (
-      <section className="surface-state denied" aria-label="history compare denied state">
+      <section className="surface-state denied" aria-label={historyText.noPermissionToCompare}>
         <ShieldCheck size={17} />
         <span>
-          <strong>
-            {localizeHistoryCompareTitle(availability.title, "Доступ к сравнению истории запрещен")}
-          </strong>
-          <small>{safeCompareAvailabilityMessage(availability)}</small>
+          <strong>{historyText.accessHistoryComparisonDenied}</strong>
+          <small>{historyText.userOrProjectPermissionsPrevent}</small>
         </span>
       </section>
     );
   }
-
-  if (availability.state === "loading" || apiState.loading) {
+  if (state === "loading") {
     return (
-      <section className="surface-state loading" aria-label="history compare loading state">
+      <section className="surface-state loading" role="status">
         <Clock3 size={17} />
-        <span>
-          <strong>
-            {localizeHistoryCompareTitle(availability.title, "Сравнение истории загружается")}
-          </strong>
-          <small>{safeCompareAvailabilityMessage(availability)}</small>
-        </span>
+        <strong>{historyText.loadingHistoryComparison}</strong>
       </section>
     );
   }
-
-  if (availability.state === "error" || apiState.error !== undefined) {
-    const offline = apiState.error?.toLowerCase().includes("fetch") ?? false;
-
+  if (state === "error") {
     return (
-      <section className="surface-state offline" aria-label="history compare offline state">
+      <section className="surface-state offline" role="alert">
         <AlertTriangle size={17} />
         <span>
           <strong>
-            {apiState.error !== undefined
-              ? offline
-                ? "API недоступен"
-                : "Ошибка API"
-              : localizeHistoryCompareTitle(availability.title, "Сравнение истории недоступно")}
+            {apiError === undefined
+              ? historyText.historyComparisonUnavailable
+              : apiError.toLowerCase().includes("fetch")
+                ? commonText.apiUnavailable
+                : commonText.apiError}
           </strong>
-          <small>{safeCompareAvailabilityMessage(availability)}</small>
+          <small>{historyText.comparisonRowsAreUnavailableTry}</small>
         </span>
       </section>
     );
   }
-
-  if (availability.state === "partial") {
+  if (state === "partial") {
     return (
-      <section className="surface-state partial" aria-label="history compare partial state">
+      <section className="surface-state partial" aria-label={historyText.partialComparison}>
         <AlertTriangle size={17} />
-        <span>
-          <strong>
-            {localizeHistoryCompareTitle(availability.title, "Сравнение истории частично доступно")}
-          </strong>
-          <small>{safeCompareAvailabilityMessage(availability)}</small>
-        </span>
+        <strong>{historyText.historyComparisonPartiallyAvailable}</strong>
       </section>
     );
   }
-
   return (
-    <section className="surface-state ready" aria-label="history compare ready state">
+    <section className="surface-state ready" aria-label={historyText.comparisonStatus}>
       <CheckCircle2 size={17} />
-      <span>
-        <strong>Сравнение истории готово</strong>
-        <small>Данные сравнения показаны из read-модели выбранного кейса.</small>
-      </span>
+      <strong>{historyText.historyComparisonReady}</strong>
     </section>
-  );
-}
-
-function HistoryCompareUnavailableState({
-  audit,
-  availability,
-  scope,
-  showScope
-}: {
-  audit: TestCaseHistoryComparePermissionAudit | undefined;
-  availability: TestCaseHistoryCompareAvailability;
-  scope: TestCaseHistoryCompareScope | undefined;
-  showScope: boolean;
-}) {
-  return (
-    <div className="history-compare-unavailable">
-      {showScope ? <HistoryCompareScopePanel scope={scope} /> : null}
-      {showScope ? <HistoryComparePermissionAuditPanel audit={audit} /> : null}
-      <EmptyState
-        title={
-          availability.title !== undefined
-            ? localizeHistoryCompareTitle(availability.title, availability.title)
-            : historyCompareFallbackTitle(availability.state)
-        }
-        copy={safeCompareAvailabilityMessage(availability)}
-      />
-      {availability.reason !== undefined && !containsSensitiveCompareText(availability.reason) ? (
-        <small>Причина: {availability.reason}</small>
-      ) : null}
-    </div>
   );
 }
 
@@ -272,133 +185,30 @@ function HistoryComparePartialPanel({
   availability,
   scope
 }: {
-  availability: TestCaseHistoryCompareAvailability;
+  availability: TestCaseHistoryCompareAvailability | undefined;
   scope: TestCaseHistoryCompareScope | undefined;
 }) {
-  const unavailable = availability.unavailable?.filter(
-    (item) => !containsSensitiveCompareText(item)
+  const fields = new Set(
+    [
+      ...(availability?.unavailable ?? []),
+      ...(scope?.redactionApplied ? scope.redactedFields : [])
+    ].filter((field) => !containsSensitiveHistoryCompareText(field))
   );
-  const fields =
-    unavailable !== undefined && unavailable.length > 0 ? unavailable : ["restricted fields"];
-  const redactedFields = scope?.redactionApplied === true ? scope.redactedFields : [];
-
   return (
-    <div className="history-compare-partial" aria-label="Partial history compare data">
+    <div className="history-compare-partial" aria-label={historyText.unavailableComparisonFields}>
       <AlertTriangle size={16} />
       <span>
-        <strong>Часть данных недоступна</strong>
-        <small>{safeCompareAvailabilityMessage(availability)}</small>
+        <strong>{historyText.someDataIsUnavailable}</strong>
+        <small>{historyText.someComparisonFieldsAreUnavailable}</small>
       </span>
       <div>
-        {fields.map((field) => (
+        {Array.from(fields, (field) => (
           <code className="redacted" key={field}>
             {field}
           </code>
         ))}
-        {redactedFields.map((field) => (
-          <code className="redacted" key={`redacted-${field}`}>
-            redacted: {field}
-          </code>
-        ))}
       </div>
     </div>
-  );
-}
-
-function safeCompareAvailabilityMessage(availability: TestCaseHistoryCompareAvailability): string {
-  const message = availability.message?.trim();
-
-  if (message !== undefined && message.length > 0 && !containsSensitiveCompareText(message)) {
-    return localizeHistoryCompareMessage(message);
-  }
-
-  if (availability.state === "denied") {
-    return "У этого автора или проекта нет доступа к расширенному сравнению истории.";
-  }
-
-  if (availability.state === "partial") {
-    return "Часть полей сравнения недоступна или скрыта правами.";
-  }
-
-  if (availability.state === "loading") {
-    return "Ждем данные сравнения с учетом прав доступа, выбранный кейс остается видимым.";
-  }
-
-  if (availability.state === "error") {
-    return "Строки сравнения недоступны, потому что API не вернул страницу сравнения для выбранного кейса.";
-  }
-
-  if (availability.state === "empty") {
-    return "В текущей read-модели для выбранного кейса нет постраничного ответа сравнения.";
-  }
-
-  return "Данные сравнения показаны из read-модели выбранного кейса.";
-}
-
-function localizeHistoryCompareTitle(title: string | undefined, fallback: string): string {
-  if (title === undefined || title.trim().length === 0) {
-    return fallback;
-  }
-
-  const knownTitles: Record<string, string> = {
-    "History compare access denied": "Доступ к сравнению истории запрещен",
-    "History compare partially available": "Сравнение истории частично доступно",
-    "History compare unavailable": "Сравнение истории недоступно",
-    "Loading history compare": "Сравнение истории загружается",
-    "No changes between compared launches": "Между сравниваемыми запусками нет изменений",
-    "No compare records yet": "Записей сравнения пока нет"
-  };
-
-  return knownTitles[title] ?? title;
-}
-
-function localizeHistoryCompareMessage(message: string): string {
-  const knownMessages: Record<string, string> = {
-    "This actor or project scope cannot read enriched history compare data.":
-      "У этого автора или проекта нет доступа к расширенному сравнению истории.",
-    "Some enriched compare fields are unavailable or hidden by permission.":
-      "Часть полей сравнения недоступна или скрыта правами.",
-    "Waiting for permission-scoped compare data while the selected case remains visible.":
-      "Ждем данные сравнения с учетом прав доступа, выбранный кейс остается видимым.",
-    "Compare rows are unavailable because the API did not return the selected-case compare page.":
-      "Строки сравнения недоступны, потому что API не вернул страницу сравнения для выбранного кейса.",
-    "The selected case has no paged compare response in the current read model.":
-      "В текущей read-модели для выбранного кейса нет постраничного ответа сравнения.",
-    "Status, duration, retry, flaky, parameters, and status details are unchanged.":
-      "Статус, длительность, повторы, нестабильность, параметры и детали статуса не изменились."
-  };
-
-  return knownMessages[message] ?? message;
-}
-
-function historyCompareFallbackTitle(state: TestCaseHistoryCompareAvailability["state"]): string {
-  if (state === "denied") {
-    return "Доступ к сравнению истории запрещен";
-  }
-  if (state === "loading") {
-    return "Сравнение истории загружается";
-  }
-  if (state === "error") {
-    return "Сравнение истории недоступно";
-  }
-  if (state === "empty") {
-    return "Записей сравнения пока нет";
-  }
-  if (state === "partial") {
-    return "Часть данных сравнения недоступна";
-  }
-
-  return "Сравнение истории готово";
-}
-
-function containsSensitiveCompareText(value: string): boolean {
-  return (
-    /[A-Za-z]:\\|\\\\|\/Users\/|\/home\/|\/var\/|\/tmp\/|Downloads/i.test(value) ||
-    /\b(authorization|bearer|password|secret|token|api[-_ ]?key|raw-sensitive|storage[-_ ]?key|storage[-_ ]?ref|signed[-_ ]?url)\b/i.test(
-      value
-    ) ||
-    /https?:\/\/\S*(?:[?&](?:token|signature|x-amz-signature|sig|key|secret)=)/i.test(value) ||
-    /(?:s3|gs|az|azure|minio|storage|blob):\/\//i.test(value)
   );
 }
 
@@ -407,95 +217,140 @@ function formatComparePageRange(
   renderedChanges: number
 ): string {
   if (compare.total === 0 || renderedChanges === 0) {
-    return "На этой странице нет изменений";
+    return historyText.noChangesOnPage;
   }
 
-  return `Изменения ${formatListCount(compare.offset + 1)}-${formatListCount(
-    compare.offset + renderedChanges
-  )} из ${formatListCount(compare.total)}`;
+  return historyText.changesOf(
+    formatListCount(compare.offset + 1),
+    formatListCount(compare.offset + renderedChanges),
+    formatListCount(compare.total)
+  );
 }
 
-function HistoryComparePoints({ compare }: { compare: TestCaseHistoryComparePage }) {
+function HistoryComparePoints({
+  compare,
+  hidden
+}: {
+  compare: TestCaseHistoryComparePage;
+  hidden: Set<string>;
+}) {
   return (
-    <div className="history-compare-points" aria-label="Сравниваемые запуски">
-      <HistoryComparePoint label="Предыдущий" point={compare.from} />
-      <HistoryComparePoint label="Текущий" point={compare.to} />
+    <div className="history-compare-points" aria-label={historyText.launchesBeingCompared}>
+      <HistoryComparePoint label={historyText.previous} point={compare.from} hidden={hidden} />
+      <HistoryComparePoint label={historyText.current} point={compare.to} hidden={hidden} />
     </div>
   );
 }
 
-function formatIdentityChangedAt(value: string): string {
-  return formatAuditDate(value);
-}
-
 function HistoryComparePoint({
   label,
+  hidden,
   point
 }: {
   label: string;
+  hidden: Set<string>;
   point: TestCaseHistoryComparePage["from"];
 }) {
   return (
     <article>
       <span>{label}</span>
-      <strong>{point.launchName}</strong>
-      <small>{formatIdentityChangedAt(point.startedAt)}</small>
+      <strong>{hidden.has("launchName") ? "[redacted]" : safeHistoryText(point.launchName)}</strong>
+      {!hidden.has("startedAt") && (
+        <small>{safeHistoryText(formatAuditDate(point.startedAt))}</small>
+      )}
       <div>
-        <StatusBadge status={point.status} />
-        <span>{point.duration}</span>
-        <span>{point.retry} повторов</span>
-        <span>{point.flaky ? "нестабилен" : "стабилен"}</span>
-        {point.branch !== undefined ? <span>{point.branch}</span> : null}
-        {point.build !== undefined ? <span>{point.build}</span> : null}
-        {point.executor !== undefined ? <span>{point.executor}</span> : null}
+        {!hidden.has("status") && <StatusBadge status={point.status} />}
+        {!hidden.has("duration") && <span>{safeHistoryText(point.duration)}</span>}
+        {!hidden.has("retry") && (
+          <span>
+            {point.retry} {historyText.retries}
+          </span>
+        )}
+        {!hidden.has("flaky") && <span>{point.flaky ? commonText.flaky : historyText.stable}</span>}
+        {(["branch", "build", "executor"] as const).map((field) => {
+          const value = point[field];
+          return value !== undefined && !hidden.has(field) ? (
+            <span key={field}>{safeHistoryText(value)}</span>
+          ) : null;
+        })}
       </div>
     </article>
   );
 }
 
-function HistoryCompareScopePanel({ scope }: { scope: TestCaseHistoryCompareScope | undefined }) {
-  const permissionText =
-    scope?.permission === "denied"
-      ? "Доступ запрещен"
-      : scope?.permission === "redacted"
-        ? "Чтение разрешено с редакцией"
-        : "Чтение разрешено";
-  const redactionText =
-    scope?.redactionApplied === true
-      ? `Редакция применена: ${scope.redactedFields.join(", ") || "скрытые значения"}`
-      : "Редакция не применялась";
+function HistoryCompareScopePanel({
+  scope,
+  hidden,
+  denied = false
+}: {
+  scope: TestCaseHistoryCompareScope | undefined;
+  hidden?: Set<string>;
+  denied?: boolean;
+}) {
+  const permissionText = denied
+    ? historyText.accessDenied
+    : scope?.permission === "redacted"
+      ? historyText.readAccessGrantedRedactions
+      : historyText.readAccessGranted;
+  const redactionText = denied
+    ? commonText.hiddenByPermissions
+    : scope?.redactionApplied === true
+      ? historyText.redactedFields(
+          scope.redactedFields
+            .filter((field) => !containsSensitiveHistoryCompareText(field))
+            .join(", ") || commonText.hiddenValues
+        )
+      : historyText.noRedactionsApplied;
 
   return (
-    <div className="history-compare-scope" aria-label="History compare permission scope">
+    <div className="history-compare-scope" aria-label={historyText.historyComparisonPermissions}>
       <article>
-        <span>Автор сравнения</span>
-        <strong>{formatCompareValue(scope?.actor ?? "system")}</strong>
+        <span>{historyText.comparisonActor}</span>
+        <strong>
+          {denied
+            ? commonText.hiddenByPermissions
+            : getCompareDisplayValue(scope?.actor ?? commonText.unspecified, hidden?.has("actor"))
+                .text}
+        </strong>
       </article>
       <article>
-        <span>Проект</span>
-        <strong>{formatCompareValue(scope?.project ?? "Текущий проект")}</strong>
+        <span>{commonText.project}</span>
+        <strong>
+          {denied
+            ? commonText.hiddenByPermissions
+            : getCompareDisplayValue(
+                scope?.project ?? commonText.currentProject,
+                hidden?.has("project")
+              ).text}
+        </strong>
       </article>
       <article>
-        <span>Права доступа</span>
+        <span>{commonText.accessPermissions}</span>
         <strong>{permissionText}</strong>
       </article>
       <article>
-        <span>Редакция</span>
+        <span>{commonText.redaction}</span>
         <strong>{redactionText}</strong>
       </article>
     </div>
   );
 }
 
-function HistoryCompareChangeRow({ change }: { change: TestCaseHistoryCompareChange }) {
-  const before = getCompareDisplayValue(change.before);
-  const after = getCompareDisplayValue(change.after);
+function HistoryCompareChangeRow({
+  change,
+  masked
+}: {
+  change: TestCaseHistoryCompareChange;
+  masked: boolean;
+}) {
+  const before = getCompareDisplayValue(change.before, masked);
+  const after = getCompareDisplayValue(change.after, masked);
 
   return (
     <article className={`impact-${change.impact}`}>
       <AlertTriangle size={16} />
       <span>
-        <strong>{formatCompareChangeLabel(change.label)}</strong>
+        <strong>{formatCompareChangeLabel(change.field)}</strong>
         <small>{formatCompareField(change.field)}</small>
       </span>
       <code className={before.className}>{before.text}</code>
@@ -508,66 +363,43 @@ function HistoryCompareChangeRow({ change }: { change: TestCaseHistoryCompareCha
 
 function formatCompareImpact(impact: TestCaseHistoryCompareChange["impact"]): string {
   if (impact === "high") {
-    return "высокое влияние";
+    return historyText.highImpact;
   }
   if (impact === "medium") {
-    return "среднее влияние";
+    return historyText.mediumImpact;
   }
 
-  return "низкое влияние";
+  return historyText.lowImpact;
 }
 
-function formatCompareChangeLabel(label: string): string {
-  const labels: Record<string, string> = {
-    "Branch and build changed": "Изменились ветка и сборка",
-    "Defect signature changed": "Изменилась сигнатура дефекта",
-    "Duration changed": "Изменилась длительность",
-    "Executor changed": "Изменился исполнитель",
-    "Labels changed": "Изменились метки",
-    "Parameters changed": "Изменились параметры",
-    "Retry policy changed": "Изменилась политика повторов",
-    "Status changed": "Изменился статус",
-    "Status details changed": "Изменились детали статуса"
+function formatCompareChangeLabel(field: TestCaseHistoryCompareChange["field"]): string {
+  const labels: Record<TestCaseHistoryCompareChange["field"], string> = {
+    branchBuild: historyText.branchAndBuildChanged,
+    defectSignature: historyText.defectSignatureChanged,
+    duration: historyText.durationChanged,
+    executor: historyText.executorChanged,
+    flaky: historyText.flakinessFlagChanged,
+    labels: historyText.labelsChanged,
+    parameters: historyText.parametersChanged,
+    retry: historyText.retryPolicyChanged,
+    status: historyText.statusChanged,
+    statusDetails: historyText.statusDetailsChanged
   };
-
-  return labels[label] ?? label;
-}
-
-function formatCompareValue(value: TestCaseHistoryCompareValue): string {
-  return getCompareDisplayValue(value).text;
-}
-
-function getCompareDisplayValue(value: TestCaseHistoryCompareValue): {
-  text: string;
-  className?: string;
-} {
-  if (typeof value === "string") {
-    return { text: value };
-  }
-
-  if (value.state === "denied") {
-    return { text: "Скрыто правами", className: "redacted" };
-  }
-
-  if (value.state === "redacted") {
-    return { text: "[redacted]", className: "redacted" };
-  }
-
-  return { text: value.text ?? "Нет значения" };
+  return labels[field];
 }
 
 function formatCompareField(field: TestCaseHistoryCompareChange["field"]): string {
   const labels: Record<TestCaseHistoryCompareChange["field"], string> = {
-    branchBuild: "Ветка и сборка",
-    defectSignature: "Сигнатура дефекта",
-    duration: "Длительность",
-    executor: "Исполнитель",
-    flaky: "Признак нестабильности",
-    labels: "Метки",
-    parameters: "Параметры",
-    retry: "Политика повторов",
-    status: "Статус",
-    statusDetails: "Детали статуса"
+    branchBuild: historyText.branchAndBuild,
+    defectSignature: historyText.defectSignature,
+    duration: commonText.duration,
+    executor: commonText.assignee,
+    flaky: historyText.flakinessFlag,
+    labels: commonText.labels,
+    parameters: commonText.parameters,
+    retry: historyText.retryPolicy,
+    status: commonText.status,
+    statusDetails: historyText.statusDetails
   };
 
   return labels[field];

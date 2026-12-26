@@ -1,0 +1,50 @@
+.projection-state-message {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e7ecf2;
+  border-radius: 8px;
+  background: white;
+  padding: 10px;
+}
+
+.projection-state-message svg {
+  color: #657487;
+}
+
+.projection-state-message span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.projection-state-message small {
+  color: #657487;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.section-heading.compact {
+  min-height: 0;
+  align-items: center;
+}
+
+.section-heading.compact h3 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.section-heading.compact > span:not(.gate-status) {
+  min-width: 30px;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dfe5ec;
+  border-radius: 999px;
+  background: white;
+  color: #253142;
+  font-weight: 700;
+}

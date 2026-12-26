@@ -1,8 +1,13 @@
+import type { CurrentUser } from "./auth.js";
+import { commonText } from "./i18n/commonText.js";
+import { locale } from "./i18n/language.js";
+import { settingsText } from "./i18n/settingsText.js";
 import type {
   ApiTokenScope,
   ApiTokenStatus,
   CustomFieldMapping,
   IntegrationLinkProvider,
+  ProjectAccessChange,
   ProjectApiToken,
   ProjectArtifactRetention,
   ProjectMember,
@@ -13,228 +18,14 @@ import type {
   RetentionPolicy,
   VisibilityPolicy
 } from "./projectSettingsTypes.js";
-import { fetchForUi, readJsonForUi, requireOkForUi } from "./userFacingErrors.js";
+import {
+  fetchForUi,
+  readJsonForUi,
+  requireOkForUi,
+  UserFacingRequestError
+} from "./userFacingErrors.js";
 export type * from "./projectSettingsTypes.js";
 export { roleLabels, tokenScopeLabels } from "./projectSettingsTypes.js";
-export const demoProjectSettings: ProjectSettings = {
-  project: {
-    id: "project-1",
-    key: "WS",
-    name: "Web Sandbox",
-    visibility: "private"
-  },
-  owners: ["Анна QA", "Platform Admin"],
-  members: [
-    {
-      email: "anna.qa@example.test",
-      id: "user-anna",
-      lastActive: "сегодня, 12:10",
-      name: "Анна QA",
-      role: "owner",
-      source: "manual",
-      status: "active"
-    },
-    {
-      email: "checkout-lead@example.test",
-      id: "user-checkout",
-      lastActive: "сегодня, 11:42",
-      name: "Лид Checkout",
-      role: "maintainer",
-      source: "sso",
-      status: "active"
-    },
-    {
-      email: "ci-regression@example.test",
-      id: "svc-ci",
-      lastActive: "3 мин назад",
-      name: "CI регрессия",
-      role: "ci",
-      source: "token",
-      status: "active"
-    },
-    {
-      email: "observer@example.test",
-      id: "user-observer",
-      lastActive: "вчера, 18:20",
-      name: "Наблюдатель",
-      role: "viewer",
-      source: "scim",
-      status: "active"
-    }
-  ],
-  apiTokens: [
-    {
-      createdAt: "30 мая, 05:40",
-      expiresAt: "30 августа, 05:40",
-      id: "tok-live-regression",
-      lastUsedAt: "3 мин назад",
-      name: "Загрузка регрессии",
-      owner: "CI регрессия",
-      prefix: "th_live_83f4",
-      scopes: ["launches:write", "results:write", "artifacts:read"],
-      status: "active"
-    },
-    {
-      createdAt: "28 мая, 15:22",
-      expiresAt: "28 июня, 15:22",
-      id: "tok-analytics-read",
-      lastUsedAt: "сегодня, 10:14",
-      name: "Экспорт аналитики",
-      owner: "Лид Checkout",
-      prefix: "th_live_71aa",
-      scopes: ["launches:read", "results:read", "exports:read"],
-      status: "active"
-    }
-  ],
-  visibilityPolicies: [
-    {
-      description: "Скрывает параметры с паролями, токенами, storage refs и signed URL.",
-      id: "redact-sensitive",
-      label: "Редакция чувствительных данных",
-      mode: "enabled",
-      owner: "Security"
-    },
-    {
-      description:
-        "История сравнений доступна участникам проекта и сервисным токенам с project scope.",
-      id: "history-compare",
-      label: "История и сравнение результатов",
-      mode: "limited",
-      owner: "QA Platform"
-    },
-    {
-      description: "Сырые payload, локальные пути и диагностические токены не отображаются в UI.",
-      id: "raw-payloads",
-      label: "Raw payload и системные ссылки",
-      mode: "blocked",
-      owner: "Platform"
-    }
-  ],
-  integrationProviders: [
-    {
-      baseUrl: "https://jira.example.test/browse/",
-      enabled: true,
-      encodeSuffix: true,
-      id: "jira-defects",
-      name: "Дефекты Jira",
-      preset: "jira",
-      previewValue: "AUTH-912",
-      source: { kind: "issue", matchMode: "all", name: "issue" },
-      suffixTemplate: "{value}"
-    },
-    {
-      baseUrl: "https://testrail.example.test/index.php?/cases/view/",
-      enabled: true,
-      encodeSuffix: true,
-      id: "testrail-cases",
-      name: "Кейсы TestRail",
-      preset: "testrail",
-      previewValue: "1042",
-      source: { kind: "testKey", matchMode: "all", name: "tms" },
-      suffixTemplate: "{value}"
-    },
-    {
-      baseUrl: "https://docs.example.test/requirements/",
-      enabled: false,
-      encodeSuffix: true,
-      id: "requirements-custom",
-      name: "Требования",
-      preset: "custom",
-      previewValue: "REQ-84",
-      source: { kind: "customField", matchMode: "regex", name: "Requirement", regex: "REQ-\\d+" },
-      suffixTemplate: "{value}"
-    }
-  ],
-  retentionPolicies: [
-    {
-      artifact: "Скриншоты",
-      failedDays: 90,
-      id: "screenshots",
-      maxSizeMb: 25,
-      passedDays: 14,
-      quarantinedDays: 120
-    },
-    {
-      artifact: "Видео и trace",
-      failedDays: 60,
-      id: "video-trace",
-      maxSizeMb: 250,
-      passedDays: 7,
-      quarantinedDays: 120
-    },
-    {
-      artifact: "Логи и JSON",
-      failedDays: 180,
-      id: "logs-json",
-      maxSizeMb: 100,
-      passedDays: 30,
-      quarantinedDays: 180
-    }
-  ],
-  artifactRetention: {
-    attachmentRetentionDays: 14,
-    cleanupGraceDays: 3,
-    compressRetainedTextArtifacts: true,
-    deleteBinaryArtifactsAfterRetention: true,
-    retentionPolicies: []
-  },
-  customFieldMappings: [
-    {
-      fallback: "unknown",
-      field: "owner",
-      id: "owner",
-      required: true,
-      source: "label:owner"
-    },
-    {
-      fallback: "normal",
-      field: "severity",
-      id: "severity",
-      required: true,
-      source: "label:severity"
-    },
-    {
-      fallback: "default",
-      field: "team",
-      id: "team",
-      required: false,
-      source: "custom_field:Team"
-    }
-  ]
-};
-
-export function emptyProjectSettings(project: {
-  id: string;
-  key?: string | undefined;
-  name?: string | undefined;
-}): ProjectSettings {
-  return {
-    project: {
-      id: project.id,
-      key: project.key ?? project.id,
-      name: project.name ?? project.key ?? project.id,
-      visibility: "private"
-    },
-    owners: [],
-    members: [],
-    apiTokens: [],
-    visibilityPolicies: [],
-    integrationProviders: [],
-    retentionPolicies: [],
-    artifactRetention: {
-      attachmentRetentionDays: 0,
-      cleanupGraceDays: 0,
-      compressRetainedTextArtifacts: false,
-      deleteBinaryArtifactsAfterRetention: false,
-      retentionPolicies: []
-    },
-    customFieldMappings: []
-  };
-}
-
-export function buildProviderPreview(provider: IntegrationLinkProvider): string {
-  return buildProviderLink(provider, provider.previewValue);
-}
 
 export function buildProviderLink(provider: IntegrationLinkProvider, value: string): string {
   const suffix = provider.suffixTemplate.replaceAll("{value}", value);
@@ -263,6 +54,7 @@ type ApiProjectReadModel = {
 
 type ApiProjectAccessSettingsReadModel = {
   kind: "project-access-settings";
+  sectionVersions?: ProjectSettings["sectionVersions"];
   project: {
     id: string;
     key: string;
@@ -307,28 +99,41 @@ type ApiTokenCreateResponse = {
   token: ApiProjectAccessSettingsReadModel["apiTokens"][number];
 };
 
-export async function loadProjectSettingsFromApi(projectId?: string): Promise<ProjectSettings> {
+export async function loadProjectSettingsFromApi(
+  projectId?: string,
+  signal?: AbortSignal
+): Promise<ProjectSettings> {
   const project =
     projectId !== undefined
       ? { id: projectId }
-      : (await getProjectSettingsJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+      : (
+          await getProjectSettingsJson<ApiProjectReadModel[]>(
+            "/api/v1/projects",
+            signal ? { signal } : undefined
+          )
+        )[0];
   if (project === undefined) {
-    throw new Error("Нет доступных проектов. Сначала создайте проект.");
+    throw new Error(settingsText.noProjectsAvailableCreateProject);
   }
 
   const payload = await getProjectSettingsJson<ApiProjectAccessSettingsReadModel>(
     `/api/v1/projects/${encodeURIComponent(project.id)}/settings/access`,
     {
+      signal: signal ?? null,
       headers: projectSettingsHeaders(project.id, "settings:read")
     }
   );
   const artifactPayload = await getProjectSettingsJson<ApiProjectArtifactSettingsReadModel>(
     `/api/v1/projects/${encodeURIComponent(project.id)}/settings/artifacts`,
     {
+      signal: signal ?? null,
       headers: projectSettingsHeaders(project.id, "settings:read")
     }
   );
 
+  if (payload.project.id !== project.id || artifactPayload.projectId !== project.id) {
+    throw new UserFacingRequestError("invalid-response");
+  }
   return mapApiProjectSettings(payload, {
     ...artifactPayload.retention,
     retentionPolicies:
@@ -406,18 +211,11 @@ export async function revokeProjectSettingsApiToken(
   return mapApiToken(payload.token);
 }
 
-export async function saveProjectAccessSettings(
-  settings: ProjectSettings
-): Promise<ProjectSettings> {
-  const payload = await getProjectSettingsJson<ApiProjectAccessSettingsReadModel>(
-    `/api/v1/projects/${encodeURIComponent(settings.project.id)}/settings/access`,
-    {
-      body: JSON.stringify({
-        customFieldMappings: settings.customFieldMappings,
-        integrationProviders: settings.integrationProviders.map(
-          ({ previewValue: _previewValue, ...provider }) => provider
-        ),
-        memberships: settings.members.map((member) => ({
+function accessPatch(change: ProjectAccessChange) {
+  switch (change.section) {
+    case "memberships":
+      return {
+        memberships: change.members.map((member) => ({
           displayName: member.name,
           email: member.email,
           id: member.id,
@@ -425,9 +223,34 @@ export async function saveProjectAccessSettings(
           source: member.source,
           status: member.status,
           subject: member.subject ?? member.email
-        })),
-        visibility: settings.project.visibility,
-        visibilityPolicies: settings.visibilityPolicies
+        }))
+      };
+    case "visibility":
+      return {
+        visibility: change.visibility,
+        visibilityPolicies: change.visibilityPolicies
+      };
+    case "integrationProviders":
+      return {
+        integrationProviders: change.integrationProviders.map(
+          ({ previewValue: _previewValue, ...provider }) => provider
+        )
+      };
+    case "customFieldMappings":
+      return { customFieldMappings: change.customFieldMappings };
+  }
+}
+
+export async function saveProjectAccessSettings(
+  settings: ProjectSettings,
+  change: ProjectAccessChange
+): Promise<ProjectSettings> {
+  const payload = await getProjectSettingsJson<ApiProjectAccessSettingsReadModel>(
+    `/api/v1/projects/${encodeURIComponent(settings.project.id)}/settings/access`,
+    {
+      body: JSON.stringify({
+        ...accessPatch(change),
+        expectedVersion: settings.sectionVersions?.[change.section]
       }),
       headers: {
         ...projectSettingsHeaders(settings.project.id, "settings:write"),
@@ -437,6 +260,8 @@ export async function saveProjectAccessSettings(
     }
   );
 
+  if (payload.project.id !== settings.project.id)
+    throw new UserFacingRequestError("invalid-response");
   return mapApiProjectSettings(payload, settings.artifactRetention);
 }
 
@@ -447,7 +272,14 @@ export async function saveProjectArtifactSettings(
   const payload = await getProjectSettingsJson<ApiProjectArtifactSettingsReadModel>(
     `/api/v1/projects/${encodeURIComponent(projectId)}/settings/artifacts`,
     {
-      body: JSON.stringify(retention),
+      body: JSON.stringify({
+        expectedVersion: retention.version,
+        attachmentRetentionDays: retention.attachmentRetentionDays,
+        cleanupGraceDays: retention.cleanupGraceDays,
+        compressRetainedTextArtifacts: retention.compressRetainedTextArtifacts,
+        deleteBinaryArtifactsAfterRetention: retention.deleteBinaryArtifactsAfterRetention,
+        retentionPolicies: retention.retentionPolicies
+      }),
       headers: {
         ...projectSettingsHeaders(projectId, "settings:write"),
         "content-type": "application/json"
@@ -456,6 +288,7 @@ export async function saveProjectArtifactSettings(
     }
   );
 
+  if (payload.projectId !== projectId) throw new UserFacingRequestError("invalid-response");
   return {
     ...payload.retention,
     retentionPolicies: payload.retentionPolicies ?? payload.retention.retentionPolicies ?? []
@@ -468,13 +301,8 @@ function mapApiProjectSettings(
 ): ProjectSettings {
   return {
     apiTokens: payload.apiTokens.map(mapApiToken),
-    artifactRetention: {
-      ...artifactRetention,
-      retentionPolicies:
-        artifactRetention.retentionPolicies.length > 0
-          ? artifactRetention.retentionPolicies
-          : demoProjectSettings.retentionPolicies
-    },
+    ...(payload.sectionVersions && { sectionVersions: payload.sectionVersions }),
+    artifactRetention,
     customFieldMappings: payload.customFieldMappings,
     integrationProviders: payload.integrationProviders.map((provider) => ({
       ...provider,
@@ -499,17 +327,14 @@ function mapApiProjectSettings(
       .filter((member) => member.role === "owner" && member.status === "active")
       .map((member) => member.displayName),
     project: payload.project,
-    retentionPolicies:
-      artifactRetention.retentionPolicies.length > 0
-        ? artifactRetention.retentionPolicies
-        : demoProjectSettings.retentionPolicies,
+    retentionPolicies: artifactRetention.retentionPolicies,
     visibilityPolicies: payload.visibilityPolicies
   };
 }
 
 export function formatMemberActivity(value: string | undefined): string {
   if (!value) {
-    return "нет данных";
+    return commonText.noDataLowercase;
   }
   if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) {
     return value;
@@ -517,9 +342,7 @@ export function formatMemberActivity(value: string | undefined): string {
   const timestamp = new Date(value);
   return Number.isNaN(timestamp.getTime())
     ? value
-    : new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short" }).format(
-        timestamp
-      );
+    : new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(timestamp);
 }
 
 function mapApiToken(
@@ -527,9 +350,9 @@ function mapApiToken(
 ): ProjectApiToken {
   return {
     createdAt: token.createdAt,
-    expiresAt: token.expiresAt ?? "без срока",
+    expiresAt: token.expiresAt ?? settingsText.neverExpires,
     id: token.id,
-    lastUsedAt: token.lastUsedAt ?? "не использовался",
+    lastUsedAt: token.lastUsedAt ?? settingsText.neverUsed,
     name: token.name,
     owner: token.ownerSubject,
     prefix: token.prefix,
@@ -550,9 +373,14 @@ function projectSettingsHeaders(projectId: string, scope: "settings:read" | "set
 
 export function getProjectSettingsAccess(
   settings: ProjectSettings,
-  actorId = resolveProjectSettingsActorId()
+  actor: string | CurrentUser = resolveProjectSettingsActorId()
 ): ProjectSettingsAccess {
-  if (resolveCurrentUserRole() === "admin") {
+  const actorId = typeof actor === "string" ? actor : actor.email;
+  const id = typeof actor === "string" ? actor : actor.id;
+  const active = typeof actor === "string" || actor.status === "active";
+  const admin =
+    typeof actor === "string" ? resolveCurrentUserRole() === "admin" : actor.role === "admin";
+  if (active && admin) {
     return {
       actorId,
       role: "owner",
@@ -563,11 +391,16 @@ export function getProjectSettingsAccess(
     };
   }
 
-  const member = settings.members.find(
-    (item) =>
-      item.status === "active" &&
-      (item.id === actorId || item.email === actorId || item.subject === actorId)
-  );
+  const member = active
+    ? settings.members.find((item) => {
+        const subject = item.subject ?? item.email;
+        return (
+          item.status === "active" &&
+          subject.length > 0 &&
+          (subject === id || subject.toLowerCase() === actorId.toLowerCase())
+        );
+      })
+    : undefined;
   const role = member?.role;
   const canReadSettings = role === "owner" || role === "maintainer";
   const canWriteSettings = role === "owner";
@@ -612,22 +445,18 @@ export function resolveProjectSettingsActorId(): string {
 }
 
 function normalizeTokenExpiry(value: string): string {
-  const now = Date.now();
-  if (value.includes("30")) {
-    return new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString();
-  }
-  if (value.includes("180")) {
-    return new Date(now + 180 * 24 * 60 * 60 * 1000).toISOString();
-  }
-  if (Number.isNaN(Date.parse(value))) {
-    return new Date(now + 90 * 24 * 60 * 60 * 1000).toISOString();
-  }
-
-  return value;
+  if (/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value) && !Number.isNaN(Date.parse(value))) return value;
+  // Older drafts contained the translated option label instead of the day count.
+  const days = Number(value.match(/(?:^|\s)(30|90|180)(?:$|\s)/)?.[1] ?? 90);
+  return new Date(Date.now() + days * 86_400_000).toISOString();
 }
 
 async function getProjectSettingsJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetchForUi(url, init);
+  const timeout = AbortSignal.timeout(20000);
+  const response = await fetchForUi(url, {
+    ...init,
+    signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout
+  });
   requireOkForUi(response);
   return readJsonForUi<T>(response);
 }

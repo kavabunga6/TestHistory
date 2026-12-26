@@ -1,83 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { CaseLibraryItem, CaseRevision } from "@testhistory/domain";
-import type { AppStore, TestCaseRecord } from "../store.js";
+import type { CaseLibraryItem } from "@testhistory/domain";
+import type { AppStore } from "../store.js";
 import { serializeWrites } from "../serializeWrites.js";
 import { actorIdHeader } from "./project-auth.js";
 import { planningProject, planningWriteDenial } from "./testPlanningAccess.js";
-import { caseContentError, casePropertiesSchema } from "./testCaseProperties.js";
-
-function snapshot(record: TestCaseRecord) {
-  const omit = new Set([
-    "historyVersions",
-    "testRailImport",
-    "createdAt",
-    "updatedAt",
-    "id",
-    "projectId",
-    "manual",
-    "editedFields",
-    "previousWorkflowStatus"
-  ]);
-  return structuredClone({
-    ...Object.fromEntries(
-      Object.entries(record).filter(([field, value]) => !omit.has(field) && value !== undefined)
-    ),
-    ...(record.testRailImport?.authoring
-      ? { testRailAuthoring: record.testRailImport.authoring }
-      : {})
-  }) as Record<string, unknown>;
-}
-
-export async function collectCaseRevisions(
-  store: AppStore,
-  record: TestCaseRecord,
-  actorId: string,
-  previous?: TestCaseRecord
-) {
-  const before = previous ? snapshot(previous) : {};
-  const after = snapshot(record);
-  const fields = Array.from(new Set([...Object.keys(before), ...Object.keys(after)])).filter(
-    (key) => !isDeepStrictEqual(before[key], after[key])
-  );
-  if (!fields.length) return [];
-  const common = { projectId: record.projectId, testCaseId: record.id };
-  const items: CaseRevision[] = [];
-  if (previous) {
-    // Cases imported before their first edit have no authoring history yet.
-    const repo = store.repositories.caseAuthoring;
-    if (!(await repo.hasRevisions(record.projectId, record.id)))
-      items.push({
-        ...common,
-        id: randomUUID(),
-        action: "initial",
-        actorId: "system",
-        createdAt: previous.updatedAt,
-        fields: [],
-        snapshot: before
-      });
-  }
-  const archived = (r: TestCaseRecord) =>
-    r.workflowStatus === "archived" || r.workflowStatus === "deprecated";
-  const action = !previous
-    ? "created"
-    : !archived(previous) && archived(record)
-      ? "archived"
-      : archived(previous) && !archived(record)
-        ? "restored"
-        : "edited";
-  items.push({
-    ...common,
-    id: randomUUID(),
-    action,
-    actorId,
-    createdAt: record.updatedAt,
-    fields,
-    snapshot: after
-  });
-  return items;
-}
+import { caseContentError, casePropertiesSchema } from "../testManagement/caseContent.js";
 
 const text = (maxLength: number) => ({ type: "string", maxLength });
 const name = { ...text(200), minLength: 1, pattern: "\\S" };

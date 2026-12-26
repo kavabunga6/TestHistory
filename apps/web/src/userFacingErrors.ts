@@ -1,3 +1,4 @@
+import { workspaceText } from "./i18n/workspaceText.js";
 import { PermissionDeniedHttpError, getSafeDeniedMessage } from "./apiPermissions.js";
 
 type RequestFailureKind = "http" | "network" | "invalid-response";
@@ -52,28 +53,28 @@ export function toUserErrorMessage(error: unknown, fallback: string): string {
 
 function requestFailureMessage(kind: RequestFailureKind, status?: number): string {
   if (kind === "network") {
-    return "Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз.";
+    return workspaceText.cannotReachServerCheckConnection;
   }
   if (kind === "invalid-response") {
-    return "Сервис вернул неожиданный ответ. Попробуйте ещё раз.";
+    return workspaceText.serviceReturnedUnexpectedResponseTry;
   }
   if (status === 401) {
-    return "Не удалось подтвердить авторизацию. Войдите снова.";
+    return workspaceText.cannotVerifySessionSignAgain;
   }
   if (status === 403) {
-    return "У вас нет прав для этого действия.";
+    return workspaceText.youDoNotHavePermissionLabel;
   }
   if (status === 404) {
-    return "Данные не найдены. Обновите страницу и попробуйте ещё раз.";
+    return workspaceText.dataNotFoundRefreshPage;
   }
   if (status === 409) {
-    return "Данные изменились. Обновите страницу и попробуйте ещё раз.";
+    return workspaceText.dataChangedRefreshPageTry;
   }
   if (status === 429) {
-    return "Слишком много запросов. Подождите немного и попробуйте ещё раз.";
+    return workspaceText.tooManyRequestsWaitMoment;
   }
   if (status !== undefined && status >= 500) {
-    return "Сервис временно недоступен. Попробуйте позже.";
+    return workspaceText.serviceTemporarilyUnavailableTryAgain;
   }
-  return "Не удалось выполнить запрос. Проверьте данные и попробуйте ещё раз.";
+  return workspaceText.requestFailedCheckInputTry;
 }

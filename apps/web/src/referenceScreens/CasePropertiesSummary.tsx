@@ -1,3 +1,6 @@
+import { caseFieldsText } from "../i18n/caseFieldsText.js";
+import { commonText } from "../i18n/commonText.js";
+import { noun } from "../i18n/language.js";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { CaseProperties } from "../m1WorkspaceTypes.js";
 import {
@@ -6,7 +9,7 @@ import {
   priorityLabels,
   templateLabels
 } from "./casePropertyOptions.js";
-import { isExternalUrl } from "./TestCaseDetailReferenceUtils.js";
+import { isExternalUrl } from "../resultFormatters.js";
 import "./CasePropertiesSummary.css";
 
 function webAddress(text: string) {
@@ -94,18 +97,24 @@ export function CasePropertiesSummary({
     <div
       className="case-properties-summary tc-detail-reference-rail-card"
       role="group"
-      aria-label="Свойства кейса"
+      aria-label={caseFieldsText.testCaseProperties}
     >
       <section className="tc-detail-reference-rail-section">
-        <h3>Свойства кейса</h3>
+        <h3>{caseFieldsText.testCaseProperties}</h3>
         {fields(keys.slice(0, visible))}
         {extra > 0 && (
           <details>
             <summary>
               <span>
-                Ещё {extra} {extra < 5 ? "свойства" : "свойств"}
+                {commonText.more} {extra}{" "}
+                {noun(
+                  extra,
+                  caseFieldsText.propertyOne,
+                  caseFieldsText.propertyFew,
+                  caseFieldsText.propertyMany
+                )}
               </span>
-              <span>Свернуть</span>
+              <span>{commonText.collapse}</span>
               <ChevronDown size={15} aria-hidden="true" />
             </summary>
             {fields(keys.slice(visible))}

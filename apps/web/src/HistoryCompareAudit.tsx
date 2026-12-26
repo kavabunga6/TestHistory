@@ -1,4 +1,6 @@
-﻿import {
+import { commonText } from "./i18n/commonText.js";
+import { historyAuditText } from "./i18n/historyAuditText.js";
+import {
   Activity,
   AlertTriangle,
   CheckCircle2,
@@ -14,34 +16,34 @@ import type {
   TestCaseHistoryComparePermissionAuditInvariantItem,
   TestCaseHistoryCompareValue
 } from "./m1Workspace.js";
-import { formatListCount, ReadOnlyAction } from "./workspaceCommon.js";
+import { formatListCount } from "./workspaceCommon.js";
 import { formatAuditDate } from "./workspaceDate.js";
+import {
+  containsSensitiveHistoryCompareText,
+  getCompareDisplayValue,
+  safeHistoryText
+} from "./historyCompareValues.js";
+
 export function HistoryComparePermissionAuditPanel({
-  audit
+  audit,
+  denied = false
 }: {
   audit: TestCaseHistoryComparePermissionAudit | undefined;
+  denied?: boolean;
 }) {
-  if (audit === undefined) {
-    return (
-      <div className="history-compare-audit is-empty" aria-label="History compare permission audit">
-        <ShieldCheck size={16} />
-        <span>
-          <strong>Аудит прав ожидается</strong>
-          <small>В read-модели выбранного кейса пока нет evidence replay-аудита.</small>
-        </span>
-      </div>
-    );
-  }
+  if (!audit) return null;
+  const restricted = denied || audit.state === "denied";
+  const state = restricted ? "denied" : audit.state;
 
   const replayItems = [
-    ["События replay", audit.replay.eventCount],
-    ["Принято", audit.replay.acceptedCount],
-    ["Запрещено", audit.replay.deniedCount],
-    ["Частично", audit.replay.partialCount],
-    ["Дубликаты", audit.replay.duplicateCount],
-    ["Игнорировано", audit.replay.ignoredCount]
+    [historyAuditText.auditEvents, audit.replay.eventCount],
+    [historyAuditText.accepted, audit.replay.acceptedCount],
+    [historyAuditText.denied, audit.replay.deniedCount],
+    [historyAuditText.partial, audit.replay.partialCount],
+    [historyAuditText.duplicates, audit.replay.duplicateCount],
+    [historyAuditText.ignored, audit.replay.ignoredCount]
   ] as const;
-  const auditRecords = audit.records ?? [];
+  const auditRecords = restricted ? [] : (audit.records ?? []);
   const auditPage = audit.page ?? {
     hasMore: false,
     limit: auditRecords.length,
@@ -52,101 +54,146 @@ export function HistoryComparePermissionAuditPanel({
 
   return (
     <div
-      className={`history-compare-audit state-${audit.state}`}
-      aria-label="History compare permission audit"
+      className={`history-compare-audit state-${state}`}
+      aria-label={historyAuditText.auditHistoryComparisonPermissions}
     >
       <div className="history-compare-audit-heading">
         <ShieldCheck size={16} />
         <span>
-          <strong>Аудит прав</strong>
-          <small>{historyCompareAuditHeadingCopy(audit.state)}</small>
+          <strong>{historyAuditText.permissionsAudit}</strong>
+          <small>{historyCompareAuditHeadingCopy(state)}</small>
         </span>
-        <code>{formatCompareAuditState(audit.state)}</code>
+        <code>{formatCompareAuditState(state)}</code>
       </div>
       <div className="history-compare-audit-grid">
         <article>
-          <span>Автор аудита</span>
-          <strong>{formatCompareAuditVisibleValue(audit.actor, "Скрыто правами")}</strong>
+          <span>{historyAuditText.auditActor}</span>
+          <strong>
+            {restricted
+              ? commonText.hiddenByPermissions
+              : formatCompareAuditVisibleValue(audit.actor, commonText.hiddenByPermissions)}
+          </strong>
         </article>
         <article>
-          <span>Проект аудита</span>
-          <strong>{formatCompareAuditVisibleValue(audit.project, "Проект скрыт")}</strong>
+          <span>{historyAuditText.auditedProject}</span>
+          <strong>
+            {restricted
+              ? commonText.hiddenByPermissions
+              : formatCompareAuditVisibleValue(audit.project, historyAuditText.projectHidden)}
+          </strong>
         </article>
         <article>
-          <span>Проверено</span>
-          <strong>{formatAuditDate(audit.evaluatedAt)}</strong>
+          <span>{commonText.verified}</span>
+          <strong>
+            {restricted
+              ? commonText.hiddenByPermissions
+              : safeHistoryText(formatAuditDate(audit.evaluatedAt))}
+          </strong>
         </article>
         <article>
-          <span>Причина доступа</span>
-          <strong className="redacted">{formatCompareAuditReason(audit.reason)}</strong>
+          <span>{historyAuditText.reasonForAccess}</span>
+          <strong className="redacted">
+            {restricted ? commonText.hiddenByPermissions : formatCompareAuditReason(audit.reason)}
+          </strong>
         </article>
         <article>
-          <span>Источник чтения</span>
-          <strong>{formatCompareAuditSource(audit.source)}</strong>
+          <span>{historyAuditText.dataSource}</span>
+          <strong>
+            {restricted ? commonText.hiddenByPermissions : formatCompareAuditSource(audit.source)}
+          </strong>
         </article>
         <article>
-          <span>Область доступа</span>
-          <strong>{formatCompareAuditAccess(audit.access)}</strong>
+          <span>{historyAuditText.accessScope}</span>
+          <strong>
+            {restricted ? commonText.hiddenByPermissions : formatCompareAuditAccess(audit.access)}
+          </strong>
         </article>
       </div>
-      <div className="history-compare-audit-replay" aria-label="History compare replay metadata">
+      <div className="history-compare-audit-replay" aria-label={historyAuditText.auditEvents}>
         {replayItems.map(([label, value]) => (
           <span key={label}>
             {label} <strong>{formatListCount(value)}</strong>
           </span>
         ))}
       </div>
-      <div className="history-compare-audit-digest" aria-label="History compare digest metadata">
+      <div className="history-compare-audit-digest" aria-label={historyAuditText.auditChecksums}>
         <article>
-          <span>Дайджест проекции</span>
-          <code>{safeCompareAuditText(audit.digest.projectionDigest)}</code>
+          <span>{historyAuditText.projectionDigest}</span>
+          <code>
+            {restricted
+              ? commonText.hiddenByPermissions
+              : safeHistoryText(audit.digest.projectionDigest)}
+          </code>
         </article>
         <article>
-          <span>Дайджест источника</span>
-          <code>{safeCompareAuditText(audit.digest.rawHistoryDigest)}</code>
+          <span>{historyAuditText.sourceDigest}</span>
+          <code>
+            {restricted
+              ? commonText.hiddenByPermissions
+              : safeHistoryText(audit.digest.rawHistoryDigest)}
+          </code>
         </article>
         <article>
-          <span>Раскрытие источника</span>
+          <span>{historyAuditText.sourceDataExposure}</span>
           <strong>
             {audit.digest.rawHistoryExposed
               ? "[redacted]"
-              : "Чувствительные исходные данные скрыты"}
+              : historyAuditText.sensitiveSourceDataHidden}
           </strong>
         </article>
         <article>
-          <span>Скрытые поля</span>
-          <strong>{formatCompareAuditRedactedFields(audit.redactedFields)}</strong>
+          <span>{historyAuditText.redactedFields}</span>
+          <strong>
+            {restricted
+              ? commonText.hiddenByPermissions
+              : formatCompareAuditRedactedFields(audit.redactedFields)}
+          </strong>
         </article>
       </div>
-      <div className="history-compare-audit-records" aria-label="History compare audit records">
-        <div>
-          <strong>Записи аудита</strong>
-          <small>
-            {formatCompareAuditRecordPage(auditPage)}; чувствительные входные данные сравнения
-            скрыты.
-          </small>
+      {!restricted && (
+        <div className="history-compare-audit-records" aria-label={historyAuditText.auditRecords}>
+          <div>
+            <strong>{historyAuditText.auditRecords}</strong>
+            <small>
+              {formatCompareAuditRecordPage(auditPage)}
+              {historyAuditText.allSensitiveComparisonInputsAre}
+            </small>
+          </div>
+          {auditRecords.length === 0 ? (
+            <span className="redacted">{historyAuditText.noAuditRecordsAreVisible}</span>
+          ) : (
+            auditRecords.map((record) => (
+              <article className={`state-${record.decision}`} key={record.compareId}>
+                <span>
+                  <strong>{formatCompareAuditDecision(record.decision)}</strong>
+                  <small>
+                    {record.decision === "denied"
+                      ? commonText.hiddenByPermissions
+                      : safeHistoryText(record.compareId)}
+                  </small>
+                </span>
+                <code>
+                  {record.decision === "denied"
+                    ? commonText.hiddenByPermissions
+                    : formatCompareAuditVisibleValue(record.actor, commonText.hiddenByPermissions)}
+                </code>
+                <code>
+                  {formatListCount(record.eventCount)} {historyAuditText.events}
+                </code>
+                <code>
+                  {record.decision !== "denied" && record.rawHistoryDigest !== undefined
+                    ? safeHistoryText(record.rawHistoryDigest, "sha256:redacted")
+                    : historyAuditText.sourceDigestUnavailable}
+                </code>
+                <em>
+                  {formatListCount(record.rawHistoryItemCount)}{" "}
+                  {historyAuditText.sourceItemsPreserved}
+                </em>
+              </article>
+            ))
+          )}
         </div>
-        {auditRecords.length === 0 ? (
-          <span className="redacted">Нет видимых записей аудита для этого автора и проекта.</span>
-        ) : (
-          auditRecords.map((record) => (
-            <article className={`state-${record.decision}`} key={record.compareId}>
-              <span>
-                <strong>{formatCompareAuditDecision(record.decision)}</strong>
-                <small>{safeCompareAuditText(record.compareId, "compare redacted")}</small>
-              </span>
-              <code>{formatCompareAuditVisibleValue(record.actor, "Hidden by permission")}</code>
-              <code>{formatListCount(record.eventCount)} событий</code>
-              <code>
-                {record.rawHistoryDigest !== undefined
-                  ? safeCompareAuditText(record.rawHistoryDigest, "sha256:redacted")
-                  : "дайджест источника недоступен"}
-              </code>
-              <em>{formatListCount(record.rawHistoryItemCount)} исходных элементов сохранено</em>
-            </article>
-          ))
-        )}
-      </div>
+      )}
     </div>
   );
 }
@@ -159,21 +206,16 @@ export function HistoryComparePermissionAuditInvariantPanel({
   loading?: boolean;
 }) {
   if (invariant === undefined) {
+    if (!loading) return null;
     return (
       <div
         className="history-compare-invariants is-empty"
-        aria-label="History compare permission audit invariants"
+        aria-label={historyAuditText.auditInvariantsHistoryComparisonPermissions}
       >
-        {loading ? <Clock3 size={16} /> : <ShieldCheck size={16} />}
+        <Clock3 size={16} />
         <span>
-          <strong>
-            {loading ? "Инварианты аудита прав загружаются" : "Инварианты аудита прав ожидаются"}
-          </strong>
-          <small>
-            {loading
-              ? "Ждем сохраненные summaries инвариантов для выбранного кейса."
-              : "В read-модели выбранного кейса пока нет replay evidence инвариантов."}
-          </small>
+          <strong>{historyAuditText.loadingPermissionsAuditInvariants}</strong>
+          <small>{historyAuditText.waitingSavedCheckResultsSelected}</small>
         </span>
       </div>
     );
@@ -183,24 +225,24 @@ export function HistoryComparePermissionAuditInvariantPanel({
     return (
       <div
         className={`history-compare-invariants state-${invariant.state}`}
-        aria-label="History compare permission audit invariants"
+        aria-label={historyAuditText.auditInvariantsHistoryComparisonPermissions}
       >
         <HistoryCompareInvariantHeading invariant={invariant} />
         <div
           className="history-compare-invariant-guard"
-          aria-label={`History compare invariant ${invariant.state} guard`}
+          aria-label={historyAuditText.auditInvariantAvailability}
         >
           {invariant.state === "denied" ? <ShieldCheck size={16} /> : <CheckCircle2 size={16} />}
           <span>
             <strong>
               {invariant.state === "denied"
-                ? "Доказательства инвариантов скрыты"
-                : "Сохраненных событий инвариантов нет"}
+                ? historyAuditText.invariantEvidenceHidden
+                : historyAuditText.noSavedInvariantEvents}
             </strong>
             <small>
               {invariant.state === "denied"
-                ? "Проект и автор скрыты; сырые входные данные сравнения не показываются."
-                : "Для области выбранного кейса нет доступных событий replay-инвариантов."}
+                ? historyAuditText.projectActorAreHiddenComparison
+                : historyAuditText.noInvariantCheckEventsAre}
             </small>
           </span>
         </div>
@@ -210,76 +252,93 @@ export function HistoryComparePermissionAuditInvariantPanel({
 
   const invariantItems = invariant.items ?? [];
   const signals = [
-    ["Детерминированность", invariant.invariant.deterministic],
-    ["Пересчет", invariant.invariant.recomputable],
-    ["Область проекта", invariant.invariant.projectScoped],
-    ["Область автора", invariant.invariant.actorScoped],
-    ["Append-only", invariant.appendOnly.uniqueProjectedEventIds],
-    ["Сырые входы сохранены", invariant.rawCompareInputs.preserved],
-    ["Редакция", invariant.redaction.passed],
-    ["Без мутаций", invariant.access?.mutation === false]
+    [historyAuditText.determinism, invariant.invariant.deterministic],
+    [historyAuditText.recomputation, invariant.invariant.recomputable],
+    [historyAuditText.projectScope, invariant.invariant.projectScoped],
+    [historyAuditText.actorScope, invariant.invariant.actorScoped],
+    [historyAuditText.eventUniqueness, invariant.appendOnly.uniqueProjectedEventIds],
+    [historyAuditText.sourceDataPreserved, invariant.rawCompareInputs.preserved],
+    [commonText.redaction, invariant.redaction.passed],
+    [historyAuditText.noMutations, invariant.access?.mutation === false]
   ] as const;
 
   return (
     <div
       className={`history-compare-invariants state-${invariant.state}`}
-      aria-label="History compare permission audit invariants"
+      aria-label={historyAuditText.auditInvariantsHistoryComparisonPermissions}
     >
       <HistoryCompareInvariantHeading invariant={invariant} />
       <div className="history-compare-invariant-scope">
         <article>
-          <span>Автор инварианта</span>
-          <strong>{formatCompareAuditVisibleValue(invariant.actor, "Скрыто правами")}</strong>
+          <span>{historyAuditText.invariantActor}</span>
+          <strong>
+            {formatCompareAuditVisibleValue(invariant.actor, commonText.hiddenByPermissions)}
+          </strong>
         </article>
         <article>
-          <span>Проект инварианта</span>
-          <strong>{formatCompareAuditVisibleValue(invariant.project, "Проект скрыт")}</strong>
+          <span>{historyAuditText.invariantProject}</span>
+          <strong>
+            {formatCompareAuditVisibleValue(invariant.project, historyAuditText.projectHidden)}
+          </strong>
         </article>
         <article>
-          <span>Доступ</span>
+          <span>{commonText.access}</span>
           <strong>{formatCompareAuditAccess(invariant.access)}</strong>
         </article>
         <article>
-          <span>Граница</span>
-          <strong>{safeCompareAuditText(invariant.invariant.boundary)}</strong>
+          <span>{historyAuditText.checkMode}</span>
+          <strong>
+            {invariant.access?.mutation === false ? commonText.readOnly : commonText.unspecified}
+          </strong>
         </article>
       </div>
-      <div className="history-compare-invariant-signals" aria-label="Replay invariant signals">
+      <div className="history-compare-invariant-signals" aria-label={historyAuditText.checkResults}>
         {signals.map(([label, passed]) => (
           <article className={passed ? "ready" : "blocked"} key={label}>
             {passed ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
             <span>{label}</span>
-            <strong>{passed ? "пройдено" : "заблокировано"}</strong>
+            <strong>{passed ? historyAuditText.passed : commonText.blocked}</strong>
           </article>
         ))}
       </div>
-      <div className="history-compare-invariant-digests" aria-label="Invariant digest metadata">
+      <div
+        className="history-compare-invariant-digests"
+        aria-label={historyAuditText.invariantChecksums}
+      >
         <article>
-          <span>Дайджест проекции</span>
-          <code>{safeCompareAuditText(invariant.invariant.projectionDigest)}</code>
+          <span>{historyAuditText.projectionDigest}</span>
+          <code>{safeHistoryText(invariant.invariant.projectionDigest)}</code>
         </article>
         <article>
-          <span>Дайджест пересчета</span>
-          <code>{safeCompareAuditText(invariant.invariant.recomputedDigest)}</code>
+          <span>{historyAuditText.recomputedDigest}</span>
+          <code>{safeHistoryText(invariant.invariant.recomputedDigest)}</code>
         </article>
         <article>
-          <span>Сырые входы сравнения</span>
+          <span>{historyAuditText.comparisonInputs}</span>
           <strong>{formatRawCompareInputBoundary(invariant)}</strong>
         </article>
         <article>
-          <span>Политика редакции</span>
-          <strong>{safeCompareAuditText(invariant.redaction.policy)}</strong>
+          <span>{historyAuditText.redactionPolicy}</span>
+          <strong>
+            {invariant.redaction.passed
+              ? historyAuditText.sourceDataHidden
+              : historyAuditText.checkFailed}
+          </strong>
         </article>
       </div>
-      <div className="history-compare-invariant-events" aria-label="Invariant event evidence">
+      <div
+        className="history-compare-invariant-events"
+        aria-label={historyAuditText.invariantEvents}
+      >
         <div>
-          <strong>События инвариантов</strong>
-          <small>{formatCompareAuditInvariantPage(invariant)}; сырые входы сравнения скрыты.</small>
+          <strong>{historyAuditText.invariantEvents}</strong>
+          <small>
+            {formatCompareAuditInvariantPage(invariant)}
+            {historyAuditText.allComparisonInputsAreHidden}
+          </small>
         </div>
         {invariantItems.length === 0 ? (
-          <span className="redacted">
-            Нет видимых событий инвариантов для этого автора и проекта.
-          </span>
+          <span className="redacted">{historyAuditText.noInvariantEventsAreVisible}</span>
         ) : (
           invariantItems.map((item) => (
             <HistoryCompareInvariantEventItem item={item} key={`${item.ordinal}-${item.eventId}`} />
@@ -287,9 +346,18 @@ export function HistoryComparePermissionAuditInvariantPanel({
         )}
       </div>
       <div className="history-compare-invariant-actions">
-        <ReadOnlyAction icon={<Activity size={16} />} label="Инварианты из read model" />
-        <ReadOnlyAction icon={<GitBranch size={16} />} label="Пересчет сверяется дайджестом" />
-        <ReadOnlyAction icon={<FileText size={16} />} label="Аудит открыт на странице" />
+        <span className="readonly-action">
+          <Activity size={16} />
+          {historyAuditText.readOnlyInvariants}
+        </span>
+        <span className="readonly-action">
+          <GitBranch size={16} />
+          {historyAuditText.recalculationVerifiedByDigest}
+        </span>
+        <span className="readonly-action">
+          <FileText size={16} />
+          {historyAuditText.auditOpenOnPage}
+        </span>
       </div>
     </div>
   );
@@ -304,9 +372,9 @@ function HistoryCompareInvariantHeading({
     <div className="history-compare-invariant-heading">
       <ShieldCheck size={16} />
       <span>
-        <strong>Инварианты аудита прав</strong>
+        <strong>{historyAuditText.permissionsAuditInvariants}</strong>
         <small>
-          Сохраненные summaries инвариантов. {historyCompareInvariantHeadingCopy(invariant)}
+          {historyAuditText.savedCheckResults} {historyCompareInvariantHeadingCopy(invariant)}
         </small>
       </span>
       <code>{formatCompareAuditInvariantState(invariant.state)}</code>
@@ -322,10 +390,14 @@ function HistoryCompareInvariantEventItem({
   return (
     <article>
       <span>
-        <strong>Событие {formatListCount(item.ordinal + 1)}</strong>
-        <small>{item.redacted ? "метаданные события скрыты" : "метаданные события"}</small>
+        <strong>
+          {commonText.event} {formatListCount(item.ordinal + 1)}
+        </strong>
+        <small>
+          {item.redacted ? historyAuditText.eventMetadataHidden : historyAuditText.eventMetadata}
+        </small>
       </span>
-      <code>{safeCompareAuditText(item.eventId, "событие скрыто")}</code>
+      <code>{safeHistoryText(item.eventId, historyAuditText.eventHidden)}</code>
     </article>
   );
 }
@@ -334,44 +406,45 @@ function historyCompareInvariantHeadingCopy(
   invariant: TestCaseHistoryComparePermissionAuditInvariant
 ): string {
   if (invariant.state === "empty") {
-    return "Для выбранного тест-кейса пока нет событий replay-инвариантов.";
+    return historyAuditText.noInvariantCheckEventsYet;
   }
   if (invariant.state === "denied") {
-    return "Доказательства инвариантов скрыты правами автора или проекта.";
+    return historyAuditText.actorOrProjectPermissionsPrevent;
   }
   if (invariant.state === "partial") {
-    return "Replay evidence инвариантов доступно частично; сырые входы сравнения отделены.";
+    return historyAuditText.onlySomeChecksAreAvailable;
   }
 
-  return "Детерминированное, пересчитываемое evidence в области проекта и автора.";
+  return historyAuditText.checksRepeatabilityProjectPermissionsActor;
 }
 
 function formatCompareAuditInvariantState(
   state: TestCaseHistoryComparePermissionAuditInvariant["state"]
 ): string {
   if (state === "denied") {
-    return "Инварианты недоступны";
+    return historyAuditText.invariantsUnavailable;
   }
   if (state === "partial") {
-    return "Инварианты частично доступны";
+    return historyAuditText.invariantsPartiallyAvailable;
   }
   if (state === "empty") {
-    return "Инвариантов нет";
+    return historyAuditText.noInvariants;
   }
 
-  return "Инварианты готовы";
+  return historyAuditText.invariantsReady;
 }
 
 function formatRawCompareInputBoundary(
   invariant: TestCaseHistoryComparePermissionAuditInvariant
 ): string {
   if (invariant.rawCompareInputs.included) {
-    return "сырые входы сравнения отредактированы";
+    return historyAuditText.comparisonInputsHidden;
   }
 
-  return `${formatListCount(invariant.rawCompareInputs.itemCount)} исходных элементов сохранено, ${formatListCount(
-    invariant.rawCompareInputs.digestCount
-  )} дайджеста, сырые входы скрыты`;
+  return historyAuditText.sourceItemsPreservedDigestsSource(
+    formatListCount(invariant.rawCompareInputs.itemCount),
+    formatListCount(invariant.rawCompareInputs.digestCount)
+  );
 }
 
 function formatCompareAuditInvariantPage(
@@ -386,61 +459,70 @@ function formatCompareAuditInvariantPage(
   };
   const start = page.returned === 0 ? 0 : page.offset + 1;
   const end = page.offset + page.returned;
-  return `${formatListCount(start)}-${formatListCount(end)} из ${formatListCount(
-    page.total
-  )} событий${page.hasMore ? ", есть еще" : ""}`;
+  return historyAuditText.ofEvents(
+    formatListCount(start),
+    formatListCount(end),
+    formatListCount(page.total),
+    page.hasMore ? historyAuditText.moreAvailable : ""
+  );
 }
 
 function historyCompareAuditHeadingCopy(
   state: TestCaseHistoryComparePermissionAudit["state"]
 ): string {
   if (state === "empty") {
-    return "Для этого автора и проекта пока нет записей аудита прав.";
+    return historyAuditText.noPermissionsAuditRecordsYet;
   }
 
-  return "Replay evidence в области автора и проекта; чувствительные исходные данные скрыты из UI.";
+  return historyAuditText.sensitiveInputsPermissionCheckAre;
 }
 
 function formatCompareAuditState(state: TestCaseHistoryComparePermissionAudit["state"]): string {
   if (state === "denied") {
-    return "Аудит недоступен";
+    return historyAuditText.auditUnavailable;
   }
 
   if (state === "partial") {
-    return "Аудит частично доступен";
+    return historyAuditText.auditPartiallyAvailable;
   }
 
   if (state === "empty") {
-    return "Аудита нет";
+    return historyAuditText.noAuditData;
   }
 
-  return "Аудит готов";
+  return historyAuditText.auditReady;
 }
 
 function formatCompareAuditSource(
   source: TestCaseHistoryComparePermissionAudit["source"] | undefined
 ): string {
   if (source === "rest-permission-audit") {
-    return "REST-чтение аудита прав";
+    return historyAuditText.permissionsAuditViaRest;
   }
   if (source === "mcp-permission-audit") {
-    return "MCP-чтение аудита прав";
+    return historyAuditText.permissionsAuditViaMcp;
   }
 
-  return "Read-модель выбранного кейса";
+  return historyAuditText.selectedTestCaseData;
 }
 
 function formatCompareAuditAccess(
   access: TestCaseHistoryComparePermissionAudit["access"] | undefined
 ): string {
   if (access === undefined) {
-    return "test-cases:read / только чтение";
+    return historyAuditText.testCasesReadReadOnly;
   }
 
-  const scope = safeCompareAuditText(access.scope, "test-cases:read");
-  const actorScope = access.actorScoped ? "область автора" : "все авторы";
-  const projectScope = access.projectScoped ? "область проекта" : "область рабочего пространства";
-  const mutation = access.mutation ? "мутации включены" : "только чтение";
+  const scope = safeHistoryText(access.scope, "test-cases:read");
+  const actorScope = access.actorScoped
+    ? historyAuditText.actorScopeLowercase
+    : historyAuditText.allActors;
+  const projectScope = access.projectScoped
+    ? historyAuditText.projectScopeLowercase
+    : historyAuditText.workspaceScope;
+  const mutation = access.mutation
+    ? historyAuditText.mutationsEnabled
+    : commonText.readOnlyLowercase;
   return `${scope} / ${projectScope} / ${actorScope} / ${mutation}`;
 }
 
@@ -449,22 +531,25 @@ function formatCompareAuditRecordPage(
 ): string {
   const start = page.returned === 0 ? 0 : page.offset + 1;
   const end = page.offset + page.returned;
-  return `${formatListCount(start)}-${formatListCount(end)} из ${formatListCount(
-    page.total
-  )} записей${page.hasMore ? ", есть еще" : ""}`;
+  return historyAuditText.ofRecords(
+    formatListCount(start),
+    formatListCount(end),
+    formatListCount(page.total),
+    page.hasMore ? historyAuditText.moreAvailable : ""
+  );
 }
 
 function formatCompareAuditDecision(
   decision: NonNullable<TestCaseHistoryComparePermissionAudit["records"]>[number]["decision"]
 ): string {
   if (decision === "denied") {
-    return "Запись аудита запрещена";
+    return historyAuditText.accessAuditRecordDenied;
   }
   if (decision === "partial") {
-    return "Запись аудита частичная";
+    return historyAuditText.partialAuditRecord;
   }
 
-  return "Запись аудита готова";
+  return historyAuditText.auditRecordReady;
 }
 
 function formatCompareAuditVisibleValue(
@@ -475,62 +560,23 @@ function formatCompareAuditVisibleValue(
     return getCompareDisplayValue(value).text;
   }
 
-  return safeCompareAuditText(value, fallback);
+  return safeHistoryText(value, fallback);
 }
 
 function formatCompareAuditReason(value: TestCaseHistoryCompareValue | undefined): string {
   if (value !== undefined && typeof value !== "string" && value.state === "denied") {
-    return "Скрыто правами";
+    return commonText.hiddenByPermissions;
   }
 
   return "[redacted]";
 }
 
 function formatCompareAuditRedactedFields(fields: string[]): string {
-  const safeFields = fields.filter((field) => !containsSensitiveCompareText(field));
+  const safeFields = fields.filter((field) => !containsSensitiveHistoryCompareText(field));
 
   if (safeFields.length === 0) {
-    return "скрытые значения";
+    return commonText.hiddenValues;
   }
 
   return safeFields.join(", ");
-}
-
-function safeCompareAuditText(value: string, fallback = "[redacted]"): string {
-  const normalized = value.trim();
-
-  if (normalized.length === 0 || containsSensitiveCompareText(normalized)) {
-    return fallback;
-  }
-
-  return normalized;
-}
-function containsSensitiveCompareText(value: string): boolean {
-  return (
-    /[A-Za-z]:\\|\\\\|\/Users\/|\/home\/|\/var\/|\/tmp\/|Downloads/i.test(value) ||
-    /\b(authorization|bearer|password|secret|token|api[-_ ]?key|raw-sensitive|storage[-_ ]?key|storage[-_ ]?ref|signed[-_ ]?url)\b/i.test(
-      value
-    ) ||
-    /https?:\/\/\S*(?:[?&](?:token|signature|x-amz-signature|sig|key|secret)=)/i.test(value) ||
-    /(?:s3|gs|az|azure|minio|storage|blob):\/\//i.test(value)
-  );
-}
-
-function getCompareDisplayValue(value: TestCaseHistoryCompareValue): {
-  text: string;
-  className?: string;
-} {
-  if (typeof value === "string") {
-    return { text: value };
-  }
-
-  if (value.state === "denied") {
-    return { text: "Скрыто правами", className: "redacted" };
-  }
-
-  if (value.state === "redacted") {
-    return { text: "[redacted]", className: "redacted" };
-  }
-
-  return { text: value.text ?? "Нет значения" };
 }

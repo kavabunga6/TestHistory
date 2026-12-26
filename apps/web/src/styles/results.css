@@ -1,0 +1,112 @@
+.status {
+  width: fit-content;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status.passed {
+  color: #0f6b46;
+  background: #e2f6ee;
+}
+
+.status.failed {
+  color: #a51e1e;
+  background: #fde7e7;
+}
+
+.status.broken {
+  color: #8a4c00;
+  background: #fff0d9;
+}
+
+.status.unknown {
+  color: #60558b;
+  background: #f1eef9;
+}
+
+.status.skipped {
+  color: #536072;
+  background: #eef2f6;
+}
+
+.detail-section {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  border: 1px solid #dbe3ee;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.detail-section > .empty-state,
+.detail-section > .identity-history-grid,
+.detail-section > .history-compare-title,
+.detail-section > .history-compare-points,
+.detail-section > .history-compare-scope,
+.detail-section > .history-compare-list,
+.detail-section > .history-compare-footer,
+.detail-section > .surface-state,
+.detail-section > .history-compare-unavailable,
+.detail-section > .history-compare-partial,
+.detail-section > .history-compare-audit,
+.detail-section > .history-compare-invariants {
+  margin: 0 16px 14px;
+}
+
+.detail-section > .identity-history-title,
+.detail-section > .history-compare-title {
+  min-height: 42px;
+  align-items: center;
+  border-bottom: 1px solid #e6ebf1;
+  background: #f4f7fb;
+  margin: 0;
+  padding: 10px 16px;
+}
+
+.detail-section > .identity-history-title h3,
+.detail-section > .history-compare-title h3 {
+  color: #172033;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.detail-section p {
+  color: #48576a;
+  line-height: 1.5;
+}
+
+.detail-section > .identity-history-grid article,
+.detail-section > .history-compare-points article,
+.detail-section > .history-compare-scope article,
+.detail-section > .history-compare-list article {
+  border-color: #e3e9f1;
+  background: #fbfcfe;
+}
+
+.detail-section > .history-compare-list article + article {
+  border-top-color: #e8edf4;
+}
+
+.icon.passed {
+  color: #168a5b;
+}
+
+.icon.broken {
+  color: #b86a04;
+}
+
+.icon.running {
+  color: #286eea;
+}
+
+.icon.skipped {
+  color: #7a8796;
+}

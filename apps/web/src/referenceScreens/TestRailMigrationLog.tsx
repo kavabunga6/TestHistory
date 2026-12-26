@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { migrationText } from "../i18n/migrationText.js";
+import { testRailText } from "../i18n/testRailText.js";
 import type { TestRailImportStage as Stage } from "@testhistory/contracts";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { downloadReport } from "./TestRailDownload.js";
@@ -25,23 +29,25 @@ type Options = {
 };
 
 function statusText(attempt: Attempt) {
-  if (attempt.status === "unfinished") return "Не завершён";
-  if (attempt.status === "interrupted") return "Прерван";
-  if (attempt.status === "stopped") return "Остановлен";
-  return attempt.stages.some(needsReview) ? "Завершён с замечаниями" : "Завершён";
+  if (attempt.status === "unfinished") return migrationText.incomplete;
+  if (attempt.status === "interrupted") return migrationText.interrupted;
+  if (attempt.status === "stopped") return migrationText.stopped;
+  return attempt.stages.some(needsReview)
+    ? migrationText.completedWithWarnings
+    : commonText.completed;
 }
 
 function stageStatus(item: StageLog, attempt: Attempt) {
   if (item.stage === attempt.failedAt) return statusText(attempt);
-  if (item.complete) return needsReview(item) ? "Есть замечания" : "Готово";
-  return "Не начато";
+  if (item.complete) return needsReview(item) ? migrationText.hasWarnings : commonText.ready;
+  return migrationText.notStarted;
 }
 
 function StageRow({ item, attempt }: { item: StageLog; attempt: Attempt }) {
   const notes = [];
-  if (item.failed) notes.push("Ошибок (" + item.failed + ")");
-  if (item.conflicts) notes.push("Конфликтов (" + item.conflicts + ")");
-  if (item.skipped) notes.push("Пропущено (" + item.skipped + ")");
+  if (item.failed) notes.push(migrationText.errors + item.failed + ")");
+  if (item.conflicts) notes.push(migrationText.conflicts + item.conflicts + ")");
+  if (item.skipped) notes.push(migrationText.skipped + item.skipped + ")");
   return (
     <li>
       <div className="rail-log-stage">
@@ -50,22 +56,28 @@ function StageRow({ item, attempt }: { item: StageLog; attempt: Attempt }) {
       </div>
       {!!item.batches && (
         <p>
-          Пакеты ({item.batches}) · Обработано ({item.processed})
-          {notes.length ? " · " + notes.join(" · ") : ""}
+          {migrationText.batches}
+          {item.batches}
+          {migrationText.processed}
+          {item.processed}){notes.length ? " · " + notes.join(" · ") : ""}
         </p>
       )}
       {!!item.issues.length && (
         <details className="rail-log-issues">
-          <summary>Замечания ({item.issues.length})</summary>
+          <summary>
+            {migrationText.warningCount}
+            {item.issues.length})
+          </summary>
           <IssueList items={item.issues} stage={item.stage} />
         </details>
       )}
-      {item.possiblyTruncated && (
-        <p>Сервер возвращает до 100 замечаний на пакет. Перечень может быть неполным.</p>
-      )}
+      {item.possiblyTruncated && <p>{migrationText.serverReturnsUp100Warnings}</p>}
       {!!item.omitted && (
         <p>
-          Пропущено замечаний ({item.omitted}). Лимит на попытку ({issueLimit}).
+          {migrationText.warningsOmitted}
+          {item.omitted}
+          {migrationText.limitPerAttempt}
+          {issueLimit}).
         </p>
       )}
     </li>
@@ -91,8 +103,10 @@ function LogAttempt({
   return (
     <article className="rail-log-attempt">
       <strong>
-        <time dateTime={date.toISOString()}>{date.toLocaleString("ru-RU")}</time>
-        {" · "}Проект TestRail #{attempt.sourceProjectId} · {statusText(attempt)}
+        <time dateTime={date.toISOString()}>{date.toLocaleString(locale)}</time>
+        {" · "}
+        {migrationText.testrailProject}
+        {attempt.sourceProjectId} · {statusText(attempt)}
       </strong>
       {message && (
         <p>
@@ -108,10 +122,8 @@ function LogAttempt({
       {!!retry.length && (
         <p>
           {matches
-            ? "Проверьте, что выбрана та же установка TestRail. Подготовка повтора отметит незавершённые разделы, разделы с замечаниями и зависимые данные. Перед импортом проверьте предпросмотр."
-            : "Для повтора подключитесь к той же установке и выберите проект TestRail #" +
-              attempt.sourceProjectId +
-              "."}
+            ? migrationText.makeSureYouveSelectedSame
+            : migrationText.retryConnectSameInstanceSelect + attempt.sourceProjectId + "."}
         </p>
       )}
       <div className="rail-log-actions">
@@ -130,7 +142,7 @@ function LogAttempt({
             }
           }}
         >
-          Скачать JSON
+          {testRailText.downloadJson}
         </button>
         {!!retry.length && (
           <button
@@ -139,11 +151,11 @@ function LogAttempt({
             disabled={options.busy || !matches}
             onClick={() => options.onRetry(retry)}
           >
-            Подготовить повтор
+            {migrationText.prepareRetry}
           </button>
         )}
       </div>
-      {failed && <p role="alert">Не удалось скачать JSON. Проверьте разрешения браузера.</p>}
+      {failed && <p role="alert">{migrationText.couldntDownloadJsonFileCheck}</p>}
     </article>
   );
 }
@@ -216,11 +228,10 @@ export function useTestRailMigrationLog(projectId: string, options: Options) {
         className="rail-migration-log"
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
-        <summary>Прежний журнал в браузере · {statusText(latest)}</summary>
-        <p>
-          Последние три попытки в этом браузере для текущего проекта и пользователя. Время указано
-          по местному часовому поясу.
-        </p>
+        <summary>
+          {migrationText.legacyBrowserLog} {statusText(latest)}
+        </summary>
+        <p>{migrationText.lastThreeAttemptsBrowserCurrent}</p>
         {expanded &&
           attempts.map((attempt, index) => (
             <LogAttempt

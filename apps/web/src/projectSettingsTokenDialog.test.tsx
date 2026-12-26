@@ -5,10 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { tokenScopeLabels, type ApiTokenScope } from "./projectSettings.js";
-import {
-  TokenDialog,
-  tokenScopeGroups
-} from "./referenceScreens/ProjectSettingsReferenceScreen.js";
+import { TokenDialog, tokenScopeGroups } from "./referenceScreens/ProjectSettingsTokenDialog.js";
 import type { TokenDraft } from "./referenceScreens/ProjectSettingsReferenceModel.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -37,15 +34,15 @@ describe("project token scope dialog", () => {
     function Harness() {
       const [draft, setDraft] = useState<TokenDraft>({
         name: "Проверка",
-        owner: "Владелец",
-        expiresAt: "через 90 дней",
+        owner: "user-1",
+        expiresAt: "90",
         scopes: []
       });
       currentDraft = draft;
       return (
         <TokenDialog
           draft={draft}
-          members={["Владелец"]}
+          members={[{ name: "Владелец", subject: "user-1" }]}
           onChange={setDraft}
           onClose={() => undefined}
           onCreate={() => undefined}

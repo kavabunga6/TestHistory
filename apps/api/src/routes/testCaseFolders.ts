@@ -1,13 +1,5 @@
+import { folderPath } from "../testManagement/caseContent.js";
 import type { TestCaseListItem } from "./testCaseCatalog.js";
-
-// Sections on cases and imported empty folders share the same path rules.
-export function folderPath(section = "") {
-  return section
-    .split("/")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join("/");
-}
 
 export function folderAncestors(item: {
   testCase?: Pick<NonNullable<TestCaseListItem["testCase"]>, "caseProperties">;

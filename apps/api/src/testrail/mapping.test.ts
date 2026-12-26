@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { folderPath } from "../routes/testCaseFolders.js";
+import { folderPath } from "../testManagement/caseContent.js";
 import { RailError, type Row } from "./client.js";
 import { mapScenario, mapSections, mapSuiteNames, sharedStepIds } from "./mapping.js";
 

@@ -1,3 +1,4 @@
+import { caseEditorText } from "../i18n/caseEditorText.js";
 import {
   useCallback,
   useEffect,
@@ -47,18 +48,18 @@ export function totalSize(entries: CaseFile[]) {
 }
 
 function checkFile(file: CaseFile, entries: CaseFile[]) {
-  if (entries.length >= maxFiles) return "К кейсу можно прикрепить до 10 файлов.";
+  if (entries.length >= maxFiles) return caseEditorText.attachUp10FilesTest;
   if (
     !file.name ||
     file.name.length > 255 ||
     /^\.{1,2}$/.test(file.name) ||
     invalidFileName.test(file.name)
   )
-    return "Проверьте имя файла. Допустимо до 255 символов без путей, двоеточий и вертикальных черт.";
-  if (!file.size) return `Файл «${file.name}» пуст.`;
-  if (file.size > maxFileSize) return `Файл «${file.name}» больше 5 МиБ.`;
+    return caseEditorText.checkFileNameUseUp;
+  if (!file.size) return caseEditorText.theFileIsEmpty(file.name);
+  if (file.size > maxFileSize) return caseEditorText.fileExceeds5Mib(file.name);
   if (totalSize(entries) + file.size > maxTotalSize)
-    return `Файл «${file.name}» не помещается. Общий предел — 10 МиБ.`;
+    return caseEditorText.addingFileWouldExceedSize(file.name);
   return "";
 }
 
@@ -114,7 +115,7 @@ function restoreFiles(saved: readonly CaseFile[], draft?: readonly CaseFileInput
         entries.push(entry);
       }
     } catch {
-      error = "Не все файлы черновика удалось восстановить. Проверьте вложения.";
+      error = caseEditorText.someDraftFilesCouldNot;
     }
   }
   return { entries, error, notice: "" };
@@ -136,7 +137,7 @@ export function prepareStepFiles(
     else {
       const stepIndex = positions[input.stepIndex];
       if (stepIndex === undefined)
-        return { index: input.stepIndex, message: "Добавьте действие для этого вложения." };
+        return { index: input.stepIndex, message: caseEditorText.addActionAttachment };
       caseFiles.push({ ...input, stepIndex });
     }
   }
@@ -194,7 +195,7 @@ export function useCaseFiles({
           ? {
               ...current,
               entries: current.entries.filter((entry) => entry !== reading),
-              error: `Не удалось прочитать «${reading.name}». Выберите файл ещё раз.`,
+              error: caseEditorText.cannotReadSelectFileAgain(reading.name),
               notice: ""
             }
           : current
@@ -234,12 +235,17 @@ export function useCaseFiles({
       const accepted = entries.length - current.entries.length;
       const notice =
         accepted === 1
-          ? `Добавлен файл «${entries.at(-1)?.name}».`
+          ? caseEditorText.addedTheFile(entries.at(-1)?.name)
           : accepted > 1
-            ? `Добавлено ${accepted} ${accepted < 5 ? "файла" : "файлов"}.`
+            ? caseEditorText.added(
+                accepted,
+                accepted < 5 ? caseEditorText.files : caseEditorText.filesLowercase
+              )
             : "";
       const error =
-        errors.length > 1 ? `Пропущено файлов — ${errors.length}. ${errors[0]}` : (errors[0] ?? "");
+        errors.length > 1
+          ? caseEditorText.filesSkipped(errors.length, errors[0])
+          : (errors[0] ?? "");
       return { ...current, entries, error, notice };
     });
   }
@@ -264,7 +270,7 @@ export function useCaseFiles({
       if (error) return { ...current, error };
       const entries = current.entries.slice();
       entries.splice(index, 0, entry);
-      return { entries, notice: `Файл «${entry.name}» восстановлен.`, error: "" };
+      return { entries, notice: caseEditorText.theFileWasRestored(entry.name), error: "" };
     });
   }
 

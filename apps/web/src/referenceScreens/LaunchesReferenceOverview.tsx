@@ -1,3 +1,8 @@
+import { commonText } from "../i18n/commonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { launchOverviewText } from "../i18n/launchOverviewText.js";
+import { locale } from "../i18n/language.js";
+import { formatStatus } from "../resultStatus.js";
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Link2Off } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -8,7 +13,6 @@ import type {
   TestResult,
   WorkspaceListPage
 } from "../m1Workspace.js";
-import { formatStatus } from "./LaunchesReferenceFormatters.js";
 import {
   defaultOverviewListPageSize,
   collectLaunchParameters,
@@ -80,8 +84,8 @@ export function OverviewTab({
   const context =
     launch.build || launch.createdAt
       ? [
-          ...(branch ? [{ name: "Ветка", value: branch }] : []),
-          ...(launch.build ? [{ name: "Сборка", value: launch.build }] : [])
+          ...(branch ? [{ name: commonText.branch, value: branch }] : []),
+          ...(launch.build ? [{ name: launchCommonText.build, value: launch.build }] : [])
         ]
       : collectLaunchParameters(launch, []);
   const sample = results.find((item) => item.parameters?.some((parameter) => !parameter.excluded));
@@ -103,9 +107,9 @@ export function OverviewTab({
     <div className="launches-reference-overview">
       <section className="launches-reference-card launches-reference-overview-summary">
         <div className="launches-reference-overview-summary-heading">
-          <h2>Результаты запуска</h2>
+          <h2>{commonText.launchResults}</h2>
           <button type="button" onClick={onSelectAll}>
-            Все результаты
+            {commonText.allResults}
             <ArrowUpRight aria-hidden="true" size={16} />
           </button>
         </div>
@@ -113,8 +117,12 @@ export function OverviewTab({
           <button
             aria-label={
               total
-                ? `Успешные: ${launch.counters.passed.toLocaleString("ru-RU")} из ${total.toLocaleString("ru-RU")} (${passRate}%). Открыть успешные результаты`
-                : "Нет результатов"
+                ? launchOverviewText.passedShowPassedResults(
+                    launch.counters.passed.toLocaleString(locale),
+                    total.toLocaleString(locale),
+                    passRate
+                  )
+                : launchOverviewText.noResults
             }
             disabled={!total}
             className="launches-reference-overview-score"
@@ -132,25 +140,32 @@ export function OverviewTab({
               )}
             </strong>
             <span className="launches-reference-overview-score-copy">
-              <strong>Успешно</strong>
+              <strong>{commonText.success}</strong>
               <span>
                 {total
-                  ? `${launch.counters.passed.toLocaleString("ru-RU")} из ${total.toLocaleString("ru-RU")} тестов`
-                  : "Нет результатов"}
+                  ? launchOverviewText.ofTests(
+                      launch.counters.passed.toLocaleString(locale),
+                      total.toLocaleString(locale)
+                    )
+                  : launchOverviewText.noResults}
               </span>
             </span>
           </button>
 
           <div className="launches-reference-overview-breakdown">
             <div
-              aria-label="Распределение результатов по статусам"
+              aria-label={launchOverviewText.resultsByStatus}
               className="launches-reference-overview-distribution"
               role="group"
             >
               {chartSegments.map((segment) =>
                 segment.count > 0 ? (
                   <button
-                    aria-label={`${resultStatusGroupLabels[segment.status]}: ${segment.count.toLocaleString("ru-RU")} (${Math.round(segment.percent)}%). Открыть результаты с этим статусом`}
+                    aria-label={launchOverviewText.showResultsStatus(
+                      resultStatusGroupLabels[segment.status],
+                      segment.count.toLocaleString(locale),
+                      Math.round(segment.percent)
+                    )}
                     className={`is-${segment.status}${segment.percent < 8 ? " is-narrow" : ""}`}
                     key={segment.status}
                     style={
@@ -159,7 +174,7 @@ export function OverviewTab({
                         flexGrow: segment.count
                       } as CSSProperties
                     }
-                    title={`${resultStatusGroupLabels[segment.status]}: ${segment.count.toLocaleString("ru-RU")} (${Math.round(segment.percent)}%)`}
+                    title={`${resultStatusGroupLabels[segment.status]}: ${segment.count.toLocaleString(locale)} (${Math.round(segment.percent)}%)`}
                     type="button"
                     onClick={() => onSelectStatus(segment.status)}
                   >
@@ -168,13 +183,19 @@ export function OverviewTab({
                 ) : null
               )}
             </div>
-            <ul className="launches-reference-overview-legend" aria-label="Фильтры по статусу">
+            <ul
+              className="launches-reference-overview-legend"
+              aria-label={launchOverviewText.statusFilters}
+            >
               {chartSegments.map((segment) => (
                 <li key={segment.status}>
                   <button
                     aria-label={
                       segment.count
-                        ? `${resultStatusGroupLabels[segment.status]}: ${segment.count.toLocaleString("ru-RU")}. Открыть результаты с этим статусом`
+                        ? launchOverviewText.showResultsStatusWithValue(
+                            resultStatusGroupLabels[segment.status],
+                            segment.count.toLocaleString(locale)
+                          )
                         : resultStatusGroupLabels[segment.status] + ": 0"
                     }
                     disabled={segment.count === 0}
@@ -184,7 +205,7 @@ export function OverviewTab({
                   >
                     <i style={{ backgroundColor: overviewStatusColors[segment.status] }} />
                     <span>{resultStatusGroupLabels[segment.status]}</span>
-                    <strong>{segment.count.toLocaleString("ru-RU")}</strong>
+                    <strong>{segment.count.toLocaleString(locale)}</strong>
                   </button>
                 </li>
               ))}
@@ -202,36 +223,39 @@ export function OverviewTab({
             action={
               onSelectProblemResults !== undefined && problemTotal > 0 ? (
                 <button type="button" onClick={onSelectProblemResults}>
-                  Все проблемные <ArrowUpRight aria-hidden="true" size={15} />
+                  {launchCommonText.allResultsWithIssues}{" "}
+                  <ArrowUpRight aria-hidden="true" size={15} />
                 </button>
               ) : undefined
             }
             count={problems.data?.page.total ?? problemTotal}
             note={
-              partial && !problems.loading ? `из них ${unresolved.length} загружено` : undefined
+              partial && !problems.loading
+                ? launchOverviewText.loaded(unresolved.length)
+                : undefined
             }
             tone={problemTotal ? "attention" : undefined}
           >
-            Проблемные результаты
+            {launchOverviewText.resultsWithIssues}
           </OverviewCardTitle>
           {problems.error && (
             <div className="launches-reference-overview-defects-error" role="alert">
-              <span>Не удалось загрузить весь список.</span>
+              <span>{launchOverviewText.couldntLoadFullList}</span>
               <button type="button" onClick={problems.retry}>
-                Повторить
+                {commonText.retry}
               </button>
             </div>
           )}
           {problems.loading ? (
             <div role="status" className="launches-reference-centered">
-              Загружаем проблемные результаты…
+              {launchOverviewText.loadingResultsWithIssues}
             </div>
           ) : (
             <PagedResultList
               emptyText={
                 partial
-                  ? "Среди загруженных результатов нет проваленных или сломанных."
-                  : "В запуске нет проваленных или сломанных результатов."
+                  ? launchOverviewText.noneLoadedResultsAreFailed
+                  : launchOverviewText.thereAreNoFailedOr
               }
               page={problems.data?.page}
               onPageIndexChange={problems.onPageIndexChange}
@@ -245,22 +269,22 @@ export function OverviewTab({
         <div className="launches-reference-overview-side">
           <section className="launches-reference-card launches-reference-overview-card-defects">
             <OverviewCardTitle count={linkedIssuePage?.page.total}>
-              Связанные дефекты
+              {launchOverviewText.linkedDefects}
             </OverviewCardTitle>
             {linkedIssues.state.status === "loading" ? (
               <div className="launches-reference-centered" role="status">
-                Загружаем связанные дефекты…
+                {launchOverviewText.loadingLinkedDefects}
               </div>
             ) : linkedIssues.state.status === "error" ? (
               <div className="launches-reference-overview-defects-error" role="alert">
-                <span>Не удалось загрузить связанные дефекты.</span>
+                <span>{launchOverviewText.couldntLoadLinkedDefects}</span>
                 <button type="button" onClick={linkedIssues.retry}>
-                  Повторить
+                  {commonText.retry}
                 </button>
               </div>
             ) : (
               <PagedDefectList
-                emptyText="В запуске нет связанных дефектов."
+                emptyText={launchOverviewText.noDefectsAreLinkedLaunch}
                 items={defectItems}
                 page={linkedIssuePage?.page}
                 onPageIndexChange={linkedIssues.setPageIndex}
@@ -272,10 +296,12 @@ export function OverviewTab({
 
           {parameters.length > 0 && (
             <section className="launches-reference-card launches-reference-overview-card-variables">
-              <OverviewCardTitle count={parameters.length}>Переменные окружения</OverviewCardTitle>
+              <OverviewCardTitle count={parameters.length}>
+                {launchOverviewText.environmentVariables}
+              </OverviewCardTitle>
               {sample && (
                 <p className="launches-reference-overview-scope-copy">
-                  Параметры теста
+                  {launchOverviewText.testParameters}
                   <button type="button" onClick={() => onSelectResult(sample.id)}>
                     {sample.name}
                   </button>
@@ -306,7 +332,7 @@ function OverviewCardTitle({
   return (
     <div className={`launches-reference-overview-card-heading${tone ? ` is-${tone}` : ""}`}>
       <h2>{children}</h2>
-      {count !== undefined ? <em>{count.toLocaleString("ru-RU")}</em> : null}
+      {count !== undefined ? <em>{count.toLocaleString(locale)}</em> : null}
       {note ? <small>{note}</small> : null}
       {action ? <div className="launches-reference-overview-card-action">{action}</div> : null}
     </div>
@@ -339,9 +365,9 @@ export function PagedResultList({
     <PagedCardContent pager={pager}>
       <div className="launches-reference-compact-results">
         <div className="launches-reference-compact-results-head" aria-hidden="true">
-          <span>Название теста</span>
-          <span>Время</span>
-          <span>Статус</span>
+          <span>{commonText.testName}</span>
+          <span>{commonText.time}</span>
+          <span>{commonText.status}</span>
           <span />
         </div>
         {pager.visibleItems.map((result) => (
@@ -397,7 +423,7 @@ export function PagedDefectList({
     <PagedCardContent pager={pager}>
       <div className="launches-reference-defect-overview-list">
         <div className="launches-reference-defect-overview-head" aria-hidden="true">
-          <span>Описание</span>
+          <span>{commonText.description}</span>
           <span>ID</span>
         </div>
         {pager.visibleItems.map((item) => (
@@ -422,14 +448,14 @@ export function PagedVariablesList({ parameters }: { parameters: ResultParameter
   const pager = usePagedItems(parameters);
 
   if (parameters.length === 0) {
-    return <div className="launches-reference-centered">Нет переменных</div>;
+    return <div className="launches-reference-centered">{launchOverviewText.noVariables}</div>;
   }
 
   return (
     <PagedCardContent pager={pager}>
       <div className="launches-reference-variables-head" aria-hidden="true">
-        <span>Имя</span>
-        <span>Значение</span>
+        <span>{commonText.name}</span>
+        <span>{commonText.value}</span>
       </div>
       <dl className="launches-reference-variables">
         {pager.visibleItems.map((parameter, index) => (
@@ -519,18 +545,18 @@ function PagedCardContent<T>({ children, pager }: { children: ReactNode; pager: 
 function CardPager<T>({ pager }: { pager: PagedItems<T> }) {
   return (
     <nav
-      aria-label="Страницы списка"
+      aria-label={launchOverviewText.listPages}
       className="launches-reference-card-pager"
       data-page-size={pager.pageSize}
       data-total={pager.totalItems}
     >
       <span>
-        {pager.startIndex + 1}-{pager.endIndex} из {pager.totalItems}
+        {pager.startIndex + 1}-{pager.endIndex} {commonText.of} {pager.totalItems}
       </span>
       <label>
-        <span>На странице</span>
+        <span>{commonText.perPage}</span>
         <select
-          aria-label="Элементов на странице"
+          aria-label={launchOverviewText.itemsPerPage}
           value={pager.pageSize}
           onChange={(event) => pager.setPageSize(Number(event.target.value))}
         >
@@ -544,7 +570,7 @@ function CardPager<T>({ pager }: { pager: PagedItems<T> }) {
       </label>
       <div>
         <button
-          aria-label="Предыдущая страница"
+          aria-label={launchCommonText.previousPage}
           disabled={pager.currentPage === 0}
           type="button"
           onClick={pager.goToPreviousPage}
@@ -552,7 +578,7 @@ function CardPager<T>({ pager }: { pager: PagedItems<T> }) {
           <ChevronLeft aria-hidden="true" size={16} />
         </button>
         <button
-          aria-label="Следующая страница"
+          aria-label={launchCommonText.nextPage}
           disabled={pager.currentPage >= pager.pageCount - 1}
           type="button"
           onClick={pager.goToNextPage}

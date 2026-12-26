@@ -1,3 +1,4 @@
+import { attachmentsText } from "./i18n/attachmentsText.js";
 import { Image } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -52,12 +53,12 @@ export function RemoteImagePreview({
     <div className="attachment-viewer__text-state" role={current?.failed ? "alert" : "status"}>
       <Image aria-hidden="true" size={24} />
       <strong>
-        {current?.failed ? "Не удалось загрузить изображение" : "Загружаем изображение…"}
+        {current?.failed ? attachmentsText.cannotLoadImage : attachmentsText.loadingImage}
       </strong>
       <span>
         {current?.failed
-          ? "Закройте просмотр и попробуйте снова. Проверьте, что у вас есть доступ к вложению."
-          : "Изображение появится после загрузки."}
+          ? attachmentsText.closeViewerTryAgainCheck
+          : attachmentsText.imageWillAppearWhenFinishes}
       </span>
     </div>
   );

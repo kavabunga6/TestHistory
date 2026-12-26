@@ -1,3 +1,5 @@
+import { automationText } from "../i18n/automationText.js";
+import { commonText } from "../i18n/commonText.js";
 import { Link2Off, Search, Star } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { getJson } from "../apiHttp.js";
@@ -68,7 +70,7 @@ export function AutomationPicker({
           }
         } catch (reason) {
           if (!signal.aborted && open)
-            setError(toUserErrorMessage(reason, "Не удалось загрузить автотесты."));
+            setError(toUserErrorMessage(reason, automationText.cannotLoadAutomatedTests));
         }
       },
       open && lookup ? 220 : 0
@@ -145,7 +147,8 @@ export function AutomationPicker({
   return (
     <div className="case-editor__link">
       <label htmlFor="case-automation">
-        Связанные автотесты{selected.length ? " (" + selected.length + ")" : ""}
+        {automationText.linkedAutomatedTests}
+        {selected.length ? " (" + selected.length + ")" : ""}
       </label>
       <input type="hidden" name="automationId" value={selected[0]?.id ?? ""} />
       {selected.length > 0 && (
@@ -158,17 +161,17 @@ export function AutomationPicker({
                 {i === 0 ? (
                   <span
                     className="case-automation-primary"
-                    title="Основной автотест"
+                    title={automationText.primaryAutomatedTest}
                     role="img"
-                    aria-label="Основной автотест"
+                    aria-label={automationText.primaryAutomatedTest}
                   >
                     <Star size={15} fill="currentColor" aria-hidden="true" />
                   </span>
                 ) : (
                   <button
                     type="button"
-                    aria-label={`Сделать основным ${item.id}`}
-                    title="Сделать основным"
+                    aria-label={automationText.makePrimaryAutomatedTest(item.id)}
+                    title={automationText.makePrimary}
                     onClick={() => update([item, ...rest])}
                   >
                     <Star size={15} aria-hidden="true" />
@@ -180,8 +183,8 @@ export function AutomationPicker({
                 </span>
                 <button
                   type="button"
-                  aria-label={`Отвязать ${item.id}`}
-                  title="Отвязать"
+                  aria-label={automationText.unlink(item.id)}
+                  title={commonText.unlink}
                   onClick={() => update(rest)}
                 >
                   <Link2Off size={15} aria-hidden="true" />
@@ -208,7 +211,11 @@ export function AutomationPicker({
           aria-activedescendant={index < 0 ? undefined : `case-target-${index}`}
           value={query}
           disabled={selected.length >= limit}
-          placeholder={selected.length >= limit ? "Выбрано 50 автотестов" : "Название или ID"}
+          placeholder={
+            selected.length >= limit
+              ? automationText.value50AutomatedTestsSelected
+              : automationText.nameOrId
+          }
           onKeyDown={handleKey}
           onBlur={() => {
             setOpen(false);
@@ -225,7 +232,7 @@ export function AutomationPicker({
         />
         {invalid ? (
           <small id="case-link-error" role="alert">
-            Выберите автотест из списка или очистите поиск.
+            {automationText.selectAutomatedTestFromList}
           </small>
         ) : null}
         {open ? (
@@ -235,9 +242,12 @@ export function AutomationPicker({
             onMouseDown={(event) => event.preventDefault()}
           >
             {error || !options?.length ? (
-              <small role="status">{error ?? (options ? "Автотесты не найдены" : "Поиск…")}</small>
+              <small role="status">
+                {error ??
+                  (options ? automationText.noAutomatedTestsFound : automationText.searching)}
+              </small>
             ) : null}
-            <ul id="case-targets" role="listbox" aria-label="Автотесты проекта">
+            <ul id="case-targets" role="listbox" aria-label={automationText.projectAutomatedTests}>
               {options?.map((item, i) => (
                 <li
                   id={`case-target-${i}`}

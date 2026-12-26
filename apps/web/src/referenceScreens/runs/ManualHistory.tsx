@@ -1,3 +1,6 @@
+import { commonText } from "../../i18n/commonText.js";
+import { locale } from "../../i18n/language.js";
+import { runsText } from "../../i18n/runsText.js";
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import type { TestRailResultSource } from "@testhistory/contracts";
@@ -29,10 +32,10 @@ function SourceDetails({ source }: { source: TestRailResultSource }) {
       <small>
         {[
           "TestRail T" + testId,
-          "Результат #" + resultId,
-          version && "Версия " + version,
-          elapsed && "Время " + elapsed,
-          defects && "Дефекты " + defects,
+          commonText.resultNumber + resultId,
+          version && commonText.version + " " + version,
+          elapsed && commonText.time + " " + elapsed,
+          defects && commonText.defects + " " + defects,
           assignedToLabel(source)
         ]
           .filter(Boolean)
@@ -45,7 +48,8 @@ function SourceDetails({ source }: { source: TestRailResultSource }) {
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          Результаты шагов ({steps.length})
+          {runsText.stepResults}
+          {steps.length})
         </button>
       )}
       {expanded && steps && (
@@ -54,24 +58,24 @@ function SourceDetails({ source }: { source: TestRailResultSource }) {
             <li key={i}>
               <b>
                 {step.statusId === undefined
-                  ? "Без оценки"
+                  ? runsText.noVerdict
                   : (stepVerdicts[step.statusId] ?? customStatus(step))}
               </b>
               {step.content && <p>{step.content}</p>}
               {step.additionalInfo && <p>{step.additionalInfo}</p>}
               {step.expected && (
                 <p>
-                  <b>Ожидание</b> · {step.expected}
+                  <b>{commonText.expectedResult}</b> · {step.expected}
                 </p>
               )}
               {step.actual && (
                 <p>
-                  <b>Фактически</b> · {step.actual}
+                  <b>{runsText.actualResult}</b> · {step.actual}
                 </p>
               )}
               {step.refs && (
                 <p>
-                  <b>Ссылки</b> · {step.refs}
+                  <b>{commonText.links}</b> · {step.refs}
                 </p>
               )}
             </li>
@@ -84,7 +88,7 @@ function SourceDetails({ source }: { source: TestRailResultSource }) {
 
 function entryLabel(entry: Entry) {
   if (entry.kind === "comment")
-    return entry.testRail && !entry.comment ? "Запись без оценки" : "Комментарий";
+    return entry.testRail && !entry.comment ? runsText.entryWithoutAVerdict : runsText.comment;
   return (entry.testRail && customStatus(entry.testRail)) ?? verdicts[entry.result];
 }
 
@@ -135,21 +139,21 @@ export function ManualHistory({
     }
   }
   return (
-    <section className="runs-log" aria-label="История проверок">
-      {error && <span role="alert">Не удалось загрузить данные проверки.</span>}
-      {!page && !error && <span role="status">Загружаем историю…</span>}
-      {page?.items.length === 0 && "Оценок и комментариев пока нет."}
+    <section className="runs-log" aria-label={runsText.checkHistory}>
+      {error && <span role="alert">{runsText.cannotLoadTestDetails}</span>}
+      {!page && !error && <span role="status">{runsText.loadingHistory}</span>}
+      {page?.items.length === 0 && runsText.noVerdictsOrCommentsYet}
       {page?.items.map((entry) => (
         <article key={entry.id}>
           <div className="runs-actions">
             <b>{entryLabel(entry)}</b>
             <small>
               {entry.kind === "legacy"
-                ? "Состояние до начала ведения истории"
+                ? runsText.stateBeforeHistoryTrackingBegan
                 : [
                     entry.testRail?.createdByName,
                     entry.actorId,
-                    entry.createdAt && new Date(entry.createdAt).toLocaleString("ru-RU")
+                    entry.createdAt && new Date(entry.createdAt).toLocaleString(locale)
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -158,7 +162,7 @@ export function ManualHistory({
           {entry.comment ? (
             <p>{entry.comment}</p>
           ) : (
-            entry.kind === "comment" && !entry.testRail && <em>Комментарий удалён</em>
+            entry.kind === "comment" && !entry.testRail && <em>{runsText.commentDeleted}</em>
           )}
           {entry.testRail && <SourceDetails source={entry.testRail} />}
           {entry.files?.map((f) => (
@@ -166,7 +170,7 @@ export function ManualHistory({
               type="button"
               className="runs-link"
               key={f.id}
-              aria-label={"Скачать " + f.name}
+              aria-label={commonText.download + " " + f.name}
               onClick={() => void download(f.id, f.name)}
             >
               <Download size={15} aria-hidden="true" />
@@ -179,12 +183,12 @@ export function ManualHistory({
         <div className="runs-actions">
           {offset > 0 && (
             <button type="button" onClick={() => setOffset(offset - 10)}>
-              Новее
+              {runsText.newer}
             </button>
           )}
           {page?.nextOffset !== undefined && (
             <button type="button" onClick={() => setOffset(page.nextOffset!)}>
-              Старше
+              {runsText.older}
             </button>
           )}
         </div>

@@ -3,7 +3,7 @@ import {
   buildTestCaseSummaries,
   replayHistoryComparePermissionAuditEvents
 } from "@testhistory/domain";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppStore } from "../store.js";
 import { actorIdHeader } from "./testCaseHistory.js";
 import {
@@ -31,106 +31,183 @@ import {
   type HistoryComparePermissionAuditQuery
 } from "./testCaseRouteSupport.js";
 
+function permissionAuditSchema() {
+  return {
+    tags: ["test-cases"],
+    params: {
+      type: "object",
+      required: ["testCaseId"],
+      properties: { testCaseId: { type: "string" } }
+    },
+    querystring: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        baseResultUuid: { type: "string" },
+        targetResultUuid: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: maxHistoryLimit },
+        cursor: { type: "string" }
+      }
+    }
+  };
+}
+
+function permissionAuditInvariantSchema() {
+  return {
+    ...permissionAuditSchema(),
+    response: {
+      200: { type: "object", additionalProperties: true },
+      400: { type: "object", additionalProperties: true },
+      403: { type: "object", additionalProperties: true },
+      404: { type: "object", additionalProperties: true }
+    }
+  };
+}
+
+const projectRequiredMessages = {
+  audit: "projectId is required for permission audit reads",
+  invariants: "projectId is required for permission audit invariant reads",
+  persisted: "projectId is required for persisted permission audit invariant reads"
+};
+
+type PermissionAuditRead = keyof typeof projectRequiredMessages;
+
+function permissionAuditDenial(
+  denial: NonNullable<ReturnType<typeof authorizeHistoryComparePermissionAuditRead>>,
+  read: PermissionAuditRead
+) {
+  if (read === "audit") return denial;
+  if (read === "invariants") {
+    return {
+      ...denial,
+      kind: "test-case-history-compare-permission-audit-replay-invariants",
+      message:
+        denial.availability.reason === "missing_scope"
+          ? "Missing required test case history compare permission audit invariant read scope"
+          : denial.availability.reason === "invalid_token"
+            ? "API token is invalid"
+            : "Actor is not allowed to read test case history compare permission audit invariants for this project",
+      availability: {
+        ...denial.availability,
+        status: "denied" as const,
+        unavailable: ["history-compare-permission-audit-replay-invariants"]
+      }
+    };
+  }
+  return {
+    ...denial,
+    kind: "test-case-history-compare-permission-audit-replay-invariant-persisted-read",
+    message:
+      denial.availability.reason === "missing_scope"
+        ? "Missing required test case history compare permission audit persisted invariant read scope"
+        : denial.availability.reason === "invalid_token"
+          ? "API token is invalid"
+          : "Actor is not allowed to read test case history compare permission audit persisted invariants for this project",
+    availability: {
+      ...denial.availability,
+      status: "denied" as const,
+      unavailable: ["history-compare-permission-audit-replay-invariant-persisted-read"]
+    }
+  };
+}
+
+function readPermissionAuditEvents(
+  store: AppStore,
+  request: FastifyRequest<{
+    Params: { testCaseId: string };
+    Querystring: HistoryComparePermissionAuditQuery;
+  }>,
+  read: PermissionAuditRead
+) {
+  const query = request.query;
+  if (query.projectId === undefined) {
+    return { statusCode: 400, body: { message: projectRequiredMessages[read] } };
+  }
+  if (query.baseResultUuid !== undefined && query.targetResultUuid === undefined) {
+    return {
+      statusCode: 400,
+      body: { message: "targetResultUuid is required when baseResultUuid is provided" }
+    };
+  }
+  if (query.targetResultUuid !== undefined && query.baseResultUuid === undefined) {
+    return {
+      statusCode: 400,
+      body: { message: "baseResultUuid is required when targetResultUuid is provided" }
+    };
+  }
+  if (
+    query.baseResultUuid !== undefined &&
+    query.targetResultUuid !== undefined &&
+    query.baseResultUuid === query.targetResultUuid
+  ) {
+    return {
+      statusCode: 400,
+      body: { message: "baseResultUuid and targetResultUuid must differ" }
+    };
+  }
+  if (!store.projects.has(query.projectId)) {
+    return { statusCode: 404, body: { message: "Project not found" } };
+  }
+
+  const denial = authorizeHistoryComparePermissionAuditRead(store, request, query.projectId);
+  if (denial !== undefined) {
+    return { statusCode: 403, body: permissionAuditDenial(denial, read) };
+  }
+
+  const pagination = parseHistoryPagination(query);
+  if (typeof pagination === "string") {
+    return { statusCode: 400, body: { message: pagination } };
+  }
+
+  const actorId = actorIdHeader(request) ?? "anonymous";
+  const scopedLaunches = findScopedLaunches(store, query.projectId);
+  const summary = buildTestCaseSummaries(scopedLaunches).find(
+    (testCase) => testCase.id === request.params.testCaseId
+  );
+  const record = store.testCases.get(request.params.testCaseId);
+  if (!summary && (!record || record.projectId !== query.projectId)) {
+    return { statusCode: 404, body: { message: "Test case not found" } };
+  }
+
+  const events = buildHistoryComparePermissionAuditEvents({
+    launches: scopedLaunches,
+    projectId: query.projectId,
+    testCaseId: request.params.testCaseId,
+    actorId,
+    ...(query.baseResultUuid !== undefined ? { baseResultUuid: query.baseResultUuid } : {}),
+    ...(query.targetResultUuid !== undefined ? { targetResultUuid: query.targetResultUuid } : {})
+  });
+  if (
+    query.baseResultUuid !== undefined &&
+    query.targetResultUuid !== undefined &&
+    events.length === 0
+  ) {
+    return { statusCode: 404, body: { message: "History comparison point not found" } };
+  }
+
+  return { projectId: query.projectId, actorId, events, pagination };
+}
+
 export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance, store: AppStore) {
   app.get<{
     Params: { testCaseId: string };
     Querystring: HistoryComparePermissionAuditQuery;
   }>(
     "/api/v1/test-cases/:testCaseId/history/compare/permission-audit",
-    {
-      schema: {
-        tags: ["test-cases"],
-        params: {
-          type: "object",
-          required: ["testCaseId"],
-          properties: { testCaseId: { type: "string" } }
-        },
-        querystring: {
-          type: "object",
-          properties: {
-            projectId: { type: "string" },
-            baseResultUuid: { type: "string" },
-            targetResultUuid: { type: "string" },
-            limit: { type: "integer", minimum: 1, maximum: maxHistoryLimit },
-            cursor: { type: "string" }
-          }
-        }
-      }
-    },
+    { schema: permissionAuditSchema() },
     async (request, reply) => {
-      const query = request.query;
-      if (query.projectId === undefined) {
-        return reply
-          .code(400)
-          .send({ message: "projectId is required for permission audit reads" });
-      }
-      if (query.baseResultUuid !== undefined && query.targetResultUuid === undefined) {
-        return reply.code(400).send({
-          message: "targetResultUuid is required when baseResultUuid is provided"
-        });
-      }
-      if (query.targetResultUuid !== undefined && query.baseResultUuid === undefined) {
-        return reply.code(400).send({
-          message: "baseResultUuid is required when targetResultUuid is provided"
-        });
-      }
-      if (
-        query.baseResultUuid !== undefined &&
-        query.targetResultUuid !== undefined &&
-        query.baseResultUuid === query.targetResultUuid
-      ) {
-        return reply.code(400).send({ message: "baseResultUuid and targetResultUuid must differ" });
-      }
-      if (!store.projects.has(query.projectId)) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-
-      const denial = authorizeHistoryComparePermissionAuditRead(store, request, query.projectId);
-      if (denial !== undefined) {
-        return reply.code(403).send(denial);
-      }
-
-      const pagination = parseHistoryPagination(query);
-      if (typeof pagination === "string") {
-        return reply.code(400).send({ message: pagination });
-      }
-
-      const actorId = actorIdHeader(request) ?? "anonymous";
-      const scopedLaunches = findScopedLaunches(store, query.projectId);
-      const summary = buildTestCaseSummaries(scopedLaunches).find(
-        (testCase) => testCase.id === request.params.testCaseId
-      );
-      const record = store.testCases.get(request.params.testCaseId);
-      if (!summary && (!record || record.projectId !== query.projectId)) {
-        return reply.code(404).send({ message: "Test case not found" });
-      }
-
-      const events = buildHistoryComparePermissionAuditEvents({
-        launches: scopedLaunches,
-        projectId: query.projectId,
-        testCaseId: request.params.testCaseId,
-        actorId,
-        ...(query.baseResultUuid !== undefined ? { baseResultUuid: query.baseResultUuid } : {}),
-        ...(query.targetResultUuid !== undefined
-          ? { targetResultUuid: query.targetResultUuid }
-          : {})
-      });
-      if (
-        query.baseResultUuid !== undefined &&
-        query.targetResultUuid !== undefined &&
-        events.length === 0
-      ) {
-        return reply.code(404).send({ message: "History comparison point not found" });
-      }
+      const audit = readPermissionAuditEvents(store, request, "audit");
+      if (audit.statusCode !== undefined) return reply.code(audit.statusCode).send(audit.body);
+      const { projectId, actorId, events, pagination } = audit;
       const projection = replayHistoryComparePermissionAuditEvents(events, {
-        projectId: query.projectId,
+        projectId,
         actorId
       });
       const page = paginate(projection.records, pagination.limit, pagination.offset);
 
       return {
         kind: "test-case-history-compare-permission-audit",
-        projectId: query.projectId,
+        projectId,
         testCaseId: request.params.testCaseId,
         actor: { type: "actor", actorId, scoped: true },
         access: {
@@ -155,8 +232,8 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
           partial: projection.byDecision.partial > 0,
           unavailable: uniqueSorted(projection.records.flatMap((item) => item.unavailable))
         },
-        query: serializePermissionAuditQuery(query.projectId, actorId, query, page.metadata),
-        audit: serializePermissionAuditProjection(query.projectId, projection),
+        query: serializePermissionAuditQuery(projectId, actorId, request.query, page.metadata),
+        audit: serializePermissionAuditProjection(projectId, projection),
         page: page.metadata,
         redaction: {
           rawHistoryIncluded: false,
@@ -179,119 +256,22 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
     }
   );
 
+  registerPermissionAuditInvariantRoutes(app, store);
+}
+
+function registerPermissionAuditInvariantRoutes(app: FastifyInstance, store: AppStore) {
   app.get<{
     Params: { testCaseId: string };
     Querystring: HistoryComparePermissionAuditInvariantQuery;
   }>(
     "/api/v1/test-cases/:testCaseId/history/compare/permission-audit/replay/invariants",
-    {
-      schema: {
-        tags: ["test-cases"],
-        params: {
-          type: "object",
-          required: ["testCaseId"],
-          properties: { testCaseId: { type: "string" } }
-        },
-        querystring: {
-          type: "object",
-          properties: {
-            projectId: { type: "string" },
-            baseResultUuid: { type: "string" },
-            targetResultUuid: { type: "string" },
-            limit: { type: "integer", minimum: 1, maximum: maxHistoryLimit },
-            cursor: { type: "string" }
-          }
-        },
-        response: {
-          200: { type: "object", additionalProperties: true },
-          400: { type: "object", additionalProperties: true },
-          403: { type: "object", additionalProperties: true },
-          404: { type: "object", additionalProperties: true }
-        }
-      }
-    },
+    { schema: permissionAuditInvariantSchema() },
     async (request, reply) => {
-      const query = request.query;
-      if (query.projectId === undefined) {
-        return reply
-          .code(400)
-          .send({ message: "projectId is required for permission audit invariant reads" });
-      }
-      if (query.baseResultUuid !== undefined && query.targetResultUuid === undefined) {
-        return reply.code(400).send({
-          message: "targetResultUuid is required when baseResultUuid is provided"
-        });
-      }
-      if (query.targetResultUuid !== undefined && query.baseResultUuid === undefined) {
-        return reply.code(400).send({
-          message: "baseResultUuid is required when targetResultUuid is provided"
-        });
-      }
-      if (
-        query.baseResultUuid !== undefined &&
-        query.targetResultUuid !== undefined &&
-        query.baseResultUuid === query.targetResultUuid
-      ) {
-        return reply.code(400).send({ message: "baseResultUuid and targetResultUuid must differ" });
-      }
-      if (!store.projects.has(query.projectId)) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-
-      const denial = authorizeHistoryComparePermissionAuditRead(store, request, query.projectId);
-      if (denial !== undefined) {
-        return reply.code(403).send({
-          ...denial,
-          kind: "test-case-history-compare-permission-audit-replay-invariants",
-          message:
-            denial.availability.reason === "missing_scope"
-              ? "Missing required test case history compare permission audit invariant read scope"
-              : denial.availability.reason === "invalid_token"
-                ? "API token is invalid"
-                : "Actor is not allowed to read test case history compare permission audit invariants for this project",
-          availability: {
-            ...denial.availability,
-            status: "denied" as const,
-            unavailable: ["history-compare-permission-audit-replay-invariants"]
-          }
-        });
-      }
-
-      const pagination = parseHistoryPagination(query);
-      if (typeof pagination === "string") {
-        return reply.code(400).send({ message: pagination });
-      }
-
-      const actorId = actorIdHeader(request) ?? "anonymous";
-      const scopedLaunches = findScopedLaunches(store, query.projectId);
-      const summary = buildTestCaseSummaries(scopedLaunches).find(
-        (testCase) => testCase.id === request.params.testCaseId
-      );
-      const record = store.testCases.get(request.params.testCaseId);
-      if (!summary && (!record || record.projectId !== query.projectId)) {
-        return reply.code(404).send({ message: "Test case not found" });
-      }
-
-      const events = buildHistoryComparePermissionAuditEvents({
-        launches: scopedLaunches,
-        projectId: query.projectId,
-        testCaseId: request.params.testCaseId,
-        actorId,
-        ...(query.baseResultUuid !== undefined ? { baseResultUuid: query.baseResultUuid } : {}),
-        ...(query.targetResultUuid !== undefined
-          ? { targetResultUuid: query.targetResultUuid }
-          : {})
-      });
-      if (
-        query.baseResultUuid !== undefined &&
-        query.targetResultUuid !== undefined &&
-        events.length === 0
-      ) {
-        return reply.code(404).send({ message: "History comparison point not found" });
-      }
-
+      const audit = readPermissionAuditEvents(store, request, "invariants");
+      if (audit.statusCode !== undefined) return reply.code(audit.statusCode).send(audit.body);
+      const { projectId, actorId, events, pagination } = audit;
       const evidence = buildHistoryComparePermissionAuditReplayInvariantEvidence(events, {
-        projectId: query.projectId,
+        projectId,
         actorId,
         unsafeMarkers: unsafePermissionAuditInvariantMarkers
       });
@@ -307,7 +287,7 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
 
       return {
         kind: "test-case-history-compare-permission-audit-replay-invariants",
-        projectId: query.projectId,
+        projectId,
         testCaseId: request.params.testCaseId,
         actor: { type: "actor", actorId, scoped: true },
         access: {
@@ -342,10 +322,10 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
           unavailable: evidence.redaction.passed ? [] : ["redaction"]
         },
         query: serializePermissionAuditInvariantQuery(
-          query.projectId,
+          projectId,
           actorId,
           request.params.testCaseId,
-          query,
+          request.query,
           page.metadata
         ),
         invariant: {
@@ -393,114 +373,13 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
     Querystring: HistoryComparePermissionAuditPersistedInvariantQuery;
   }>(
     "/api/v1/test-cases/:testCaseId/history/compare/permission-audit/replay/invariants/persisted",
-    {
-      schema: {
-        tags: ["test-cases"],
-        params: {
-          type: "object",
-          required: ["testCaseId"],
-          properties: { testCaseId: { type: "string" } }
-        },
-        querystring: {
-          type: "object",
-          properties: {
-            projectId: { type: "string" },
-            baseResultUuid: { type: "string" },
-            targetResultUuid: { type: "string" },
-            limit: { type: "integer", minimum: 1, maximum: maxHistoryLimit },
-            cursor: { type: "string" }
-          }
-        },
-        response: {
-          200: { type: "object", additionalProperties: true },
-          400: { type: "object", additionalProperties: true },
-          403: { type: "object", additionalProperties: true },
-          404: { type: "object", additionalProperties: true }
-        }
-      }
-    },
+    { schema: permissionAuditInvariantSchema() },
     async (request, reply) => {
-      const query = request.query;
-      if (query.projectId === undefined) {
-        return reply.code(400).send({
-          message: "projectId is required for persisted permission audit invariant reads"
-        });
-      }
-      if (query.baseResultUuid !== undefined && query.targetResultUuid === undefined) {
-        return reply.code(400).send({
-          message: "targetResultUuid is required when baseResultUuid is provided"
-        });
-      }
-      if (query.targetResultUuid !== undefined && query.baseResultUuid === undefined) {
-        return reply.code(400).send({
-          message: "baseResultUuid is required when targetResultUuid is provided"
-        });
-      }
-      if (
-        query.baseResultUuid !== undefined &&
-        query.targetResultUuid !== undefined &&
-        query.baseResultUuid === query.targetResultUuid
-      ) {
-        return reply.code(400).send({ message: "baseResultUuid and targetResultUuid must differ" });
-      }
-      if (!store.projects.has(query.projectId)) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-
-      const denial = authorizeHistoryComparePermissionAuditRead(store, request, query.projectId);
-      if (denial !== undefined) {
-        return reply.code(403).send({
-          ...denial,
-          kind: "test-case-history-compare-permission-audit-replay-invariant-persisted-read",
-          message:
-            denial.availability.reason === "missing_scope"
-              ? "Missing required test case history compare permission audit persisted invariant read scope"
-              : denial.availability.reason === "invalid_token"
-                ? "API token is invalid"
-                : "Actor is not allowed to read test case history compare permission audit persisted invariants for this project",
-          availability: {
-            ...denial.availability,
-            status: "denied" as const,
-            unavailable: ["history-compare-permission-audit-replay-invariant-persisted-read"]
-          }
-        });
-      }
-
-      const pagination = parseHistoryPagination(query);
-      if (typeof pagination === "string") {
-        return reply.code(400).send({ message: pagination });
-      }
-
-      const actorId = actorIdHeader(request) ?? "anonymous";
-      const scopedLaunches = findScopedLaunches(store, query.projectId);
-      const summary = buildTestCaseSummaries(scopedLaunches).find(
-        (testCase) => testCase.id === request.params.testCaseId
-      );
-      const record = store.testCases.get(request.params.testCaseId);
-      if (!summary && (!record || record.projectId !== query.projectId)) {
-        return reply.code(404).send({ message: "Test case not found" });
-      }
-
-      const events = buildHistoryComparePermissionAuditEvents({
-        launches: scopedLaunches,
-        projectId: query.projectId,
-        testCaseId: request.params.testCaseId,
-        actorId,
-        ...(query.baseResultUuid !== undefined ? { baseResultUuid: query.baseResultUuid } : {}),
-        ...(query.targetResultUuid !== undefined
-          ? { targetResultUuid: query.targetResultUuid }
-          : {})
-      });
-      if (
-        query.baseResultUuid !== undefined &&
-        query.targetResultUuid !== undefined &&
-        events.length === 0
-      ) {
-        return reply.code(404).send({ message: "History comparison point not found" });
-      }
-
+      const audit = readPermissionAuditEvents(store, request, "persisted");
+      if (audit.statusCode !== undefined) return reply.code(audit.statusCode).send(audit.body);
+      const { projectId, actorId, events, pagination } = audit;
       const evidence = buildHistoryComparePermissionAuditReplayInvariantEvidence(events, {
-        projectId: query.projectId,
+        projectId,
         actorId,
         unsafeMarkers: unsafePermissionAuditInvariantMarkers
       });
@@ -511,7 +390,7 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
           .at(-1) ?? "1970-01-01T00:00:00.000Z";
       const records = evidence.appendOnly.projectedEventIds.map((eventId, ordinal) =>
         buildHistoryComparePermissionAuditPersistedInvariantRecord({
-          projectId: query.projectId!,
+          projectId,
           testCaseId: request.params.testCaseId,
           actorId,
           ordinal,
@@ -532,7 +411,7 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
 
       return {
         kind: "test-case-history-compare-permission-audit-replay-invariant-persisted-read",
-        projectId: query.projectId,
+        projectId,
         testCaseId: request.params.testCaseId,
         actor: { type: "actor", actorId, scoped: true },
         access: {
@@ -551,10 +430,10 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
           unavailable: evidence.redaction.passed ? [] : ["redaction"]
         },
         query: serializePermissionAuditInvariantQuery(
-          query.projectId,
+          projectId,
           actorId,
           request.params.testCaseId,
-          query,
+          request.query,
           page.metadata
         ),
         persistence: {
@@ -577,7 +456,7 @@ export async function registerTestCasePermissionAuditRoutes(app: FastifyInstance
           persistenceDigest
         },
         summary: {
-          projectId: query.projectId,
+          projectId,
           testCaseId: request.params.testCaseId,
           actorId,
           persistedRecordCount: records.length,

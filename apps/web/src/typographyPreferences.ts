@@ -1,3 +1,4 @@
+import { accountText } from "./i18n/accountText.js";
 export type TypographyCategory = "title" | "heading" | "body" | "meta";
 
 export type TypographyPreferences = Record<TypographyCategory, number>;
@@ -25,26 +26,26 @@ export const typographySizeRange = {
 export const typographyCategories: TypographyCategoryDefinition[] = [
   {
     id: "title",
-    label: "Заголовки экранов",
-    description: "Название запуска, теста, проекта или диалога.",
+    label: accountText.pageTitles,
+    description: accountText.launchTestProjectOrDialog,
     ...typographySizeRange
   },
   {
     id: "heading",
-    label: "Заголовки разделов",
-    description: "Названия вкладок, панелей, секций, групп и таблиц.",
+    label: accountText.sectionHeadings,
+    description: accountText.tabPanelSectionGroupTable,
     ...typographySizeRange
   },
   {
     id: "body",
-    label: "Основной текст",
-    description: "Строки списков, кнопки, поля и описания.",
+    label: accountText.bodyText,
+    description: accountText.listRowsButtonsFieldsDescriptions,
     ...typographySizeRange
   },
   {
     id: "meta",
-    label: "Вспомогательный текст",
-    description: "Счётчики, метки, статусы, даты, длительность и пояснения.",
+    label: accountText.supportingText,
+    description: accountText.countsLabelsStatusesDatesDurations,
     ...typographySizeRange
   }
 ];

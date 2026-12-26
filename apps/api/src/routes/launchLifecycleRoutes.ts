@@ -1,24 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { getTestCaseIdentity } from "@testhistory/domain";
-import { serializeWrites } from "../serializeWrites.js";
-
 import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
-import {
-  syncTestCasesFromLaunch,
-  type AppStore,
-  type Launch,
-  type LaunchClosePipeline
-} from "../store.js";
-import { toPersistentLaunch } from "../storeMappers.js";
-import { persistClosedLaunch } from "../storeTestCaseSync.js";
-import {
-  buildProcessingSummary,
-  closePipelineResponse,
-  collectUploadErrors,
-  reconcilePendingUploads,
-  serializeLaunch,
-  toApiLaunch
-} from "./launchHelpers.js";
+import type { AppStore } from "../store.js";
+import { archiveLaunch, closeLaunch } from "./launchClose.js";
+import { closePipelineResponse, serializeLaunch, toApiLaunch } from "./launchHelpers.js";
 import { actorIdHeader, authorizeProjectMutation } from "./project-auth.js";
 
 const launchWriteRoles = ["owner", "maintainer", "editor", "ci"] as const;
@@ -41,23 +25,22 @@ export function registerLaunchLifecycleRoutes(app: FastifyInstance, store: AppSt
       );
       if (authDenial !== undefined) return reply.code(403).send(authDenial);
 
-      if (launch.status === "archived") {
+      const result = await closeLaunch(store, launch);
+      if (!result.closed) {
+        if (launch.status === "archived") {
+          return reply.code(409).send({ message: result.message, launch: serializeLaunch(launch) });
+        }
         return reply.code(409).send({
-          message: "Archived launch cannot be closed",
-          launch: serializeLaunch(launch)
+          message: result.message,
+          ...closePipelineResponse(launch)
         });
       }
-      if (launch.status === "closed" || launch.status === "failed") {
-        return reply.send(closePipelineResponse(launch));
+      if (result.changed) {
+        await enqueueLaunchNotifications(store, launch, {
+          type: "actor",
+          actorId: actorIdHeader(request) ?? "system"
+        });
       }
-
-      const pending = await moveLaunchThroughClosePipeline(store, launch);
-      if (pending !== undefined) return reply.code(409).send(pending);
-
-      await enqueueLaunchNotifications(store, launch, {
-        type: "actor",
-        actorId: actorIdHeader(request) ?? "system"
-      });
       return reply.send(closePipelineResponse(launch));
     }
   );
@@ -78,99 +61,15 @@ export function registerLaunchLifecycleRoutes(app: FastifyInstance, store: AppSt
         "Actor role is not allowed to mutate launches"
       );
       if (authDenial !== undefined) return reply.code(403).send(authDenial);
-      if (launch.status === "open" || launch.status === "processing") {
+      if (!(await archiveLaunch(store, launch))) {
         return reply.code(409).send({
           message: `Launch must be closed or failed before archive; current status is ${launch.status}`,
           launch: serializeLaunch(launch)
         });
       }
-      if (launch.status !== "archived") {
-        launch.status = "archived";
-        launch.archivedAt = new Date().toISOString();
-        if (store.driver === "postgres") {
-          await store.repositories.launches.save(toPersistentLaunch(launch));
-        }
-      }
       return reply.send({ launch: serializeLaunch(launch) });
     }
   );
-}
-
-async function moveLaunchThroughClosePipeline(store: AppStore, launch: Launch) {
-  const now = new Date().toISOString();
-  const pendingUploads = reconcilePendingUploads(store, launch.id);
-  if (pendingUploads.length > 0) {
-    launch.closePipeline = {
-      status: "pending_uploads",
-      requestedAt: launch.closePipeline?.requestedAt ?? now,
-      updatedAt: now,
-      pendingUploads,
-      summary: buildProcessingSummary(store, launch, 0),
-      processedTestCases: 0,
-      errors: []
-    };
-    if (store.driver === "postgres") {
-      await store.repositories.launches.save(toPersistentLaunch(launch));
-    }
-    return { message: "Launch has pending uploads", ...closePipelineResponse(launch) };
-  }
-
-  launch.status = "processing";
-  launch.closePipeline = {
-    status: "processing",
-    requestedAt: launch.closePipeline?.requestedAt ?? now,
-    startedAt: now,
-    updatedAt: now,
-    pendingUploads: [],
-    summary: buildProcessingSummary(store, launch, 0),
-    processedTestCases: 0,
-    errors: collectUploadErrors(store, launch.id)
-  };
-
-  await serializeWrites(store.testCases, launch.results.map(getTestCaseIdentity), async () => {
-    try {
-      closeLaunch(store, launch);
-    } catch (error) {
-      failLaunch(store, launch, error);
-    }
-    await persistClosedLaunch(store, launch);
-  });
-  return undefined;
-}
-
-function closeLaunch(store: AppStore, launch: Launch) {
-  const processedTestCases = syncTestCasesFromLaunch(store, launch);
-  const finishedAt = new Date().toISOString();
-  launch.status = "closed";
-  launch.closedAt = finishedAt;
-  launch.closePipeline = {
-    ...launch.closePipeline!,
-    status: "closed",
-    updatedAt: finishedAt,
-    finishedAt,
-    pendingUploads: [],
-    summary: buildProcessingSummary(store, launch, processedTestCases),
-    processedTestCases,
-    errors: collectUploadErrors(store, launch.id)
-  };
-}
-
-function failLaunch(store: AppStore, launch: Launch, error: unknown) {
-  const failedAt = new Date().toISOString();
-  launch.status = "failed";
-  launch.failedAt = failedAt;
-  launch.closePipeline = {
-    ...(launch.closePipeline as LaunchClosePipeline),
-    status: "failed",
-    updatedAt: failedAt,
-    finishedAt: failedAt,
-    summary: buildProcessingSummary(store, launch, 0),
-    processedTestCases: 0,
-    errors: [
-      ...(launch.closePipeline?.errors ?? []),
-      { scope: "close", message: error instanceof Error ? error.message : String(error) }
-    ]
-  };
 }
 
 const launchMutationSchema = {

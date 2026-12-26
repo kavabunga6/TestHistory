@@ -152,6 +152,11 @@ npm run dev -w @testhistory/web -- --host 127.0.0.1 --port 5173
 
 ## Workspace
 
+The web app starts in Russian. Choose **Русский** or **English** on the sign-in screen or in
+your profile. Save open edits before applying the selection. The browser reloads the same URL
+and remembers the language on this device. See [UI languages and module boundaries](docs/web-architecture.md)
+for the translation, dependency and size checks.
+
 ```text
 apps/api        HTTP API
 apps/worker     background workers

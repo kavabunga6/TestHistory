@@ -2,7 +2,14 @@ import type { AuthTokenScope, ProjectRole } from "@testhistory/contracts";
 import type { Project } from "@testhistory/domain";
 import type { FastifyRequest } from "fastify";
 import { createHash } from "node:crypto";
-import { getRequestUserPrincipal, trustedHeaderAuthEnabled } from "../requestAuthContext.js";
+import { getRequestUserPrincipal } from "../requestAuthContext.js";
+import {
+  principalMembership,
+  projectMemberships,
+  trustedHeaderAuthEnabled
+} from "../projectAccess.js";
+
+export { principalMembership, projectMemberships };
 
 export type ProjectAuthDenial = {
   error: "PermissionDeniedError";
@@ -229,7 +236,9 @@ export function parseHeaderList(value: FastifyRequest["headers"][string]): strin
     .filter((item) => item.length > 0);
 }
 
-function parseBearerToken(value: FastifyRequest["headers"]["authorization"]): string | undefined {
+export function parseBearerToken(
+  value: FastifyRequest["headers"]["authorization"]
+): string | undefined {
   if (Array.isArray(value)) {
     return parseBearerToken(value[0]);
   }
@@ -240,7 +249,7 @@ function parseBearerToken(value: FastifyRequest["headers"]["authorization"]): st
   return match?.[1];
 }
 
-function hashApiTokenSecret(secret: string): string {
+export function hashApiTokenSecret(secret: string): string {
   return `sha256:${createHash("sha256").update(secret).digest("hex")}`;
 }
 
@@ -249,27 +258,6 @@ export function projectTokenId(request: FastifyRequest, project: Project) {
   if (!token) return;
   const hash = hashApiTokenSecret(token);
   return project.accessSettings?.apiTokens.find((item) => item.secretHash === hash)?.id;
-}
-
-export function projectMemberships(
-  project: Project
-): Array<{ role: ProjectRole; status: string; subject: string }> {
-  return (
-    project.accessSettings?.memberships ?? [
-      {
-        role: "owner",
-        status: "active",
-        subject: "project-owner"
-      }
-    ]
-  );
-}
-
-export function principalMembership(project: Project, userId: string, email: string) {
-  return projectMemberships(project).find(
-    (item) =>
-      item.status === "active" && (item.subject === userId || item.subject.toLowerCase() === email)
-  );
 }
 
 function permissionDenied(

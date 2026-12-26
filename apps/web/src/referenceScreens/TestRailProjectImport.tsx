@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { migrationText } from "../i18n/migrationText.js";
+import { testRailText } from "../i18n/testRailText.js";
 import { useId } from "react";
 import type {
   TestRailImportCounts,
@@ -35,15 +39,15 @@ export function StageSelector({
   const all = stages.length === jobStages.length;
   return (
     <fieldset disabled={disabled} className="rail-stages">
-      <legend>Данные для импорта</legend>
+      <legend>{migrationText.dataToImport}</legend>
       <div className="rail-stage-heading">
-        <strong>Данные для импорта</strong>
+        <strong>{migrationText.dataToImport}</strong>
         <button
           type="button"
           className="rail-scope-toggle"
           onClick={() => onSelect(all ? [] : jobStages)}
         >
-          {all ? "Снять выбор" : "Выбрать всё"}
+          {all ? commonText.deselect : migrationText.selectAll}
         </button>
       </div>
       <div className="rail-stage-options">
@@ -66,26 +70,11 @@ export function StageSelector({
           </label>
         ))}
       </div>
-      {!stages.length && <p role="alert">Выберите хотя бы один раздел для импорта.</p>}
-      {dependsOnCases && (
-        <p>
-          Поля, шаблоны, общие шаги и прогоны смогут связаться только с уже перенесёнными кейсами
-          этого проекта.
-        </p>
-      )}
-      {dependsOnRuns && (
-        <p>
-          Вложения результатов будут добавлены только к ранее перенесённым прогонам и результатам
-          этого проекта.
-        </p>
-      )}
-      {stages.includes("details") && <p>Пользователи появятся в справочнике без права входа.</p>}
-      {stages.includes("extras") && (
-        <p>
-          История правок и дополнительные файлы появятся в архиве TestRail. Для привязки данных
-          выберите кейсы и прогоны или импортируйте их заранее.
-        </p>
-      )}
+      {!stages.length && <p role="alert">{migrationText.selectLeastOneSectionImport}</p>}
+      {dependsOnCases && <p>{migrationText.fieldsTemplatesSharedStepsTest}</p>}
+      {dependsOnRuns && <p>{migrationText.resultAttachmentsWillOnlyBe}</p>}
+      {stages.includes("details") && <p>{migrationText.usersWillAppearDirectoryWithout}</p>}
+      {stages.includes("extras") && <p>{migrationText.revisionHistoryAdditionalFilesWill}</p>}
     </fieldset>
   );
 }
@@ -126,12 +115,12 @@ function countText(progress: ProjectProgress, stage: JobStage) {
   const report = progress.reports[stage];
   const current = report ? projectUnits(report) : 0;
   const estimate = progress.estimates?.[stage];
-  const n = current.toLocaleString("ru-RU");
+  const n = current.toLocaleString(locale);
   if (
     estimate &&
     (current === estimate || (current < estimate && (!report || report.nextOffset !== undefined)))
   )
-    return n + " из " + estimate.toLocaleString("ru-RU");
+    return n + (" " + commonText.of + " ") + estimate.toLocaleString(locale);
   return report ? n : undefined;
 }
 
@@ -139,13 +128,14 @@ export function projectStatus(progress: ProjectProgress) {
   const { stage, stages } = progress;
   const count = countText(progress, stage);
   return (
-    "Этап " +
+    migrationText.stage +
+    " " +
     (stages.indexOf(stage) + 1) +
-    " из " +
+    (" " + commonText.of + " ") +
     stages.length +
     " · " +
     stageNames[stage] +
-    (count ? " · Обработано (" + count + ")" : "")
+    (count ? " " + migrationText.processedSuffix + count + ")" : "")
   );
 }
 
@@ -154,25 +144,25 @@ function Totals({ reports, preview }: { reports: Reports; preview: boolean }) {
   for (const key of jobStages) {
     const report = reports[key];
     if (!report) continue;
-    if ("created" in report) rows.push(["Кейсы", report]);
+    if ("created" in report) rows.push([commonText.cases, report]);
     else
-      for (const [name, counts] of Object.entries(groups(report)))
-        rows.push([
-          key === "authoring" && name === "Кейсы" ? "Связи кейсов с библиотекой и полями" : name,
-          counts
-        ]);
+      rows.push(
+        ...Object.entries(
+          groups(report, key === "authoring" ? migrationText.testCaseLinksLibraryItems : undefined)
+        )
+      );
   }
   if (!rows.length) return null;
   const labels = {
-    created: preview ? "Создать" : "Создано",
-    updated: preview ? "Обновить" : "Обновлено",
-    unchanged: "Без изменений"
+    created: preview ? commonText.create : testRailText.created,
+    updated: preview ? commonText.refresh : testRailText.updated,
+    unchanged: testRailText.unchanged
   };
   return (
-    <table className="rail-project-table" aria-label="Сводка по данным проекта">
+    <table className="rail-project-table" aria-label={migrationText.projectDataSummary}>
       <thead>
         <tr>
-          <th scope="col">Данные</th>
+          <th scope="col">{migrationText.data}</th>
           {Object.values(labels).map((label) => (
             <th key={label} scope="col">
               {label}
@@ -187,7 +177,7 @@ function Totals({ reports, preview }: { reports: Reports; preview: boolean }) {
             {(["created", "updated", "unchanged"] as const).map((key) => (
               <td key={key}>
                 <span aria-hidden="true">{labels[key]}</span>
-                {counts[key].toLocaleString("ru-RU")}
+                {counts[key].toLocaleString(locale)}
               </td>
             ))}
           </tr>
@@ -216,32 +206,32 @@ function StageProgress({
   const listId = useId();
   const preview = mode === "preview";
   return (
-    <ol className="rail-progress" aria-label="Ход переноса">
+    <ol className="rail-progress" aria-label={migrationText.migrationProgress}>
       {results.map(({ stage, groups }, index) => {
         const report = reports[stage];
         const count = countText(progress, stage);
         const pending = !report || report.nextOffset !== undefined;
         const problem = groups.length > 0;
         let state: string | undefined;
-        if (pending && stage !== progress.stage) state = "Ожидает";
-        else if (pending) state = interrupted ? "Остановлен" : "В работе";
-        else if (!problem) state = preview ? "Проверено" : "Завершён";
+        if (pending && stage !== progress.stage) state = commonText.pending;
+        else if (pending) state = interrupted ? migrationText.stopped : commonText.inProgress;
+        else if (!problem) state = preview ? commonText.verified : commonText.completed;
         const retry = !preview && !loading && !interrupted && !pending && problem;
         return (
           <li key={stage}>
             <span id={listId + stage}>{stageNames[stage]}</span>
             <span className="rail-progress-count">
-              {count ? "Обработано (" + count + ")" : "—"}
+              {count ? migrationText.processedLabel + count + ")" : "—"}
             </span>
             <StageStatus stage={stage} labelId={listId + stage} groups={groups} status={state} />
             {retry && (
               <button
                 className="project-settings__button"
                 type="button"
-                title="Повторить этот и следующие выбранные этапы"
+                title={migrationText.retryStageAllSubsequentSelected}
                 onClick={() => onRetry(stages.slice(index))}
               >
-                Повторить импорт
+                {migrationText.retryImport}
               </button>
             )}
           </li>
@@ -281,13 +271,19 @@ export function ProjectSummary({
   const changes = Object.values(reports).some(hasChanges);
   const single = stages.length === 1 ? reports[stages[0]!] : undefined;
   return (
-    <section className="rail-report" aria-label="Результаты импорта проекта">
+    <section className="rail-report" aria-label={migrationText.projectImportResults}>
       <div className="rail-row">
-        <strong>{preview ? "Предпросмотр импорта проекта" : "Импорт проекта"}</strong>
+        <strong>
+          {preview ? migrationText.projectImportPreview : migrationText.projectImport}
+        </strong>
         {!loading && (
           <span role="status">
             <Badge tone={partial || !complete ? "amber" : "green"}>
-              {!complete ? "Прервано" : partial ? "Есть замечания" : "Готово"}
+              {!complete
+                ? migrationText.interruptedStatus
+                : partial
+                  ? migrationText.hasWarnings
+                  : commonText.ready}
             </Badge>
           </span>
         )}
@@ -301,21 +297,18 @@ export function ProjectSummary({
       />
       {preview && complete && partial && (
         <div className="rail-row rail-preview-retry">
-          <p>Повторная проверка охватит все выбранные разделы и связи между ними.</p>
+          <p>{migrationText.newPreviewWillCheckAll}</p>
           <button
             type="button"
             className="project-settings__button"
             onClick={() => onRetry(stages.slice())}
           >
-            Повторить проверку
+            {migrationText.retryPreview}
           </button>
         </div>
       )}
       {!preview && !loading && partial && !interrupted && (
-        <p>
-          Повтор начнётся с выбранного этапа и затронет следующие отмеченные разделы. Уже
-          перенесённые записи не дублируются.
-        </p>
+        <p>{migrationText.retryWillStartSelectedStage}</p>
       )}
       {single && !("suites" in single) ? (
         "created" in single ? (
@@ -328,41 +321,43 @@ export function ProjectSummary({
       )}
       {cases && !single && (
         <p>
-          {preview ? "Папки к изменению" : "Изменено папок"} ({cases.folders ?? 0}). Вложения кейсов
-          ({cases.files}).
+          {preview ? testRailText.foldersToUpdate : testRailText.foldersUpdated} (
+          {cases.folders ?? 0}
+          {migrationText.testCaseAttachments}
+          {cases.files}).
         </p>
       )}
       {details && !single && (
         <p>
-          {preview ? "Связать с майлстоунами" : "Связано с майлстоунами"} — планов{" "}
-          {details.linkedPlans}, прогонов {details.linkedRuns}.
+          {preview ? migrationText.toLinkToMilestones : migrationText.linkedToMilestones}{" "}
+          {migrationText.plans} {details.linkedPlans}
+          {migrationText.testRuns} {details.linkedRuns}.
         </p>
       )}
       {interrupted && (
         <p>
-          Остановлено на этапе «{stageNames[progress.stage]}». Показаны данные полученных пакетов.
+          {migrationText.stoppedAtStage}
+          {stageNames[progress.stage]}
+          {migrationText.onlyDataFromBatchesReceived}
         </p>
       )}
       {preview && complete && !partial && !changes && (
         <p>
           {stages.length === jobStages.length
-            ? "Все данные проекта уже перенесены."
-            : "Все выбранные данные уже перенесены."}
+            ? migrationText.allProjectDataAlreadyBeen
+            : migrationText.allSelectedDataAlreadyBeen}
         </p>
       )}
       {preview && complete && changes && (
         <>
-          <p>
-            После подтверждения TestHistory повторно прочитает источник и перенесёт выбранные данные
-            в текущий проект. Локальные правки сохранятся.
-          </p>
+          <p>{migrationText.onceYouConfirmTesthistoryWill}</p>
           <div className="rail-row">
             <button
               type="button"
               className="project-settings__button project-settings__button--primary"
               onClick={onApply}
             >
-              Импортировать проект
+              {migrationText.importProject}
             </button>
           </div>
         </>

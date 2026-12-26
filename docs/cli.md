@@ -57,6 +57,9 @@ lower the limit to at least 1024 bytes. A single result group must fit. Input li
 15-second timeout; `--timeout-ms` accepts 1000 through 60000. The deployment must permit these
 request sizes. There are no automatic upload retries that could duplicate results.
 
+For groups that exceed the batch limit, use the [chunked API](upload-modes.md#chunked-upload-flow)
+with an ingestion worker. The CLI uses synchronous JSON batches and does not resume chunked sessions.
+
 After import, the CLI checks the exact result count, identities, statuses, raw timing, labels,
 parameters, descriptions, links, steps and attachment descriptors. It downloads referenced
 artifact content and compares bytes and SHA256. Only then does it close the launch and confirm

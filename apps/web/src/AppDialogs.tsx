@@ -1,3 +1,5 @@
+import { commonText } from "./i18n/commonText.js";
+import { workspaceText } from "./i18n/workspaceText.js";
 import React, { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useRef } from "react";
@@ -136,7 +138,7 @@ export function ConfirmDeleteDialog({
         </div>
         <footer>
           <button className="confirm-delete-secondary" type="button" onClick={onCancel}>
-            Отмена
+            {commonText.cancel}
           </button>
           <button className="confirm-delete-danger" type="button" onClick={onConfirm}>
             {request.confirmLabel}
@@ -198,17 +200,17 @@ export function QuarantineDialog({
         <header>
           <AlertTriangle aria-hidden="true" size={20} />
           <span>
-            <h2 id="quarantine-dialog-title">Перенести результат в карантин</h2>
+            <h2 id="quarantine-dialog-title">{workspaceText.quarantineResult}</h2>
             <small id="quarantine-dialog-result">{request.result.name}</small>
           </span>
         </header>
 
         <div className="quarantine-dialog__body">
           <label>
-            <span>Причина</span>
+            <span>{commonText.reason}</span>
             <textarea
               required
-              placeholder="Например: известный дефект оплаты, ждем исправление в релизе"
+              placeholder={workspaceText.exampleKnownPaymentIssuePending}
               rows={4}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -217,7 +219,7 @@ export function QuarantineDialog({
 
           <div className="quarantine-dialog-grid">
             <label>
-              <span>Создатель</span>
+              <span>{workspaceText.createdBy}</span>
               <input
                 placeholder="qa-lead"
                 value={creator}
@@ -225,7 +227,7 @@ export function QuarantineDialog({
               />
             </label>
             <label>
-              <span>Дефект</span>
+              <span>{workspaceText.defect}</span>
               <input
                 placeholder="PAY-337"
                 value={defectId}
@@ -233,7 +235,7 @@ export function QuarantineDialog({
               />
             </label>
             <label>
-              <span>Задача</span>
+              <span>{commonText.issue}</span>
               <input
                 placeholder="QA-1289"
                 value={taskId}
@@ -245,15 +247,15 @@ export function QuarantineDialog({
 
         <footer>
           <button className="confirm-delete-secondary" type="button" onClick={onCancel}>
-            Отмена
+            {commonText.cancel}
           </button>
           <button
             className="confirm-delete-danger"
             disabled={reason.trim() === ""}
-            title={reason.trim() === "" ? "Укажите причину карантина" : undefined}
+            title={reason.trim() === "" ? workspaceText.enterReasonQuarantine : undefined}
             type="submit"
           >
-            В карантин
+            {commonText.quarantineResult}
           </button>
         </footer>
       </form>

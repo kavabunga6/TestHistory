@@ -1,6 +1,7 @@
+import { launchText } from "../i18n/launchText.js";
+import { formatStatus } from "../resultStatus.js";
 import type { LaunchErrorSummaryReadModel } from "@testhistory/contracts";
 import { requestJson } from "../apiHttp.js";
-import { formatStatus } from "./LaunchesReferenceFormatters.js";
 
 export function formatLaunchErrorGroupHeading(name: string): string {
   return name.replace(
@@ -42,7 +43,7 @@ export async function loadLaunchErrorSummary(
         )
     )
   ) {
-    throw new Error("Сервер вернул неполную сводку ошибок запуска.");
+    throw new Error(launchText.serverReturnedIncompleteErrorSummary);
   }
   return summary;
 }

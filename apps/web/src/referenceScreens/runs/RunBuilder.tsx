@@ -1,5 +1,7 @@
+import { commonText } from "../../i18n/commonText.js";
+import { runsText } from "../../i18n/runsText.js";
 import { useEffect, useRef, useState } from "react";
-import { Check, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { createTestPlan, updateTestPlan, type TestPlanReadModel } from "../../automationApi.js";
 import { toUserErrorMessage } from "../../userFacingErrors.js";
 import {
@@ -20,12 +22,11 @@ import {
   loadMilestones,
   milestoneLabel,
   planLabel,
-  previewCases,
   type Milestone,
-  type Preview,
   type Selector
 } from "./runApi.js";
 import { RunDialog } from "./RunDialog.js";
+import { RunCasePreview, useRunCaseSelection } from "./RunCasePreview.js";
 
 export type BuilderInput = {
   kind: "run" | "plan" | "filter";
@@ -46,12 +47,16 @@ type Props = {
   onFilter?: ((query: string) => void) | undefined;
   onPlanSaved?: (plan: TestPlanReadModel) => void;
 };
-const kindLabels = { filter: "Фильтр", plan: "Тест-план", run: "Прогон" };
+const kindLabels = {
+  filter: commonText.filter,
+  plan: commonText.testPlan,
+  run: commonText.testRun
+};
 const presets = [
-  ["Падения АТ", 'status in ["failed", "broken"]'],
-  ["Без запусков", "totalResults = 0"],
+  [runsText.automatedTestFailures, 'status in ["failed", "broken"]'],
+  [runsText.noLaunches, "totalResults = 0"],
   ["Smoke", 'tag = "smoke"'],
-  ["Высокий приоритет", 'priority in ["high", "critical"]']
+  [runsText.highPriority, 'priority in ["high", "critical"]']
 ] as const;
 function Conditions({
   value,
@@ -71,7 +76,7 @@ function Conditions({
         return (
           <div key={item.id} className="runs-condition">
             <select
-              aria-label={"Поле " + number}
+              aria-label={commonText.field + " " + number}
               value={item.field}
               onChange={(e) => update(newCondition(item.id, e.target.value as Condition["field"]))}
             >
@@ -82,7 +87,7 @@ function Conditions({
               ))}
             </select>
             <select
-              aria-label={"Оператор " + number}
+              aria-label={runsText.operator + " " + number}
               value={item.op}
               onChange={(e) => update({ op: e.target.value as Condition["op"] })}
             >
@@ -94,7 +99,7 @@ function Conditions({
             </select>
             {choices ? (
               <select
-                aria-label={"Значение " + number}
+                aria-label={commonText.value + " " + number}
                 value={item.value}
                 onChange={(e) => update({ value: e.target.value })}
               >
@@ -107,8 +112,8 @@ function Conditions({
             ) : (
               <input
                 required
-                placeholder="Значение"
-                aria-label={"Значение " + number}
+                placeholder={commonText.value}
+                aria-label={commonText.value + " " + number}
                 type={isNumeric(item.field) ? "number" : "text"}
                 step={item.field === "totalResults" ? 1 : "any"}
                 min="0"
@@ -119,7 +124,7 @@ function Conditions({
             <button
               className="runs-square"
               type="button"
-              aria-label={"Удалить условие " + number}
+              aria-label={runsText.removeCondition + " " + number}
               onClick={() => onChange(value.filter((x) => x.id !== item.id))}
             >
               <Trash2 size={16} />
@@ -130,7 +135,7 @@ function Conditions({
       <div>
         <button type="button" onClick={() => onChange([...value, newCondition(next.current++)])}>
           <Plus size={16} />
-          Добавить условие
+          {runsText.addCondition}
         </button>
       </div>
     </>
@@ -164,10 +169,6 @@ export function RunBuilder({
   );
   const [conditions, setConditions] = useState<Condition[]>([]);
   const [match, setMatch] = useState<"and" | "or">("and");
-  const [preview, setPreview] = useState<{ key: string; data?: Preview; error?: string }>();
-  const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const [find, setFind] = useState("");
-  const [size, setSize] = useState(50);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const query = buildQuery(base, conditions, match);
@@ -186,11 +187,11 @@ export function RunBuilder({
           ...(scopedQuery ? { thql: scopedQuery } : {})
         };
   if (!Object.keys(selector).length) selector.thql = 'view = "current"';
-  const key = JSON.stringify(selector);
-  const valid = fromPlan || (conditions.every((x) => x.value.trim()) && scopedQuery.length <= 4000);
-  const current = valid && preview?.key === key ? preview : undefined;
-  const items = current?.data?.items ?? [];
+  const tooLong = scopedQuery.length > 4000;
+  const valid = fromPlan || (conditions.every((x) => x.value.trim()) && !tooLong);
   const fixed = (kind === "plan" && !dynamic) || (kind === "run" && !fromPlan);
+  const selection = useRunCaseSelection(projectId, selector, valid, fixed);
+  const { current, selected, excluded } = selection;
   const renameOnly =
     kind === "plan" &&
     !dynamic &&
@@ -199,10 +200,6 @@ export function RunBuilder({
     limitToIds &&
     !query &&
     !excluded.size;
-  const selected = fixed ? items.filter((x) => !excluded.has(x.id)) : items;
-  const visible = items.filter((x) =>
-    (x.name + " " + x.id).toLowerCase().includes(find.trim().toLowerCase())
-  );
   useEffect(() => {
     if (kind !== "run") return;
     let active = true;
@@ -217,27 +214,6 @@ export function RunBuilder({
       active = false;
     };
   }, [projectId, kind]);
-  useEffect(() => {
-    if (!valid) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void previewCases(projectId, JSON.parse(key) as Selector, controller.signal)
-        .then((data) => {
-          if (!controller.signal.aborted) setPreview({ key, data });
-        })
-        .catch((e) => {
-          if (!controller.signal.aborted)
-            setPreview({
-              key,
-              error: toUserErrorMessage(e, "Не удалось проверить условия. Проверьте THQL.")
-            });
-        });
-    }, 260);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [projectId, key, valid]);
 
   const submit = async () => {
     if (!current?.data) return;
@@ -247,7 +223,7 @@ export function RunBuilder({
       return;
     }
     const title = name.trim();
-    if (!title) return setError("Введите название.");
+    if (!title) return setError(runsText.enterAName);
     const fixedSelector = { testCaseIds: selected.map((item) => item.id) };
     setBusy(true);
     setError(undefined);
@@ -269,12 +245,16 @@ export function RunBuilder({
       }
       onClose();
     } catch (e) {
-      setError(toUserErrorMessage(e, "Не удалось сохранить. Проверьте состав и права проекта."));
+      setError(toUserErrorMessage(e, runsText.cannotSaveCheckSelectionProject));
       setBusy(false);
     }
   };
   const submitLabel =
-    kind === "filter" ? "Применить" : kind === "plan" ? "Сохранить план" : "Создать прогон";
+    kind === "filter"
+      ? commonText.apply
+      : kind === "plan"
+        ? runsText.savePlan
+        : commonText.createTestRun;
   const requiredItems = kind === "run" || (kind === "plan" && !dynamic && !renameOnly);
   const canSubmit =
     Boolean(current?.data) && (!requiredItems || (selected.length > 0 && selected.length <= 10000));
@@ -283,12 +263,12 @@ export function RunBuilder({
       withPreview
       title={
         kind === "filter"
-          ? "Фильтр тест-кейсов"
+          ? runsText.testCaseFilter
           : kind === "plan"
             ? plan
-              ? "Изменить тест-план"
-              : "Новый тест-план"
-            : "Новый прогон"
+              ? runsText.editTestPlan
+              : commonText.newTestPlan
+            : runsText.newTestRun
       }
       onSubmit={() => void submit()}
       onClose={onClose}
@@ -296,7 +276,7 @@ export function RunBuilder({
       error={error}
       actions={
         <button type="submit" className="runs-primary" disabled={busy || !canSubmit}>
-          {busy ? "Сохраняем…" : submitLabel}
+          {busy ? commonText.saving : submitLabel}
         </button>
       }
     >
@@ -319,9 +299,9 @@ export function RunBuilder({
       )}
       {activePlans.length > 0 && kind === "run" && !initial.plan && !initial.ids && (
         <label>
-          Источник кейсов
+          {runsText.testCaseSource}
           <select
-            aria-label="Источник кейсов"
+            aria-label={runsText.testCaseSource}
             value={pickedPlan}
             onChange={(e) => {
               const id = e.target.value;
@@ -331,7 +311,7 @@ export function RunBuilder({
               setPickedPlan(id);
             }}
           >
-            <option value="">Подобрать по условиям</option>
+            <option value="">{runsText.selectByConditions}</option>
             {activePlans.map((p) => (
               <option key={p.id} value={p.id}>
                 {planLabel(p)}
@@ -343,24 +323,24 @@ export function RunBuilder({
       {kind !== "filter" && (
         <div className="runs-pair">
           <label>
-            Название
+            {commonText.title}
             <input
               required
               maxLength={200}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Регресс перед релизом"
+              placeholder={runsText.preReleaseRegression}
             />
           </label>
           {kind === "run" ? (
             <label>
-              Майлстоун
+              {commonText.milestone}
               <select
-                aria-label="Майлстоун"
+                aria-label={commonText.milestone}
                 value={milestone}
                 onChange={(e) => setMilestone(e.target.value)}
               >
-                <option value="">Без майлстоуна</option>
+                <option value="">{runsText.noMilestone}</option>
                 {milestones.map((m) => (
                   <option key={m.id} value={m.id}>
                     {milestoneLabel(m)}
@@ -370,9 +350,9 @@ export function RunBuilder({
             </label>
           ) : (
             <label>
-              Состав плана
+              {runsText.planMembership}
               <select
-                aria-label="Состав плана"
+                aria-label={runsText.planMembership}
                 value={dynamic ? "dynamic" : "fixed"}
                 onChange={(e) => {
                   setDynamic(e.target.value === "dynamic");
@@ -380,22 +360,18 @@ export function RunBuilder({
                     setLimitToIds(false);
                 }}
               >
-                <option value="dynamic">Динамический</option>
-                <option value="fixed">Фиксированный</option>
+                <option value="dynamic">{runsText.dynamic}</option>
+                <option value="fixed">{runsText.fixed}</option>
               </select>
             </label>
           )}
         </div>
       )}
       {kind === "run" && milestoneError && (
-        <span className="runs-error">Не удалось загрузить майлстоуны.</span>
+        <span className="runs-error">{runsText.cannotLoadMilestones}</span>
       )}
       {kind === "plan" && (
-        <p>
-          {dynamic
-            ? "При создании каждого прогона условия применятся к актуальному каталогу."
-            : "Сохранятся ID отмеченных кейсов. Новые совпадения автоматически не добавятся."}
-        </p>
+        <p>{dynamic ? runsText.eachNewTestRunApplies : runsText.selectedTestCaseIdsWill}</p>
       )}
       {fromPlan && plan ? (
         <div className="runs-note">
@@ -406,19 +382,21 @@ export function RunBuilder({
         <div className="runs-conditions">
           {initial.folder !== undefined && (
             <p>
-              {initial.folder ? "Папка и подпапки · " + initial.folder : "Только кейсы без папки"}
+              {initial.folder
+                ? runsText.folderAndSubfoldersPrefix + " " + initial.folder
+                : runsText.onlyTestCasesOutsideFolders}
             </p>
           )}
           <div className="runs-between">
-            <h3>Условия отбора</h3>
+            <h3>{runsText.selectionCriteria}</h3>
             {conditions.length > 1 && (
               <select
-                aria-label="Связь условий"
+                aria-label={runsText.matchConditions}
                 value={match}
                 onChange={(e) => setMatch(e.target.value === "and" ? "and" : "or")}
               >
-                <option value="and">Все условия · И</option>
-                <option value="or">Любое условие · ИЛИ</option>
+                <option value="and">{runsText.allConditionsAnd}</option>
+                <option value="or">{runsText.anyConditionOr}</option>
               </select>
             )}
           </div>
@@ -429,10 +407,15 @@ export function RunBuilder({
                 checked={limitToIds}
                 onChange={(e) => setLimitToIds(e.target.checked)}
               />
-              Только исходные кейсы ({ids.length})
+              {runsText.originalTestCasesOnly}
+              {ids.length})
             </label>
           )}
-          {tags?.length ? <span>Теги плана · {tags.join(", ")}</span> : null}
+          {tags?.length ? (
+            <span>
+              {runsText.planTags} {tags.join(", ")}
+            </span>
+          ) : null}
           <div className="runs-actions">
             {presets.map(([label, expr]) => (
               <button
@@ -446,9 +429,9 @@ export function RunBuilder({
             ))}
           </div>
           <label>
-            Базовый фильтр THQL
+            {runsText.baseThqlFilter}
             <input
-              placeholder="Все кейсы вне архива"
+              placeholder={runsText.allNonArchivedTestCases}
               maxLength={4000}
               value={base}
               onChange={(e) => setBase(e.target.value)}
@@ -458,101 +441,13 @@ export function RunBuilder({
           {conditions.length > 0 && valid && <code>{query}</code>}
         </div>
       )}
-      <div className="runs-preview-tools">
-        <h3 aria-live="polite">
-          {!valid
-            ? scopedQuery.length > 4000
-              ? "Лимит THQL — 4 000 символов"
-              : "Заполните условия"
-            : current?.data
-              ? fixed
-                ? "Выбрано " + selected.length + " из " + items.length
-                : "Найдено кейсов (" + items.length + ")"
-              : current?.error
-                ? "Ошибка фильтра"
-                : "Подбираем кейсы…"}
-        </h3>
-        <input
-          type="search"
-          aria-label="Поиск внутри выборки"
-          placeholder="Поиск"
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-        />
-        {fixed && (
-          <button
-            type="button"
-            disabled={!items.length}
-            onClick={() =>
-              setExcluded(
-                selected.length === items.length ? new Set(items.map((x) => x.id)) : new Set()
-              )
-            }
-          >
-            {items.length && selected.length === items.length ? "Снять выбор" : "Выбрать все"}
-          </button>
-        )}
-      </div>
-      <div className="runs-preview-region" aria-busy={valid && !current}>
-        {current?.error && (
-          <p role="alert" className="runs-error">
-            {current.error}
-          </p>
-        )}
-        {requiredItems && selected.length > 10000 && (
-          <p className="runs-error">Уточните фильтр до 10 000 кейсов.</p>
-        )}
-        {current?.data && !items.length && (
-          <p>Нет совпадений. Проверьте условия и состав проекта.</p>
-        )}
-        {current?.data &&
-          ids &&
-          limitToIds &&
-          ids.length > items.length &&
-          !query &&
-          !tags?.length && (
-            <p>
-              Недоступно или в архиве · {ids.length - items.length}.{" "}
-              {renameOnly
-                ? "При переименовании состав плана сохранится."
-                : "Для прогона доступны только действующие кейсы."}
-            </p>
-          )}
-        {items.length > 0 && (
-          <div className="runs-preview">
-            {visible.slice(0, size).map((item) => (
-              <label key={item.id} className="runs-check">
-                {fixed ? (
-                  <input
-                    type="checkbox"
-                    checked={!excluded.has(item.id)}
-                    onChange={() =>
-                      setExcluded((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(item.id)) next.delete(item.id);
-                        else next.add(item.id);
-                        return next;
-                      })
-                    }
-                  />
-                ) : (
-                  <Check size={16} />
-                )}
-                <span>
-                  {item.name}
-                  <small>{item.id}</small>
-                </span>
-              </label>
-            ))}
-            {!visible.length && <p>В выборке нет такого кейса.</p>}
-            {visible.length > size && (
-              <button type="button" onClick={() => setSize((s) => s + 50)}>
-                Показать ещё
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <RunCasePreview
+        selection={selection}
+        tooLong={tooLong}
+        requiredItems={requiredItems}
+        renameOnly={Boolean(renameOnly)}
+        originalCount={limitToIds && !query && !tags?.length ? ids?.length : undefined}
+      />
     </RunDialog>
   );
 }

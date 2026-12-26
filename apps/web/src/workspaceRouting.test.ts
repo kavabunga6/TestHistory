@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { demoM1Workspace } from "./m1Workspace.js";
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
 import {
   findLaunchIdForResult,
   getHashFromRoute,

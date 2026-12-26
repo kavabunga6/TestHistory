@@ -1,3 +1,6 @@
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { migrationText } from "../i18n/migrationText.js";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { TestRailJob, TestRailJobIssue, TestRailJobStage } from "@testhistory/contracts";
@@ -111,11 +114,12 @@ type IssueGroup = {
 
 function noticeSummary(report: StageReport) {
   const notes = [];
-  if (report.conflicts) notes.push("Конфликты (" + report.conflicts + ")");
-  if (report.skipped) notes.push("Пропущено (" + report.skipped + ")");
+  if (report.conflicts) notes.push(migrationText.conflictsLabel + report.conflicts + ")");
+  if (report.skipped) notes.push(migrationText.skipped + report.skipped + ")");
   if ("missingCases" in report && report.missingCases)
-    notes.push("Нет кейса (" + report.missingCases + ")");
-  if ("unlinked" in report && report.unlinked) notes.push("Без связи (" + report.unlinked + ")");
+    notes.push(migrationText.missingTestCase + report.missingCases + ")");
+  if ("unlinked" in report && report.unlinked)
+    notes.push(migrationText.unlinked + report.unlinked + ")");
   return notes.join(", ");
 }
 
@@ -129,7 +133,7 @@ export function stageIssueGroups(
   if (!report) return groups;
   const { errors, notices } = stageIssues(stage, report, journal, batches);
   if (report.failed)
-    groups.push({ kind: "errors", label: "Ошибки", total: report.failed, items: errors });
+    groups.push({ kind: "errors", label: commonText.errors, total: report.failed, items: errors });
 
   // Old jobs have no notice count. Exclude omitted errors, and only fall
   // back to the overlapping object counters when no records are available.
@@ -148,7 +152,7 @@ export function stageIssueGroups(
   if (total || (!report.failed && report.status === "partial"))
     groups.push({
       kind: "notices",
-      label: "Замечания",
+      label: migrationText.warnings,
       total,
       items: notices,
       summary: noticeSummary(report)
@@ -176,14 +180,14 @@ function IssuePanel({
           {(!items.length || items.length < total) && (
             <p>
               {items.length
-                ? "В журнале есть подробности (" +
-                  items.length.toLocaleString("ru-RU") +
-                  " из " +
-                  total.toLocaleString("ru-RU") +
+                ? migrationText.detailsAvailableLog +
+                  items.length.toLocaleString(locale) +
+                  (" " + commonText.of + " ") +
+                  total.toLocaleString(locale) +
                   ")."
                 : kind === "errors"
-                  ? "В журнале нет подробностей об ошибках этого этапа."
-                  : "В журнале нет подробностей о замечаниях этого этапа."}
+                  ? migrationText.logNoDetailsAboutErrors
+                  : migrationText.logNoDetailsAboutWarnings}
             </p>
           )}
         </>
@@ -222,7 +226,7 @@ export function StageStatus({
               aria-controls={id}
               onClick={() => setExpanded((current) => ({ ...current, [kind]: !current[kind] }))}
             >
-              {label} ({total ? total.toLocaleString("ru-RU") : "—"})
+              {label} ({total ? total.toLocaleString(locale) : "—"})
               <ChevronDown size={16} aria-hidden="true" />
             </button>
           );

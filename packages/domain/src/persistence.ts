@@ -92,6 +92,20 @@ export type PersistentLaunchResultSource = {
 export type UploadJobStatus =
   "queued" | "processing" | "completed" | "completed_with_errors" | "failed";
 
+export type ArchiveManifestMetadata = {
+  name?: string;
+  format: "allure-results-archive-manifest";
+  totalEntries: number;
+  supportedFiles: number;
+  attachmentFiles: number;
+  ignoredFiles: number;
+  totalUncompressedBytes: number;
+  totalCompressedBytes: number;
+  workerBoundary: "archive-unpack-planned";
+  storesArchivePayload: false;
+  payloadsAcceptedOnThisEndpoint: false;
+};
+
 export type PersistentUploadJob = PersistentRecord & {
   launchId: string;
   status: UploadJobStatus;
@@ -112,11 +126,13 @@ export type PersistentUploadJob = PersistentRecord & {
     expiresAt: IsoDateTimeString;
     claimToken: string;
   };
-  source?: {
-    mode: "chunked-session";
-    sessionId: string;
-    payloadAvailable: true;
-  };
+  source?:
+    | { mode: "chunked-session"; sessionId: string; payloadAvailable: true }
+    | {
+        mode: "archive-manifest-intake";
+        payloadAvailable: false;
+        archive: ArchiveManifestMetadata;
+      };
 };
 
 export type UploadSessionStatus =
@@ -134,7 +150,9 @@ export type PersistentUploadSession = PersistentRecord & {
   expiresAt: IsoDateTimeString;
   closedAt?: IsoDateTimeString;
   completedJobId?: string;
-  cleanup?: PersistentCleanupEvent;
+  cleanup?: (PersistentCleanupEvent | { reason: "pending-write" }) & {
+    pendingChunkKeys?: string[];
+  };
 };
 
 export type PersistentUploadSessionFile = {
@@ -283,9 +301,17 @@ export type PersistentCleanupEvent = {
 
 export type ProjectRepository = {
   list(query?: RepositoryListQuery): Promise<RepositoryPage<PersistentProject>>;
-  findById(id: string): Promise<PersistentProject | undefined>;
+  findById(id: string, forUpdate?: boolean): Promise<PersistentProject | undefined>;
   findByKey(key: string): Promise<PersistentProject | undefined>;
-  save(project: PersistentProject): Promise<void>;
+  save(project: PersistentProject, options?: { insertOnly: boolean }): Promise<void>;
+};
+
+export type LaunchDeletionCounts = {
+  launches: number;
+  artifacts: number;
+  historyVersions: number;
+  uploadJobs: number;
+  uploadSessions: number;
 };
 
 export type LaunchRepository = {
@@ -293,9 +319,14 @@ export type LaunchRepository = {
     projectId: string,
     query?: RepositoryListQuery & { status?: LaunchStatus; branch?: string }
   ): Promise<RepositoryPage<PersistentLaunch>>;
-  findById(id: string): Promise<PersistentLaunch | undefined>;
+  findById(id: string, options?: { forUpdate?: boolean }): Promise<PersistentLaunch | undefined>;
   save(launch: PersistentLaunch): Promise<void>;
-  deleteById(id: string): Promise<void>;
+  deleteById(id: string): Promise<LaunchDeletionCounts | void>;
+  artifactCleanup?: {
+    listIds(after: string | undefined, limit: number): Promise<string[]>;
+    unreferencedKeys(launchId: string): Promise<string[] | undefined>;
+    acknowledge(launchId: string): Promise<void>;
+  };
 };
 
 export type LaunchResultRepository = {
@@ -315,7 +346,7 @@ export type UploadJobRepository = {
     launchId: string,
     query?: RepositoryListQuery
   ): Promise<RepositoryPage<PersistentUploadJob>>;
-  findById(id: string): Promise<PersistentUploadJob | undefined>;
+  findById(id: string, options?: { forUpdate?: boolean }): Promise<PersistentUploadJob | undefined>;
   claimQueued(input: {
     source: "chunked-session";
     limit: number;
@@ -330,9 +361,13 @@ export type UploadJobRepository = {
 export type UploadSessionRepository = {
   listByLaunch(
     launchId: string,
-    query?: RepositoryListQuery & { status?: UploadSessionStatus }
+    query?: RepositoryListQuery & { status?: UploadSessionStatus; forUpdate?: boolean }
   ): Promise<RepositoryPage<PersistentUploadSession>>;
-  findById(id: string): Promise<PersistentUploadSession | undefined>;
+  findById(
+    id: string,
+    options?: { forUpdate?: boolean }
+  ): Promise<PersistentUploadSession | undefined>;
+  reserveChunkKeys?(id: string, pendingChunkKeys: string[]): Promise<void>;
   save(session: PersistentUploadSession): Promise<void>;
 };
 

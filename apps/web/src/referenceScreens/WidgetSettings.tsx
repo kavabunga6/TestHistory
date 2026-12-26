@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { qualityText } from "../i18n/qualityText.js";
 import type { DashboardWidgetSettings } from "@testhistory/contracts";
 import { DashboardStorage, useDashboardPreferences } from "./useDashboardPreferences.js";
 import { SlidersHorizontal } from "lucide-react";
@@ -71,18 +73,20 @@ export function WidgetSettingsProvider({
   if (!storage.data) {
     return storage.loadError ? (
       <div role="alert" className="dashboard-reference-data-state is-error">
-        <span>Не удалось загрузить настройки дашборда. {storage.loadError}</span>
+        <span>
+          {qualityText.couldntLoadDashboardSettings} {storage.loadError}
+        </span>
         <button
           type="button"
           className="dashboard-reference-secondary-button"
           onClick={storage.retry}
         >
-          Повторить
+          {commonText.retry}
         </button>
       </div>
     ) : (
       <div role="status" className="dashboard-reference-data-state">
-        Загружаем настройки дашборда…
+        {qualityText.loadingDashboardSettings}
       </div>
     );
   }
@@ -105,8 +109,7 @@ export function WidgetSettingsProvider({
       <Settings.Provider value={{ values, open }}>
         {storage.data.migrationRejected && (
           <div className="dashboard-sync-error" role="alert">
-            Не удалось перенести старые настройки. Копия осталась в браузере. Можно настроить
-            виджеты заново.
+            {qualityText.couldntMigrateOldSettingsCopy}
           </div>
         )}
         {children}
@@ -140,11 +143,11 @@ export function useBoardWidgets(specs: BoardWidget[]): BoardWidgetConfig[] {
           type="button"
           className="board-widget-settings"
           data-custom={changed}
-          aria-label={"Настроить виджет «" + draft.title + "»"}
+          aria-label={qualityText.configureWidget + draft.title + "»"}
           title={
             changed
-              ? "Изменить настройки · " + (draft.thql || draft.title)
-              : "Настроить виджет и запрос"
+              ? qualityText.editSettings + " " + (draft.thql || draft.title)
+              : qualityText.configureWidgetAndQuery
           }
           onClick={() => open(spec)}
         >

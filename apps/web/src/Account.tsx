@@ -1,3 +1,5 @@
+import { accountText } from "./i18n/accountText.js";
+import { commonText } from "./i18n/commonText.js";
 import { createContext, useContext, useState, useCallback, useMemo, type ReactNode } from "react";
 import { ChevronRight, LogOut } from "lucide-react";
 import { clearSessionToken, endSessions, getStoredSessionToken, type CurrentUser } from "./auth.js";
@@ -6,6 +8,7 @@ import { ProfileDialog, type ProfileTab } from "./ProfileDialog.js";
 const AccountContext = createContext<
   | {
       user: CurrentUser;
+      ownedProjectId?: string | undefined;
       open: (tab: ProfileTab) => void;
       signOut: () => void;
     }
@@ -19,10 +22,12 @@ export function useAccount() {
 export function AccountProvider({
   children,
   user,
+  ownedProjectId,
   onUserChange
 }: {
   children: ReactNode;
   user: CurrentUser;
+  ownedProjectId?: string | undefined;
   onUserChange: (user: CurrentUser) => void;
 }) {
   const [tab, open] = useState<ProfileTab>();
@@ -30,7 +35,10 @@ export function AccountProvider({
   const signOut = useCallback(() => {
     if (getStoredSessionToken() === session) clearSessionToken();
   }, [session]);
-  const account = useMemo(() => ({ user, open, signOut }), [user, signOut]);
+  const account = useMemo(
+    () => ({ user, ownedProjectId, open, signOut }),
+    [user, ownedProjectId, signOut]
+  );
   return (
     <AccountContext.Provider value={account}>
       {children}
@@ -71,13 +79,13 @@ export function AccountMenu({
     }
   };
   return (
-    <section className="auth-panel" aria-label="Текущий пользователь">
+    <section className="auth-panel" aria-label={accountText.currentUser}>
       <button
         className="auth-panel__user-card"
         type="button"
-        aria-label="Мой профиль"
+        aria-label={accountText.myProfile}
         aria-haspopup="dialog"
-        title="Мой профиль"
+        title={accountText.myProfile}
         disabled={leaving}
         onClick={() => {
           onOpenProfile();
@@ -90,7 +98,7 @@ export function AccountMenu({
         <span className="auth-panel__user">
           <strong>{displayName}</strong>
           {user.email !== displayName && <span>{user.email}</span>}
-          <small>{user.role === "admin" ? "Администратор" : "Пользователь"}</small>
+          <small>{user.role === "admin" ? accountText.administrator : commonText.user}</small>
         </span>
         <ChevronRight className="auth-panel__arrow" aria-hidden="true" size={16} />
       </button>
@@ -99,22 +107,22 @@ export function AccountMenu({
           <button
             className="auth-panel__button"
             type="button"
-            title="Шрифт"
+            title={accountText.font}
             onClick={onOpenTypographySettings}
           >
             <span aria-hidden="true">Aa</span>
-            <span>Шрифт</span>
+            <span>{accountText.font}</span>
           </button>
         )}
         <button
           className="auth-panel__button"
           type="button"
-          title="Выйти"
+          title={accountText.signOut}
           onClick={() => void logout()}
           disabled={leaving}
         >
           <LogOut size={14} />
-          <span>Выйти</span>
+          <span>{accountText.signOut}</span>
         </button>
       </div>
     </section>

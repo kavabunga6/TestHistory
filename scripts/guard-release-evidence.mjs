@@ -112,7 +112,7 @@ expectSnippets("docs/screenshots/README.md", sources.get("docs/screenshots/READM
 
 expectSnippets("docs/ui-design-audit.md", sources.get("docs/ui-design-audit.md"), [
   "## Target UI Contract",
-  "Keep UI copy Russian",
+  "Use Russian by default and translate all interface copy into English",
   "Use the same modal contract everywhere",
   "Use the same tab contract everywhere",
   "## Evidence To Refresh"

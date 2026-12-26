@@ -1,4 +1,5 @@
 import type {
+  LaunchDeletionCounts,
   LaunchRepository,
   LaunchResultRepository,
   ProjectRepository
@@ -39,12 +40,15 @@ export function createProjectRepository(
       );
       return pageRows(result.rows.map(toPersistentProject), query);
     },
-    async findById(id) {
+    async findById(id, forUpdate) {
+      // Route parameters can contain arbitrary strings. An invalid UUID is a miss.
+      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return undefined;
       const result = await queryable.query<ProjectRow>(
         `
           SELECT id, key, name, artifact_retention, access_settings, created_at, updated_at, archived_at, deleted_at, version
           FROM ${table(config, "projects")}
           WHERE id = $1 AND deleted_at IS NULL
+          ${forUpdate ? "FOR UPDATE" : ""}
         `,
         [id]
       );
@@ -61,13 +65,16 @@ export function createProjectRepository(
       );
       return mapOptional(result.rows[0], toPersistentProject);
     },
-    async save(project) {
+    async save(project, options) {
       await queryable.query(
         `
           INSERT INTO ${table(config, "projects")}
             (id, key, name, artifact_retention, access_settings, created_at, updated_at, archived_at, deleted_at, version)
           VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10)
-          ON CONFLICT (id) DO UPDATE SET
+          ON CONFLICT (id) DO ${
+            options?.insertOnly
+              ? "NOTHING"
+              : `UPDATE SET
             key = EXCLUDED.key,
             name = EXCLUDED.name,
             artifact_retention = EXCLUDED.artifact_retention,
@@ -75,7 +82,8 @@ export function createProjectRepository(
             updated_at = EXCLUDED.updated_at,
             archived_at = EXCLUDED.archived_at,
             deleted_at = EXCLUDED.deleted_at,
-            version = EXCLUDED.version
+            version = EXCLUDED.version`
+          }
         `,
         [
           project.id,
@@ -124,7 +132,16 @@ export function createLaunchRepository(
       );
       return pageRows(result.rows.map(toPersistentLaunch), query);
     },
-    async findById(id) {
+    async findById(id, options) {
+      if (options?.forUpdate) {
+        // Lock before counting results. A concurrent importer may commit while
+        // we wait, so the aggregate needs a new READ COMMITTED snapshot.
+        const locked = await queryable.query(
+          `SELECT id FROM ${table(config, "launches")} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+          [id]
+        );
+        if (!locked.rows.length) return;
+      }
       const result = await queryable.query<LaunchRow>(
         `
           ${launchSelect(config)}
@@ -179,7 +196,51 @@ export function createLaunchRepository(
       );
     },
     async deleteById(id) {
-      await queryable.query(`DELETE FROM ${table(config, "launches")} WHERE id = $1`, [id]);
+      // Capture the keys in the same statement as the cascading delete.
+      // A warm API cache can be missing artifacts imported on another worker.
+      const result = await queryable.query<LaunchDeletionCounts>(
+        `WITH queued AS (
+           INSERT INTO ${table(config, "launch_artifact_cleanup")} (launch_id, storage_keys)
+           SELECT id, ARRAY(SELECT storage_key FROM ${table(config, "artifacts")} WHERE launch_id = $1)
+           FROM ${table(config, "launches")} WHERE id = $1
+           RETURNING cardinality(storage_keys) AS artifacts
+         )
+         DELETE FROM ${table(config, "launches")} WHERE id = $1
+         RETURNING 1 AS launches, (SELECT artifacts FROM queued) AS artifacts,
+           (SELECT count(*)::int FROM ${table(config, "test_case_history_versions")}
+            WHERE launch_id = $1) AS "historyVersions",
+           (SELECT count(*)::int FROM ${table(config, "upload_jobs")} WHERE launch_id = $1) AS "uploadJobs",
+           (SELECT count(*)::int FROM ${table(config, "upload_sessions")} WHERE launch_id = $1) AS "uploadSessions"`,
+        [id]
+      );
+      return result.rows[0];
+    },
+    artifactCleanup: {
+      async listIds(after, limit) {
+        const result = await queryable.query<{ launch_id: string }>(
+          `SELECT launch_id FROM ${table(config, "launch_artifact_cleanup")}
+           WHERE $1::uuid IS NULL OR launch_id > $1 ORDER BY launch_id LIMIT $2`,
+          [after ?? null, limit]
+        );
+        return result.rows.map((row) => row.launch_id);
+      },
+      async unreferencedKeys(launchId) {
+        const result = await queryable.query<{ storage_keys: string[] }>(
+          `SELECT ARRAY(
+             SELECT key FROM unnest(pending.storage_keys) AS keys(key)
+             WHERE NOT EXISTS (SELECT 1 FROM ${table(config, "artifacts")} WHERE storage_key = keys.key)
+           ) AS storage_keys
+           FROM ${table(config, "launch_artifact_cleanup")} AS pending WHERE pending.launch_id = $1`,
+          [launchId]
+        );
+        return result.rows[0]?.storage_keys;
+      },
+      async acknowledge(launchId) {
+        await queryable.query(
+          `DELETE FROM ${table(config, "launch_artifact_cleanup")} WHERE launch_id = $1`,
+          [launchId]
+        );
+      }
     }
   };
 }

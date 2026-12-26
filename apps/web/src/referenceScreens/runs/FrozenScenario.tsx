@@ -1,3 +1,5 @@
+import { commonText } from "../../i18n/commonText.js";
+import { runsText } from "../../i18n/runsText.js";
 import { useEffect, useState } from "react";
 import { getJson } from "../../apiHttp.js";
 
@@ -44,11 +46,11 @@ export function FrozenScenario({ item }: { item: FrozenCase }) {
   const steps = item.manualSteps ?? [];
   return (
     <details className="runs-log">
-      <summary>Сценарий базовой версии</summary>
+      <summary>{runsText.baselineScenario}</summary>
       {item.description && <p>{item.description}</p>}
       {item.precondition && (
         <p>
-          <b>Предусловия</b> · {item.precondition}
+          <b>{commonText.preconditions}</b> · {item.precondition}
         </p>
       )}
       {steps.length ? (
@@ -58,7 +60,7 @@ export function FrozenScenario({ item }: { item: FrozenCase }) {
               <p>{step.action}</p>
               {step.expected && (
                 <p>
-                  <b>Ожидание</b> · {step.expected}
+                  <b>{commonText.expectedResult}</b> · {step.expected}
                 </p>
               )}
             </li>
@@ -66,10 +68,10 @@ export function FrozenScenario({ item }: { item: FrozenCase }) {
         </ol>
       ) : (
         <>
-          <p>{item.scenario || "Шаги не заданы"}</p>
+          <p>{item.scenario || runsText.noStepsDefined}</p>
           {item.expectedResult && (
             <p>
-              <b>Ожидание</b> · {item.expectedResult}
+              <b>{commonText.expectedResult}</b> · {item.expectedResult}
             </p>
           )}
         </>

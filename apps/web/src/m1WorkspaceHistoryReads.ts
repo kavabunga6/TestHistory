@@ -1,4 +1,4 @@
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import type {
   ApiHistoryComparePermissionAuditInvariantReadModel,
   ApiHistoryComparePermissionAuditReadModel,
@@ -15,14 +15,15 @@ export function resultCaseId(result: ApiNormalizedResultReadModel): string {
 
 export async function loadTestCaseHistoryRead(
   projectId: string,
-  result: ApiNormalizedResultReadModel
+  result: ApiNormalizedResultReadModel,
+  reader = new WorkspaceReader()
 ): Promise<ApiTestCaseHistoryPageReadModel | undefined> {
   const testCaseId = resultCaseId(result);
   if (!testCaseId.trim()) {
     return undefined;
   }
 
-  return getJson<ApiTestCaseHistoryPageReadModel>(
+  return reader.get<ApiTestCaseHistoryPageReadModel>(
     `/api/v1/test-cases/${encodeURIComponent(testCaseId)}/history?projectId=${encodeURIComponent(
       projectId
     )}&limit=${workspaceInitialHistoryLimit}`
@@ -31,14 +32,15 @@ export async function loadTestCaseHistoryRead(
 
 export async function loadHistoryComparePermissionAuditRead(
   projectId: string,
-  result: ApiNormalizedResultReadModel
+  result: ApiNormalizedResultReadModel,
+  reader = new WorkspaceReader()
 ): Promise<ApiHistoryComparePermissionAuditReadModel | undefined> {
   const testCaseId = resultCaseId(result);
   if (testCaseId.trim().length === 0) {
     return undefined;
   }
 
-  return getJson<ApiHistoryComparePermissionAuditReadModel>(
+  return reader.get<ApiHistoryComparePermissionAuditReadModel>(
     `/api/v1/test-cases/${encodeURIComponent(
       testCaseId
     )}/history/compare/permission-audit?projectId=${encodeURIComponent(projectId)}&limit=3`,
@@ -54,14 +56,15 @@ export async function loadHistoryComparePermissionAuditRead(
 
 export async function loadHistoryComparePermissionAuditInvariantRead(
   projectId: string,
-  result: ApiNormalizedResultReadModel
+  result: ApiNormalizedResultReadModel,
+  reader = new WorkspaceReader()
 ): Promise<ApiHistoryComparePermissionAuditInvariantReadModel | undefined> {
   const testCaseId = resultCaseId(result);
   if (testCaseId.trim().length === 0) {
     return undefined;
   }
 
-  return getJson<ApiHistoryComparePermissionAuditInvariantReadModel>(
+  return reader.get<ApiHistoryComparePermissionAuditInvariantReadModel>(
     `/api/v1/test-cases/${encodeURIComponent(
       testCaseId
     )}/history/compare/permission-audit/replay/invariants?projectId=${encodeURIComponent(

@@ -1,29 +1,47 @@
+import { attachmentsText } from "../i18n/attachmentsText.js";
+import { commonText } from "../i18n/commonText.js";
+import { LaunchAttachmentRetention } from "./LaunchAttachmentRetention.js";
 import { ChevronDown, FileText, Image, Paperclip } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 
 import { canDownloadAttachment, canPreviewImage } from "../AttachmentImageSource.js";
-import type { ResultAttachment, TestResult } from "../m1Workspace.js";
+import type { LaunchListItem, ResultAttachment, TestResult } from "../m1Workspace.js";
 import {
   AttachmentDownloadButton,
   AttachmentPreview as AttachmentInlinePreview,
   AttachmentViewerButton
 } from "../AttachmentViewer.js";
 import { collectAttachments } from "./LaunchesReferenceModel.js";
-export function ResultAttachmentsTab({ result }: { result: TestResult }) {
+export function ResultAttachmentsTab({
+  result,
+  launch
+}: {
+  result: TestResult;
+  launch?: LaunchListItem | undefined;
+}) {
   const attachments = collectAttachments(result);
 
   return (
     <div className="launches-reference-result-tab-panel">
       <section>
-        <h4>Вложения</h4>
+        <h4>{commonText.attachments}</h4>
         {attachments.length === 0 ? (
-          <p className="launches-reference-muted">Вложений нет.</p>
+          <p className="launches-reference-muted">{attachmentsText.noAttachments}</p>
         ) : (
           <>
             <p className="launches-reference-attachment-context">
-              Все файлы результата и его шагов, включая свёрнутые шаги.
+              {attachmentsText.allFilesAttachedResultSteps}
             </p>
             <AttachmentList attachments={attachments} />
+            {launch?.state === "closed" &&
+            launch.projectId &&
+            (!result.launchId || result.launchId === launch.id) ? (
+              <LaunchAttachmentRetention
+                key={JSON.stringify([launch.projectId, launch.id])}
+                projectId={launch.projectId}
+                launchId={launch.id}
+              />
+            ) : null}
           </>
         )}
       </section>
@@ -49,7 +67,9 @@ export function AttachmentList({
     <div
       className={`launches-reference-attachments ${compact ? "compact" : ""}`}
       style={depthStyle}
-      aria-label={compact ? "Вложения шага" : "Все вложения результата и шагов"}
+      aria-label={
+        compact ? attachmentsText.stepAttachments : attachmentsText.allResultStepAttachments
+      }
       role="group"
     >
       {attachments.map((attachment) => (
@@ -83,22 +103,26 @@ function AttachmentRow({ attachment }: { attachment: ResultAttachment }) {
             }}
           >
             {canOpen ? (
-              <span title={`Открыть вложение «${attachment.name}»`}>
-                <AttachmentViewerButton attachment={attachment} label="Открыть" />
+              <span title={attachmentsText.openAttachmentWithValue(attachment.name)}>
+                <AttachmentViewerButton attachment={attachment} label={commonText.open} />
               </span>
             ) : null}
             {canDownload ? (
-              <span title={`Скачать вложение «${attachment.name}»`}>
-                <AttachmentDownloadButton attachment={attachment} label="Скачать" />
+              <span title={attachmentsText.downloadAttachment(attachment.name)}>
+                <AttachmentDownloadButton attachment={attachment} label={commonText.download} />
               </span>
             ) : null}
           </span>
         ) : (
-          <span className="launches-reference-attachment-unavailable">Просмотр недоступен</span>
+          <span className="launches-reference-attachment-unavailable">
+            {attachmentsText.previewUnavailable}
+          </span>
         )}
         {hasPreview ? (
           <>
-            <span className="launches-reference-attachment-toggle-label">Превью</span>
+            <span className="launches-reference-attachment-toggle-label">
+              {attachmentsText.preview}
+            </span>
             <ChevronDown aria-hidden="true" size={16} />
           </>
         ) : null}
@@ -119,7 +143,7 @@ function AttachmentRow({ attachment }: { attachment: ResultAttachment }) {
       className="launches-reference-attachment"
       onToggle={(event) => setIsOpen(event.currentTarget.open)}
     >
-      <summary title={`Показать или скрыть превью вложения «${attachment.name}»`}>
+      <summary title={attachmentsText.showOrHidePreviewAttachment(attachment.name)}>
         {heading}
       </summary>
       {isOpen ? (

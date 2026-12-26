@@ -1,3 +1,5 @@
+import { accountText } from "./i18n/accountText.js";
+import { commonText } from "./i18n/commonText.js";
 import { useEffect, useState } from "react";
 import { UserFacingRequestError, toUserErrorMessage } from "./userFacingErrors.js";
 
@@ -14,17 +16,12 @@ export function useAccountList<T>(load: () => Promise<T[]>, onUnauthorized: () =
       .catch((cause) => {
         if (!active) return;
         if (cause instanceof UserFacingRequestError && cause.status === 401) onUnauthorized();
-        else setError(toUserErrorMessage(cause, "Не удалось загрузить список."));
+        else setError(toUserErrorMessage(cause, accountText.cannotLoadList));
       });
     return () => {
       active = false;
     };
   }, [load, onUnauthorized, attempt]);
-  function invalidate(message: string) {
-    setItems(undefined);
-    setError(message);
-  }
-
   const placeholder = error ? (
     <>
       <p role="alert" className="account-error">
@@ -39,14 +36,14 @@ export function useAccountList<T>(load: () => Promise<T[]>, onUnauthorized: () =
             setAttempt(attempt + 1);
           }}
         >
-          Обновить список
+          {commonText.refreshList}
         </button>
       </div>
     </>
   ) : (
     <p role="status" className="account-note">
-      Загружаем…
+      {commonText.loadingProgress}
     </p>
   );
-  return { items, setItems, placeholder, invalidate };
+  return { items, setItems, placeholder };
 }

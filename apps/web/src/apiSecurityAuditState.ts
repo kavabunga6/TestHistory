@@ -1,21 +1,23 @@
+import { workspaceText } from "./i18n/workspaceText.js";
 import type { ApiProjectReadModel } from "./apiStateModels.js";
 import type {
   SecurityAuditExportLifecycleInvariantApiState,
   SecurityAuditExportLifecycleReplayInvariantRead
 } from "./apiTypes.js";
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import { getStoredSessionToken, loadCurrentUser } from "./auth.js";
 import { PermissionDeniedHttpError, getSafeDeniedMessage } from "./apiPermissions.js";
 import { toUserErrorMessage } from "./userFacingErrors.js";
 
 export async function loadSecurityAuditExportLifecycleInvariantState(
-  projectId?: string
+  projectId?: string,
+  reader = new WorkspaceReader()
 ): Promise<SecurityAuditExportLifecycleInvariantApiState> {
   try {
     const project =
       projectId !== undefined
         ? { id: projectId }
-        : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+        : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
     if (project === undefined) {
       return {
         data: emptySecurityAuditExportLifecycleInvariants("no-api-project", "no-api-actor"),
@@ -26,8 +28,8 @@ export async function loadSecurityAuditExportLifecycleInvariantState(
     const actorId =
       getStoredSessionToken() === undefined
         ? "security-audit-actor"
-        : (await loadCurrentUser()).email;
-    const data = await getJson<SecurityAuditExportLifecycleReplayInvariantRead>(
+        : (await loadCurrentUser(undefined, reader.signal)).email;
+    const data = await reader.get<SecurityAuditExportLifecycleReplayInvariantRead>(
       `/api/v1/projects/${encodeURIComponent(
         project.id
       )}/security/audit/export/lifecycle/replay/invariants?actorId=${encodeURIComponent(
@@ -52,6 +54,7 @@ export async function loadSecurityAuditExportLifecycleInvariantState(
             : "ready"
     };
   } catch (error) {
+    reader.signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         message: getSafeDeniedMessage(error.denied),
@@ -60,7 +63,7 @@ export async function loadSecurityAuditExportLifecycleInvariantState(
     }
 
     return {
-      message: toUserErrorMessage(error, "Не удалось загрузить проверку журнала безопасности."),
+      message: toUserErrorMessage(error, workspaceText.cannotLoadSecurityAuditLog),
       state: "error"
     };
   }

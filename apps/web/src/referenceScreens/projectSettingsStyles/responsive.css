@@ -1,0 +1,340 @@
+@media (max-width: 760px) {
+  .project-settings__scope-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .project-settings__dialog-backdrop {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .project-settings__dialog,
+  .project-settings__dialog--wide {
+    width: 100%;
+    max-height: calc(100vh - 24px);
+  }
+
+  .project-settings__dialog--wide {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .project-settings__matrix-hint {
+    display: block;
+    margin: 0;
+    padding: 8px 16px;
+    background: #f8fafc;
+    color: #617084;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .project-settings__dialog input,
+  .project-settings__dialog select,
+  .project-settings__dialog footer .project-settings__button {
+    min-height: 40px;
+  }
+
+  .project-settings__dialog footer {
+    flex-wrap: nowrap;
+  }
+
+  .project-settings__dialog footer .project-settings__button {
+    flex: 1 1 0;
+  }
+}
+
+@container management (max-width: 58em) {
+  .project-settings__tabs {
+    display: none;
+  }
+  .project-settings__mobile-tab-picker {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #e7edf7;
+    border-radius: 13px;
+    padding: 5px 5px 5px 14px;
+    color: var(--management-muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .project-settings__mobile-tab-picker select {
+    min-width: 0;
+    flex: 1 1 auto;
+    color: #254bbd;
+    font-weight: 600;
+  }
+  .project-settings__panel.project-settings__error-state {
+    align-items: start;
+    flex-direction: column;
+  }
+  .project-settings__summary {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .project-settings__summary-item {
+    padding-inline: 7px;
+  }
+  .project-settings__summary-item + .project-settings__summary-item {
+    border: 0;
+  }
+  .project-settings__grid {
+    gap: 12px;
+  }
+}
+@container management (max-width: 430px) {
+  .project-settings__workspace .management-header__identity p {
+    display: none;
+  }
+  .project-settings__mobile-tab-picker {
+    padding: 5px;
+  }
+  .project-settings__mobile-tab-picker > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .project-settings__summary-item {
+    padding: 0;
+  }
+}
+@container settings-panel (max-width: 550px) {
+  .project-settings__settings-list-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .project-settings__policy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .project-settings__policy select {
+    width: min(220px, 100%);
+  }
+
+  .project-settings__settings-list-row > input,
+  .project-settings__settings-list-row > .project-settings__badge {
+    justify-self: start;
+  }
+}
+
+@container settings-panel (max-width: max(940px, 68em)) {
+  .project-settings__table--retention,
+  .project-settings__table--tokens,
+  .project-settings__table--personal-tokens,
+  .project-settings__table--fields,
+  .project-settings__integrations-table {
+    overflow: visible;
+  }
+
+  .project-settings__table--retention .project-settings__table-head,
+  .project-settings__table--tokens .project-settings__table-head,
+  .project-settings__table--personal-tokens .project-settings__table-head,
+  .project-settings__table--fields .project-settings__table-head,
+  .project-settings__integrations-table-head {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    display: block;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .project-settings__table--retention .project-settings__table-row,
+  .project-settings__table--tokens .project-settings__table-row,
+  .project-settings__table--personal-tokens .project-settings__table-row,
+  .project-settings__table--fields .project-settings__table-row,
+  .project-settings__integrations-table .project-settings__integrations-table-row {
+    min-width: 0;
+    display: grid;
+    align-items: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .project-settings__table--retention .project-settings__table-row > :first-child,
+  .project-settings__table--tokens .project-settings__table-row > :first-child,
+  .project-settings__table--personal-tokens .project-settings__table-row > :first-child,
+  .project-settings__table--fields .project-settings__table-row > :first-child,
+  .project-settings__integrations-table-row > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .project-settings__table--retention .project-settings__table-row > [role="cell"],
+  .project-settings__table--tokens .project-settings__table-row > [role="cell"],
+  .project-settings__table--personal-tokens .project-settings__table-row > [role="cell"],
+  .project-settings__table--fields .project-settings__table-row > [role="cell"],
+  .project-settings__integrations-table-row > [role="cell"] {
+    min-width: 0;
+    display: grid;
+    align-content: start;
+    gap: 4px;
+  }
+
+  .project-settings__table--tokens .project-settings__scope-list[role="cell"],
+  .project-settings__table--personal-tokens .project-settings__scope-list[role="cell"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: flex-start;
+    gap: 5px;
+  }
+
+  .project-settings__table--tokens .project-settings__scope-list[role="cell"]::before,
+  .project-settings__table--personal-tokens .project-settings__scope-list[role="cell"]::before {
+    flex-basis: 100%;
+  }
+
+  .project-settings__scope-list .project-settings__badge {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .project-settings__secret {
+    flex-wrap: wrap;
+  }
+
+  .project-settings__secret > strong {
+    flex-basis: 100%;
+  }
+
+  .project-settings__table--retention .project-settings__table-row > [role="cell"]::before,
+  .project-settings__table--tokens .project-settings__table-row > [role="cell"]::before,
+  .project-settings__table--personal-tokens .project-settings__table-row > [role="cell"]::before,
+  .project-settings__table--fields .project-settings__table-row > [role="cell"]::before,
+  .project-settings__integrations-table-row > [role="cell"]::before {
+    content: attr(data-label);
+    color: #64748b;
+    font-size: var(--th-font-meta);
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    text-transform: none;
+  }
+
+  .project-settings__table--retention .project-settings__table-row input {
+    width: 100%;
+  }
+
+  .project-settings__table--tokens .project-settings__table-row > :last-child,
+  .project-settings__table--personal-tokens .project-settings__table-row > :last-child,
+  .project-settings__table--fields
+    .project-settings__table-row
+    > :last-child.project-settings__actions {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: end;
+    justify-content: flex-end;
+  }
+
+  .project-settings__table--fields .project-settings__table-row > [role="cell"]:has(input),
+  .project-settings__integrations-table-row > .project-settings__provider-row-template {
+    grid-column: 1 / -1;
+  }
+
+  .project-settings__table--fields .project-settings__table-row input:not([type="checkbox"]) {
+    width: 100%;
+  }
+
+  .project-settings__integrations-table-row > .project-settings__provider-row-actions {
+    display: flex;
+    align-self: end;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .project-settings__integrations-table-row code {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .project-settings__integration-example code {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .project-settings__provider-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container settings-panel (max-width: max(520px, 34em)) {
+  .project-settings__panel-row {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+
+  .project-settings__panel-row > .project-settings__panel-title {
+    flex: 1 1 140px;
+  }
+
+  .project-settings__panel-row > .project-settings__button,
+  .project-settings__panel-row > .project-settings__actions {
+    margin-left: auto;
+  }
+
+  .project-settings__panel-row > .project-settings__actions {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .project-settings__inline-form {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .project-settings__inline-form input {
+    flex: 1 1 140px;
+  }
+
+  .project-settings__inline-form .project-settings__button {
+    flex: 0 0 auto;
+  }
+
+  .project-settings__enterprise-card strong,
+  .project-settings__enterprise-card span,
+  .project-settings__enterprise-card small,
+  .project-settings__member-card-main strong,
+  .project-settings__member-card-main > span {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@container settings-panel (max-width: max(330px, 22em)) {
+  .project-settings__table--tokens .project-settings__table-row,
+  .project-settings__table--personal-tokens .project-settings__table-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-settings__panel-row > .project-settings__panel-title {
+    flex-basis: 100%;
+  }
+  .project-settings__panel-row > .project-settings__actions,
+  .project-settings__inline-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    gap: 8px;
+  }
+  .project-settings__member-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .project-settings__member-avatar {
+    display: none;
+  }
+}

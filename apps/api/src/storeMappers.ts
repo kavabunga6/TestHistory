@@ -1,4 +1,5 @@
 import type { ArtifactDescriptor } from "@testhistory/artifacts";
+import { emptyJobSummary } from "./launchSummary.js";
 import type {
   Launch as DomainLaunch,
   PersistentArtifact,
@@ -18,8 +19,10 @@ import type {
   Launch,
   LaunchClosePipeline,
   TestCaseRecord,
+  UploadChunkPayload,
   UploadJob,
-  UploadSession
+  UploadSession,
+  UploadSessionFile
 } from "./store.js";
 
 export function page<T>(items: T[], query?: RepositoryListQuery): RepositoryPage<T> {
@@ -83,14 +86,20 @@ function toPersistentClosePipeline(
   };
 }
 
+export function resultSourceKey(path: string, uuid: string): string {
+  return `${path}\0${uuid}`;
+}
+
 export function toPersistentLaunchResult(
   launch: DomainLaunch,
-  result: DomainLaunch["results"][number]
+  result: DomainLaunch["results"][number],
+  sourcePath?: string
 ): PersistentLaunchResult {
-  const apiLaunch = toApiLaunch(launch);
-  const source = Array.from(apiLaunch.resultSources?.values() ?? []).find(
-    (item) => item.uuid === result.uuid
-  );
+  const sources = toApiLaunch(launch).resultSources;
+  const source =
+    sourcePath === undefined
+      ? Array.from(sources?.values() ?? []).find((item) => item.uuid === result.uuid)
+      : sources?.get(resultSourceKey(sourcePath, result.uuid));
   return {
     ...result,
     id: `${launch.id}:${result.uuid}`,
@@ -104,11 +113,34 @@ export function toPersistentLaunchResult(
   };
 }
 
+export function hydrateResult(result: PersistentLaunchResult): Launch["results"][number] {
+  const normalized = { ...result } as Record<string, unknown>;
+  for (const key of [
+    "id",
+    "launchId",
+    "projectId",
+    "resultUuid",
+    "source",
+    "createdAt",
+    "updatedAt",
+    "deletedAt",
+    "version"
+  ]) {
+    delete normalized[key];
+  }
+  return normalized as Launch["results"][number];
+}
+
 export function toPersistentUploadJob(job: UploadJob): PersistentUploadJob {
-  return {
-    ...job,
-    version: 1
-  };
+  const { archive, ...record } = job;
+  if (archive && !job.source) {
+    return {
+      ...record,
+      version: 1,
+      source: { mode: "archive-manifest-intake", payloadAvailable: false, archive }
+    };
+  }
+  return { ...record, version: 1 };
 }
 
 export function cleanupRuleMatchesScope(
@@ -137,7 +169,10 @@ export function toUploadJob(job: PersistentUploadJob): UploadJob {
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
     ...(job.lease !== undefined ? { lease: job.lease } : {}),
-    ...(job.source !== undefined ? { source: job.source } : {}),
+    ...(job.source?.mode === "chunked-session" ? { source: job.source } : {}),
+    ...(job.source?.mode === "archive-manifest-intake" && job.source.payloadAvailable === false
+      ? { archive: job.source.archive }
+      : {}),
     ...(job.results !== undefined ? { results: job.results } : {})
   };
 }
@@ -172,13 +207,25 @@ export function toPersistentUploadSession(session: UploadSession): PersistentUpl
     expiresAt: session.expiresAt,
     ...(session.closedAt !== undefined ? { closedAt: session.closedAt } : {}),
     ...(session.completedJobId !== undefined ? { completedJobId: session.completedJobId } : {}),
-    ...(session.cleanup !== undefined ? { cleanup: session.cleanup } : {})
+    ...(session.pendingChunkKeys?.length
+      ? {
+          cleanup: {
+            ...(session.cleanup ?? { reason: "pending-write" as const }),
+            pendingChunkKeys: session.pendingChunkKeys
+          }
+        }
+      : session.cleanup !== undefined
+        ? { cleanup: session.cleanup }
+        : {})
   };
 }
 
 export function toUploadSession(session: PersistentUploadSession): UploadSession {
   const cleanup = toUploadSessionCleanup(session.cleanup);
   return {
+    ...(session.cleanup?.pendingChunkKeys?.length
+      ? { pendingChunkKeys: session.cleanup.pendingChunkKeys }
+      : {}),
     id: session.id,
     launchId: session.launchId,
     path: session.path,
@@ -187,35 +234,37 @@ export function toUploadSession(session: PersistentUploadSession): UploadSession
     receivedChunks: session.receivedChunks,
     ...(session.totalBytes !== undefined ? { totalBytes: session.totalBytes } : {}),
     receivedBytes: session.receivedBytes,
-    files: new Map(
-      session.files.map((file) => [
-        file.path,
-        {
-          path: file.path,
-          totalChunks: file.totalChunks,
-          receivedChunks: file.receivedChunks,
-          ...(file.totalBytes !== undefined ? { totalBytes: file.totalBytes } : {}),
-          receivedBytes: file.receivedBytes,
-          chunks: new Map(
-            file.chunks.map((chunk) => [
-              chunk.index,
-              {
-                storage: chunk.objectKey === undefined ? "memory" : "object",
-                bytes: chunk.bytes,
-                sha256: chunk.sha256 ?? "",
-                ...(chunk.objectKey !== undefined ? { storageKey: chunk.objectKey } : {})
-              }
-            ])
-          )
-        }
-      ])
-    ),
+    files: new Map(session.files.map((file) => [file.path, toUploadSessionFile(file)])),
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     expiresAt: session.expiresAt,
     ...(session.closedAt !== undefined ? { closedAt: session.closedAt } : {}),
     ...(cleanup !== undefined ? { cleanup } : {}),
     ...(session.completedJobId !== undefined ? { completedJobId: session.completedJobId } : {})
+  };
+}
+
+export function toUploadSessionFile(
+  file: PersistentUploadSession["files"][number]
+): UploadSessionFile {
+  return {
+    path: file.path,
+    totalChunks: file.totalChunks,
+    receivedChunks: file.receivedChunks,
+    ...(file.totalBytes !== undefined ? { totalBytes: file.totalBytes } : {}),
+    receivedBytes: file.receivedBytes,
+    chunks: new Map(file.chunks.map((chunk) => [chunk.index, toUploadChunk(chunk)]))
+  };
+}
+
+export function toUploadChunk(
+  chunk: PersistentUploadSession["files"][number]["chunks"][number]
+): UploadChunkPayload {
+  return {
+    storage: chunk.objectKey === undefined ? "memory" : "object",
+    bytes: chunk.bytes,
+    sha256: chunk.sha256 ?? "",
+    ...(chunk.objectKey !== undefined ? { storageKey: chunk.objectKey } : {})
   };
 }
 
@@ -323,4 +372,84 @@ export function toApiLaunch(launch: DomainLaunch): Launch;
 export function toApiLaunch(launch: DomainLaunch | undefined): Launch | undefined;
 export function toApiLaunch(launch: DomainLaunch | undefined): Launch | undefined {
   return launch as Launch | undefined;
+}
+
+export function hydrateLaunch(persistent: Omit<PersistentLaunch, "resultCount">): Launch {
+  const launch: Launch = {
+    id: persistent.id,
+    projectId: persistent.projectId,
+    name: persistent.name,
+    status: persistent.status,
+    createdAt: persistent.createdAt,
+    results: [],
+    ...(persistent.branch !== undefined ? { branch: persistent.branch } : {}),
+    ...(persistent.commitSha !== undefined ? { commitSha: persistent.commitSha } : {}),
+    ...(persistent.buildNumber !== undefined ? { buildNumber: persistent.buildNumber } : {}),
+    ...(persistent.closedAt !== undefined ? { closedAt: persistent.closedAt } : {}),
+    ...(persistent.archivedAt !== undefined ? { archivedAt: persistent.archivedAt } : {}),
+    ...(persistent.failedAt !== undefined ? { failedAt: persistent.failedAt } : {})
+  };
+  if (persistent.closePipeline !== undefined) {
+    launch.closePipeline = {
+      ...persistent.closePipeline,
+      pendingUploads: persistent.closePipeline.pendingUploadIds.map((id) => ({
+        id,
+        kind: "job",
+        status: "unknown"
+      })),
+      summary: {
+        totalResults: 0,
+        counters: { failed: 0, broken: 0, passed: 0, skipped: 0, unknown: 0 },
+        uploadJobs: emptyJobSummary(),
+        processedTestCases: persistent.closePipeline.processedTestCases
+      }
+    };
+  }
+  return launch;
+}
+
+export function hydrateTestCase(
+  testCase: PersistentTestCase,
+  history: PersistentTestCaseHistoryVersion[]
+): TestCaseRecord {
+  return {
+    id: testCase.id,
+    projectId: testCase.projectId,
+    ...(testCase.manual ? { manual: true } : {}),
+    ...(testCase.automationId !== undefined ? { automationId: testCase.automationId } : {}),
+    ...(testCase.automationIds ? { automationIds: testCase.automationIds } : {}),
+    ...(testCase.editedFields !== undefined ? { editedFields: testCase.editedFields } : {}),
+    ...(testCase.previousWorkflowStatus !== undefined
+      ? { previousWorkflowStatus: testCase.previousWorkflowStatus }
+      : {}),
+    ...(testCase.precondition !== undefined ? { precondition: testCase.precondition } : {}),
+    ...(testCase.manualSteps !== undefined ? { manualSteps: testCase.manualSteps } : {}),
+    ...(testCase.caseProperties !== undefined ? { caseProperties: testCase.caseProperties } : {}),
+    ...(testCase.testRailImport ? { testRailImport: testCase.testRailImport } : {}),
+    ...(testCase.caseFiles !== undefined ? { caseFiles: testCase.caseFiles } : {}),
+    name: testCase.name,
+    workflowStatus: testCase.workflowStatus,
+    tags: testCase.tags,
+    customFields: testCase.customFields,
+    members: testCase.members,
+    links: testCase.links,
+    issues: testCase.issues,
+    testKeys: testCase.testKeys,
+    relations: testCase.relations,
+    historyVersions: history.map((version) => ({
+      launchId: version.launchId,
+      resultUuid: version.resultUuid,
+      status: version.status,
+      seenAt: version.seenAt,
+      ...(version.historyId !== undefined ? { historyId: version.historyId } : {})
+    })),
+    createdAt: testCase.createdAt,
+    updatedAt: testCase.updatedAt,
+    ...(testCase.allureId !== undefined ? { allureId: testCase.allureId } : {}),
+    ...(testCase.fullName !== undefined ? { fullName: testCase.fullName } : {}),
+    ...(testCase.layer !== undefined ? { layer: testCase.layer } : {}),
+    ...(testCase.description !== undefined ? { description: testCase.description } : {}),
+    ...(testCase.scenario !== undefined ? { scenario: testCase.scenario } : {}),
+    ...(testCase.expectedResult !== undefined ? { expectedResult: testCase.expectedResult } : {})
+  };
 }

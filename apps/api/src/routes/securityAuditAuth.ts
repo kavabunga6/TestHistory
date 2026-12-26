@@ -2,7 +2,7 @@ import type { Project } from "@testhistory/domain";
 import type { FastifyRequest } from "fastify";
 import { authorizeProjectScope, parseHeaderList } from "./project-auth.js";
 
-const securityAuditReadScope = "security:audit:read";
+export const securityAuditReadScope = "security:audit:read";
 
 export function authorizeSecurityAuditRead(request: FastifyRequest, project: Project | string) {
   if (typeof project === "string") {

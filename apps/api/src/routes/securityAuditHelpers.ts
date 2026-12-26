@@ -15,7 +15,7 @@ type SecurityAuditQueryShape = {
 };
 
 const defaultAuditLimit = 100;
-const maxAuditLimit = 500;
+export const maxAuditLimit = 500;
 
 export type AuditPage = {
   limit: number;

@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { settingsText } from "../i18n/settingsText.js";
 import { Info, Pencil, Plus, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -5,6 +7,7 @@ import { useAccount } from "../Account.js";
 import { useModalDialog } from "../AppDialogs.js";
 import {
   roleLabels,
+  type ProjectAccessChange,
   type ProjectMember,
   type ProjectMemberStatus,
   type ProjectRole,
@@ -16,17 +19,19 @@ import { EnterpriseAccessPanel } from "./ProjectSettingsEnterpriseAccess.js";
 
 export function AccessTab({
   canEdit,
+  saving = false,
   enterpriseReady,
   onSave,
   settings
 }: {
   canEdit: boolean;
+  saving?: boolean;
   enterpriseReady: boolean;
   settings: ProjectSettings;
-  onSave: (settings: ProjectSettings) => void;
+  onSave: (change: ProjectAccessChange) => void;
 }) {
   const account = useAccount();
-  const [draftMembers, setDraftMembers] = useState(settings.members);
+  const draftMembers = settings.members;
   const [memberDialog, setMemberDialog] = useState<MemberDialogState | undefined>();
   const [matrixDialogOpen, setMatrixDialogOpen] = useState(false);
   const memberDialogRef = useModalDialog<HTMLElement>(
@@ -34,7 +39,6 @@ export function AccessTab({
     memberDialog !== undefined
   );
   useEffect(() => {
-    setDraftMembers(settings.members);
     setMemberDialog(undefined);
   }, [settings.members]);
 
@@ -50,7 +54,7 @@ export function AccessTab({
       member: {
         email: "",
         id,
-        lastActive: "нет данных",
+        lastActive: commonText.noDataLowercase,
         name: "",
         role: "viewer",
         source: "manual",
@@ -75,37 +79,40 @@ export function AccessTab({
             member.id === normalizedMember.id ? normalizedMember : member
           );
 
-    setDraftMembers(nextMembers);
-    onSave({ ...settings, members: nextMembers });
+    onSave({ section: "memberships", members: nextMembers });
     setMemberDialog(undefined);
   };
   const permissions = [
-    "Просмотр запусков",
-    "Загрузка результатов",
-    "Управление дефектами",
-    "Управление карантином",
-    "Настройки проекта",
-    "API токены"
+    settingsText.viewLaunches,
+    settingsText.uploadResults,
+    settingsText.manageDefects,
+    settingsText.manageQuarantine,
+    settingsText.projectSettings,
+    settingsText.apiTokens
   ];
   const roleMatrix = [
     { role: "owner", values: ["✓", "✓", "✓", "✓", "✓", "✓"] },
-    { role: "maintainer", values: ["✓", "✓", "✓", "✓", "чтение", ""] },
+    { role: "maintainer", values: ["✓", "✓", "✓", "✓", settingsText.read, ""] },
     { role: "editor", values: ["✓", "✓", "✓", "✓", "", ""] },
     { role: "viewer", values: ["✓", "", "", "", "", ""] },
     { role: "ci", values: ["✓", "✓", "", "", "", ""] }
   ] as const;
 
   return (
-    <div className="project-settings__grid project-settings__grid--access">
+    <div
+      className="project-settings__grid project-settings__grid--access"
+      aria-busy={saving}
+      inert={saving}
+    >
       <section className="project-settings__panel">
         <div className="project-settings__panel-row">
           <div className="project-settings__panel-title project-settings__panel-title--inline">
             <Users aria-hidden="true" size={18} />
-            <h2>Участники проекта</h2>
+            <h2>{settingsText.projectMembers}</h2>
             <button
-              aria-label="Показать матрицу прав"
+              aria-label={settingsText.showPermissionsMatrix}
               className="project-settings__icon-button"
-              title="Показать матрицу прав"
+              title={settingsText.showPermissionsMatrix}
               type="button"
               onClick={() => setMatrixDialogOpen(true)}
             >
@@ -120,12 +127,12 @@ export function AccessTab({
                   className="project-settings__button"
                   onClick={() => account.open("users")}
                 >
-                  Сброс пароля
+                  {commonText.resetPassword}
                 </button>
               )}
               <button className="project-settings__button" type="button" onClick={addMember}>
                 <Plus aria-hidden="true" size={16} />
-                <span>Добавить</span>
+                <span>{commonText.add}</span>
               </button>
             </div>
           ) : null}
@@ -134,9 +141,7 @@ export function AccessTab({
         <div className="project-settings__member-list" role="list">
           {draftMembers.length === 0 ? (
             <p className="project-settings__member-empty" role="listitem">
-              {canEdit
-                ? "Участников пока нет. Добавьте человека, чтобы предоставить ему доступ к проекту."
-                : "Участников проекта пока нет."}
+              {canEdit ? settingsText.noMembersYetAddSomeone : settingsText.noProjectMembersYet}
             </p>
           ) : null}
           {draftMembers.map((member) => (
@@ -151,10 +156,10 @@ export function AccessTab({
                   <Badge>{roleLabels[member.role]}</Badge>
                   <Badge tone={member.status === "active" ? "green" : "gray"}>
                     {member.status === "active"
-                      ? "активен"
+                      ? commonText.activeLowercase
                       : member.status === "invited"
-                        ? "приглашен"
-                        : "отключен"}
+                        ? settingsText.invitedLowercase
+                        : settingsText.disabledLowercase}
                   </Badge>
                   <small>{memberSourceLabels[member.source]}</small>
                   <small>{member.lastActive}</small>
@@ -162,9 +167,9 @@ export function AccessTab({
               </div>
               {canEdit ? (
                 <button
-                  aria-label={`Редактировать участника ${member.name}`}
+                  aria-label={settingsText.editNamedMember(member.name)}
                   className="project-settings__icon-button"
-                  title="Редактировать участника"
+                  title={settingsText.editMember}
                   type="button"
                   onClick={() => editMember(member)}
                 >
@@ -201,11 +206,11 @@ export function AccessTab({
             <header>
               <h2 id="member-dialog-title">
                 {memberDialog.mode === "create"
-                  ? "Добавление участника"
-                  : "Редактирование участника"}
+                  ? settingsText.addMember
+                  : settingsText.editMemberTitle}
               </h2>
               <button
-                aria-label="Закрыть редактирование участника"
+                aria-label={settingsText.closeMemberEditor}
                 className="project-settings__icon-button"
                 type="button"
                 onClick={() => setMemberDialog(undefined)}
@@ -215,14 +220,14 @@ export function AccessTab({
             </header>
             <div className="project-settings__dialog-body">
               <label>
-                <span>Имя</span>
+                <span>{commonText.name}</span>
                 <input
                   value={memberDialog.member.name}
                   onChange={(event) => updateMemberDraft({ name: event.target.value })}
                 />
               </label>
               <label>
-                <span>Email</span>
+                <span>{settingsText.email}</span>
                 <input
                   value={memberDialog.member.email}
                   onChange={(event) =>
@@ -231,7 +236,7 @@ export function AccessTab({
                 />
               </label>
               <label>
-                <span>Роль</span>
+                <span>{settingsText.role}</span>
                 <select
                   value={memberDialog.member.role}
                   onChange={(event) =>
@@ -246,7 +251,7 @@ export function AccessTab({
                 </select>
               </label>
               <label>
-                <span>Статус</span>
+                <span>{commonText.status}</span>
                 <select
                   value={memberDialog.member.status}
                   onChange={(event) =>
@@ -255,9 +260,9 @@ export function AccessTab({
                     })
                   }
                 >
-                  <option value="active">Активен</option>
-                  <option value="invited">Приглашен</option>
-                  <option value="disabled">Отключен</option>
+                  <option value="active">{commonText.enabled}</option>
+                  <option value="invited">{settingsText.invited}</option>
+                  <option value="disabled">{settingsText.disabled}</option>
                 </select>
               </label>
             </div>
@@ -267,16 +272,20 @@ export function AccessTab({
                 type="button"
                 onClick={() => setMemberDialog(undefined)}
               >
-                <span>Отмена</span>
+                <span>{commonText.cancel}</span>
               </button>
               <button
                 className="project-settings__button project-settings__button--primary"
                 disabled={!canSaveMember(memberDialog.member)}
-                title={canSaveMember(memberDialog.member) ? undefined : "Укажите email участника"}
+                title={
+                  canSaveMember(memberDialog.member)
+                    ? undefined
+                    : settingsText.enterMembersEmailAddress
+                }
                 type="button"
                 onClick={saveMember}
               >
-                <span>Сохранить</span>
+                <span>{commonText.save}</span>
               </button>
             </footer>
           </section>
@@ -332,9 +341,9 @@ function RoleMatrixDialog({
         tabIndex={-1}
       >
         <header>
-          <h2 id="role-matrix-dialog-title">Матрица прав</h2>
+          <h2 id="role-matrix-dialog-title">{settingsText.permissionsMatrix}</h2>
           <button
-            aria-label="Закрыть матрицу прав"
+            aria-label={settingsText.closePermissionsMatrix}
             className="project-settings__icon-button"
             type="button"
             onClick={onClose}
@@ -343,11 +352,11 @@ function RoleMatrixDialog({
           </button>
         </header>
         <p className="project-settings__matrix-hint">
-          Прокрутите таблицу вправо, чтобы увидеть остальные права.
+          {settingsText.scrollRightSeeRemainingPermissions}
         </p>
         <div className="project-settings__matrix" role="table">
           <div className="project-settings__matrix-head" role="row">
-            <span role="columnheader">Роль</span>
+            <span role="columnheader">{settingsText.role}</span>
             {permissions.map((permission) => (
               <span key={permission} role="columnheader">
                 {permission}

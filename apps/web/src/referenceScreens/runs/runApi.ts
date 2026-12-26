@@ -1,3 +1,6 @@
+import { statusText } from "../../i18n/statusText.js";
+
+import { runsText } from "../../i18n/runsText.js";
 import { getJson, requestJson } from "../../apiHttp.js";
 import type { TestRailResultSource } from "@testhistory/contracts";
 import type { TestPlanReadModel } from "../../automationApi.js";
@@ -16,12 +19,12 @@ export type Milestone = {
 export type RunItem = { id: string; name: string; automationId?: string; automationIds?: string[] };
 export type Preview = { items: RunItem[]; total: number };
 export const verdicts = {
-  untested: "Не проверен",
-  passed: "Пройден",
-  failed: "Провален",
-  blocked: "Блокирован",
-  retest: "Перепроверить",
-  skipped: "Пропущен"
+  untested: runsText.untestedStatus,
+  passed: statusText.passed.label,
+  failed: statusText.failed.label,
+  blocked: runsText.blockedStatus,
+  retest: runsText.retestAction,
+  skipped: statusText.skipped.label
 };
 export type Verdict = keyof typeof verdicts;
 export type RunCase = RunItem & { result: Verdict; comment?: string };
@@ -67,8 +70,8 @@ export function assignedToLabel({
   assignedToName
 }: Pick<RailTest, "assignedTo" | "assignedToName">) {
   if (assignedToName)
-    return "Исполнитель · " + assignedToName + (assignedTo ? " (#" + assignedTo + ")" : "");
-  if (assignedTo) return "Назначено #" + assignedTo;
+    return runsText.assignee + " " + assignedToName + (assignedTo ? " (#" + assignedTo + ")" : "");
+  if (assignedTo) return runsText.assignedTo + assignedTo;
 }
 
 export function runSourceLabel(run: TestRun) {
@@ -79,7 +82,7 @@ export function runSourceLabel(run: TestRun) {
       "TestRail R" + source.runId,
       source.planId && "P" + source.planId,
       source.config,
-      source.createdByName && "Автор · " + source.createdByName
+      source.createdByName && runsText.author + " " + source.createdByName
     ]
       .filter(Boolean)
       .join(" · ")
@@ -88,7 +91,7 @@ export function runSourceLabel(run: TestRun) {
 
 export function customStatus({ statusId, status }: Pick<RailTest, "statusId" | "status">) {
   if (statusId !== undefined && statusId > 5)
-    return (status || "Статус TestRail") + " (#" + statusId + ")";
+    return (status || runsText.testrailStatus) + " (#" + statusId + ")";
 }
 
 export type RunChange = {

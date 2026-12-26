@@ -1,0 +1,144 @@
+.empty-state {
+  min-height: 92px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  border: 1px dashed #cad4df;
+  border-radius: 8px;
+  color: #657487;
+  padding: 14px;
+}
+
+.empty-state strong {
+  color: #253142;
+}
+
+.identity-badges {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.identity-badge {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #dfe5ec;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #26364d;
+  padding: 0 11px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.identity-badge.corrected {
+  border-color: #b7e4d2;
+  background: #edf9f4;
+  color: #14694a;
+}
+
+.identity-badge.split {
+  border-color: #bed5ff;
+  background: #eef5ff;
+  color: #0f3b83;
+}
+
+.identity-badge.merged {
+  border-color: #d7cafc;
+  background: #f4f0ff;
+  color: #4c337d;
+}
+
+.identity-badge.uncertain {
+  border-color: #f3d08b;
+  background: #fff8e8;
+  color: #765106;
+}
+
+.identity-badge.confidence {
+  background: white;
+  color: #657487;
+}
+
+.identity-history {
+  display: grid;
+  gap: 12px;
+}
+
+.identity-history-title {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.identity-history-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.identity-history-grid article {
+  min-width: 0;
+  border: 1px solid #e7ecf2;
+  border-radius: 8px;
+  background: #fbfcfe;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: start;
+}
+
+.identity-history-grid article.wide {
+  grid-column: 1 / -1;
+}
+
+.identity-history-grid svg {
+  color: #657487;
+}
+
+.identity-history-grid span {
+  color: #657487;
+  font-size: 12px;
+}
+
+.identity-history-grid strong {
+  min-width: 0;
+  grid-column: 2;
+  color: #152236;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.identity-value-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.identity-value-list span,
+.identity-value-list div {
+  grid-column: 1 / -1;
+}
+
+.identity-value-list div {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.identity-value-list code {
+  max-width: 100%;
+  border-radius: 6px;
+  background: #eef2f6;
+  color: #253142;
+  padding: 4px 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,4 @@
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import type {
   ApiResultDetailsReadModel,
   ApiTestCaseHistoryPageReadModel,
@@ -14,13 +14,14 @@ import {
 export async function loadSelectedResultHistory(
   projectId: string,
   result: ApiResultDetailsReadModel,
-  firstPage?: ApiTestCaseHistoryPageReadModel
+  firstPage?: ApiTestCaseHistoryPageReadModel,
+  reader = new WorkspaceReader()
 ): Promise<ApiTestCaseHistoryPageReadModel | undefined> {
   const first =
-    firstPage ?? (await loadTestCaseHistoryRead(projectId, result).catch(() => undefined));
+    firstPage ?? (await reader.optional(loadTestCaseHistoryRead(projectId, result, reader)));
   if (!first) return undefined;
   const caseId = resultCaseId(result);
-  const latest = await loadLatestTestCaseHistoryPage(projectId, caseId, first);
+  const latest = await loadLatestTestCaseHistoryPage(projectId, caseId, first, reader);
   if (latest === first) return first;
 
   // Keep the selected run's retries when it falls across page boundaries.
@@ -37,9 +38,11 @@ export async function loadSelectedResultHistory(
   ) {
     // Only the two edge pages are prefetched. A deep link into the middle can
     // recover its attempts from the case without scanning every history page.
-    const detail = await getJson<ApiTestCaseSummaryReadModel>(
-      `/api/v1/test-cases/${encodeURIComponent(caseId)}?projectId=${encodeURIComponent(projectId)}`
-    ).catch(() => undefined);
+    const detail = await reader.optional(
+      reader.get<ApiTestCaseSummaryReadModel>(
+        `/api/v1/test-cases/${encodeURIComponent(caseId)}?projectId=${encodeURIComponent(projectId)}`
+      )
+    );
     candidates = detail?.history ?? candidates;
     selected ??= candidates.find(matches);
   }
@@ -58,7 +61,8 @@ export async function loadSelectedResultHistory(
 export async function loadLatestTestCaseHistoryPage(
   projectId: string,
   testCaseId: string,
-  firstPage: ApiTestCaseHistoryPageReadModel
+  firstPage: ApiTestCaseHistoryPageReadModel,
+  reader = new WorkspaceReader()
 ): Promise<ApiTestCaseHistoryPageReadModel> {
   const total = firstPage.page?.total ?? firstPage.totalPoints ?? firstPage.points.length;
   const lastOffset = Math.max(0, total - workspaceInitialHistoryLimit);
@@ -66,9 +70,13 @@ export async function loadLatestTestCaseHistoryPage(
     return firstPage;
   }
 
-  return getJson<ApiTestCaseHistoryPageReadModel>(
-    `/api/v1/test-cases/${encodeURIComponent(testCaseId)}/history?projectId=${encodeURIComponent(projectId)}&limit=${workspaceInitialHistoryLimit}&cursor=${lastOffset}`
-  ).catch(() => firstPage);
+  return (
+    (await reader.optional(
+      reader.get<ApiTestCaseHistoryPageReadModel>(
+        `/api/v1/test-cases/${encodeURIComponent(testCaseId)}/history?projectId=${encodeURIComponent(projectId)}&limit=${workspaceInitialHistoryLimit}&cursor=${lastOffset}`
+      )
+    )) ?? firstPage
+  );
 }
 
 export function selectLatestTestCaseResultPoint(

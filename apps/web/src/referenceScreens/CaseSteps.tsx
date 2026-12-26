@@ -1,3 +1,6 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { caseEditorText } from "../i18n/caseEditorText.js";
+import { commonText } from "../i18n/commonText.js";
 import {
   ArrowDown,
   ArrowUp,
@@ -34,7 +37,7 @@ type Step = ClipboardStep & { key: number };
 type RemovedStep = { step: Step; index: number; nextKey: number | undefined };
 
 function stepTitle(value: string) {
-  return value.trimStart().split("\n", 1)[0]?.slice(0, 100) || "Без описания";
+  return value.trimStart().split("\n", 1)[0]?.slice(0, 100) || caseEditorText.noDescription;
 }
 
 function isBlank(step: ClipboardStep | undefined) {
@@ -115,7 +118,10 @@ function startDrag(
     origin.dataset.dragging = "true";
     preview.hidden = outside;
     if (outside) return;
-    const label = next === source ? `Шаг ${source + 1}` : `Шаг ${source + 1} → ${next + 1}`;
+    const label =
+      next === source
+        ? caseCommonText.step(source + 1)
+        : caseEditorText.stepWithValue(source + 1, next + 1);
     if (preview.textContent !== label) preview.textContent = label;
     const left = Math.max(0, Math.min(x - bounds.left + 12, bounds.width - preview.offsetWidth));
     const top = Math.max(0, Math.min(y - bounds.top - 44, bounds.height - preview.offsetHeight));
@@ -222,8 +228,8 @@ export const CaseSteps = memo(function CaseSteps({
   const remaining = stepLimit - steps.length + Number(blankTail && !hasTailFiles);
   const atLimit = steps.length >= stepLimit;
   const checklist = template === "checklist";
-  const heading = checklist ? "Чек-лист" : "Шаги сценария";
-  const actionLabel = checklist ? "Проверка" : "Действие";
+  const heading = checklist ? caseCommonText.checklist : caseEditorText.stepsInThisScenario;
+  const actionLabel = checklist ? caseEditorText.check : caseCommonText.action;
 
   useEffect(
     () => () => {
@@ -316,58 +322,29 @@ export const CaseSteps = memo(function CaseSteps({
       data-sortable={steps.length > 1 || undefined}
     >
       <div className="case-editor__step-head">
-        <div className="case-steps__title">
-          <h3 aria-label={heading}>
-            {checklist ? (
-              heading
-            ) : (
-              <>
-                Шаги<span> сценария</span>
-              </>
-            )}
-          </h3>
-          {steps.length > 1 ? (
-            <small className="case-steps__hint">
-              <GripVertical size={14} aria-hidden="true" />
-              <span>
-                Тяните за номер<span> или подпись</span>
-              </span>
-            </small>
-          ) : null}
-        </div>
+        <StepHeading heading={heading} checklist={checklist} sortable={steps.length > 1} />
         <div className="case-steps__tools">
-          {lastRemoved ? (
-            <button
-              type="button"
-              className="case-steps__undo"
-              disabled={atLimit || !canRestore}
-              onClick={undo}
-              aria-label={`Вернуть шаг ${lastRemoved.index + 1}`}
-              title={
-                canRestore
-                  ? `Вернуть удалённый шаг ${lastRemoved.index + 1}`
-                  : "Освободите место для файлов удалённого шага"
-              }
-            >
-              <Undo2 size={16} aria-hidden="true" />{" "}
-              <span>
-                Вернуть<span> шаг {lastRemoved.index + 1}</span>
-              </span>
-            </button>
-          ) : null}
+          {lastRemoved && (
+            <UndoStep
+              index={lastRemoved.index}
+              atLimit={atLimit}
+              canRestore={canRestore}
+              undo={undo}
+            />
+          )}
           {library?.({ remaining, onInsert: paste })}
           <CaseStepsPaste remaining={remaining} onInsert={paste} />
           <button
             ref={addRef}
             className="case-editor__add"
             type="button"
-            aria-label="Добавить шаг"
-            title="Добавить шаг в конец сценария"
+            aria-label={caseEditorText.addStep}
+            title={caseEditorText.addStepEndScenario}
             onClick={() => insert(steps.length)}
             disabled={atLimit}
           >
             <Plus size={16} aria-hidden="true" />
-            <span>Добавить шаг</span>
+            <span>{caseEditorText.addStep}</span>
           </button>
         </div>
       </div>
@@ -381,7 +358,7 @@ export const CaseSteps = memo(function CaseSteps({
             data-step-key={key}
             data-file-drag={files?.draggingStep === key || undefined}
             role="group"
-            aria-label={`Шаг ${number}`}
+            aria-label={caseCommonText.step(number)}
             onPointerDown={(event) => {
               if (!groupRef.current || !event.isPrimary || steps.length < 2) return;
               cancelDrag.current?.();
@@ -411,9 +388,9 @@ export const CaseSteps = memo(function CaseSteps({
             <button
               type="button"
               className="case-steps__grip"
-              aria-label={`Перетащить шаг ${number}`}
+              aria-label={caseEditorText.dragStep(number)}
               aria-keyshortcuts="ArrowUp ArrowDown"
-              title="Перетащите шаг или нажмите ↑ или ↓"
+              title={caseEditorText.dragStepOrPressOr}
               disabled={steps.length === 1}
               onKeyDown={(event) => {
                 if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -429,9 +406,9 @@ export const CaseSteps = memo(function CaseSteps({
               <textarea
                 name="stepAction"
                 rows={3}
-                placeholder="Что сделать"
+                placeholder={caseEditorText.whatToDo}
                 defaultValue={action}
-                aria-label={`${actionLabel}, шаг ${number}`}
+                aria-label={caseEditorText.stepLabel(actionLabel, number)}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
                 maxLength={maxScenarioLength}
                 aria-invalid={invalid}
@@ -449,13 +426,13 @@ export const CaseSteps = memo(function CaseSteps({
               />
             </label>
             <label>
-              <span>Ожидаемый результат</span>
+              <span>{caseCommonText.expectedResult}</span>
               <textarea
                 name="stepExpected"
                 rows={3}
-                placeholder="Что должно произойти"
+                placeholder={caseEditorText.whatShouldHappen}
                 defaultValue={expected}
-                aria-label={`Ожидаемый результат, шаг ${number}`}
+                aria-label={caseEditorText.expectedResultStep(number)}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
                 maxLength={50000}
               />
@@ -465,8 +442,8 @@ export const CaseSteps = memo(function CaseSteps({
                 <button
                   type="button"
                   className="case-steps__attach"
-                  aria-label={`Прикрепить файлы к шагу ${number}`}
-                  title="Прикрепить файл или снимок экрана. Можно перетащить или вставить в шаг"
+                  aria-label={caseEditorText.attachFilesToStep(number)}
+                  title={caseEditorText.attachFileOrScreenshotYou}
                   onClick={() => files.choose(key)}
                 >
                   <Paperclip aria-hidden="true" size={16} />
@@ -475,8 +452,8 @@ export const CaseSteps = memo(function CaseSteps({
               {onSaveStep && (
                 <button
                   type="button"
-                  aria-label={`В библиотеку · шаг ${number}`}
-                  title="Сохранить шаг в библиотеку"
+                  aria-label={caseEditorText.saveToLibraryStep(number)}
+                  title={caseEditorText.saveStepToLibrary}
                   onClick={() => onSaveStep(snapshot(index), index)}
                 >
                   <BookPlus aria-hidden="true" size={16} />
@@ -484,8 +461,8 @@ export const CaseSteps = memo(function CaseSteps({
               )}
               <button
                 type="button"
-                aria-label={`Вставить шаг после шага ${number}`}
-                title="Вставить шаг ниже (Ctrl/⌘ + Enter)"
+                aria-label={caseEditorText.insertStepAfterStep(number)}
+                title={caseEditorText.insertStepBelowCtrlEnter}
                 disabled={atLimit}
                 onClick={() => insert(number)}
               >
@@ -493,8 +470,8 @@ export const CaseSteps = memo(function CaseSteps({
               </button>
               <button
                 type="button"
-                aria-label={`Дублировать шаг ${number}`}
-                title="Дублировать текст шага"
+                aria-label={caseEditorText.duplicateStep(number)}
+                title={caseEditorText.duplicateStepText}
                 disabled={atLimit}
                 onClick={() => insert(number, { key: nextKey.current++, ...snapshot(index) })}
               >
@@ -502,8 +479,8 @@ export const CaseSteps = memo(function CaseSteps({
               </button>
               <button
                 type="button"
-                aria-label={`Переместить шаг ${number} вверх`}
-                title="На шаг выше"
+                aria-label={caseEditorText.moveStepUp(number)}
+                title={caseEditorText.moveUpOneStep}
                 disabled={index === 0}
                 onClick={() => move(index, index - 1)}
               >
@@ -511,8 +488,8 @@ export const CaseSteps = memo(function CaseSteps({
               </button>
               <button
                 type="button"
-                aria-label={`Переместить шаг ${number} вниз`}
-                title="На шаг ниже"
+                aria-label={caseEditorText.moveStepDown(number)}
+                title={caseEditorText.moveDownOneStep}
                 disabled={number === steps.length}
                 onClick={() => move(index, index + 1)}
               >
@@ -520,8 +497,8 @@ export const CaseSteps = memo(function CaseSteps({
               </button>
               <button
                 type="button"
-                aria-label={`Удалить шаг ${number}`}
-                title="Удалить шаг"
+                aria-label={caseEditorText.deleteStepNumber(number)}
+                title={caseEditorText.deleteStep}
                 onClick={() => remove(index)}
               >
                 <Trash2 aria-hidden="true" size={16} />
@@ -536,8 +513,78 @@ export const CaseSteps = memo(function CaseSteps({
           </div>
         );
       })}
-      {atLimit ? <small>В сценарии может быть до 500 шагов.</small> : null}
+      {atLimit ? <small>{caseEditorText.scenarioCanContainUp500}</small> : null}
       <span className="case-steps__preview" aria-hidden="true" hidden />
     </section>
   );
 });
+
+function UndoStep({
+  index,
+  atLimit,
+  canRestore,
+  undo
+}: {
+  index: number;
+  atLimit: boolean;
+  canRestore: boolean;
+  undo: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="case-steps__undo"
+      disabled={atLimit || !canRestore}
+      onClick={undo}
+      aria-label={caseEditorText.restoreStep(index + 1)}
+      title={
+        canRestore
+          ? caseEditorText.restoreDeletedStep(index + 1)
+          : caseEditorText.freeUpSpaceDeletedSteps
+      }
+    >
+      <Undo2 size={16} aria-hidden="true" />{" "}
+      <span>
+        {commonText.restore}
+        <span>
+          {" "}
+          {caseEditorText.stepOne} {index + 1}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function StepHeading({
+  heading,
+  checklist,
+  sortable
+}: {
+  heading: string;
+  checklist: boolean;
+  sortable: boolean;
+}) {
+  return (
+    <div className="case-steps__title">
+      <h3 aria-label={heading}>
+        {checklist ? (
+          heading
+        ) : (
+          <>
+            {commonText.steps}
+            <span> {caseEditorText.inThisScenario}</span>
+          </>
+        )}
+      </h3>
+      {sortable ? (
+        <small className="case-steps__hint">
+          <GripVertical size={14} aria-hidden="true" />
+          <span>
+            {caseEditorText.dragByTheNumber}
+            <span> {caseEditorText.orLabel}</span>
+          </span>
+        </small>
+      ) : null}
+    </div>
+  );
+}

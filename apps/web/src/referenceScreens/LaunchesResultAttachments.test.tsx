@@ -5,18 +5,93 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ResultAttachment } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
+import {
+  readyAttachmentPreviewRetention,
+  readyAttachmentPreviewRetentionSchedule
+} from "../surfaceReadiness.retentionFixtures.js";
 import { AttachmentList } from "./LaunchesResultAttachments.js";
+import { ResultReport } from "./LaunchesResultReport.js";
 
 describe("result step attachments", () => {
   let root: Root | undefined;
   let container: HTMLDivElement | undefined;
 
   afterEach(() => {
-    root?.unmount();
+    act(() => root?.unmount());
     container?.remove();
     root = undefined;
     container = undefined;
     vi.unstubAllGlobals();
+  });
+
+  it("only exposes the bounded, redacted log after expanding the actual attachments tab", async () => {
+    container = document.createElement("div");
+    root = createRoot(container);
+    const result = demoM1Workspace.results[0]!;
+    const log = result.attachments!.find(
+      (attachment) => attachment.preview?.body.type === "redacted-text"
+    )!;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    act(() =>
+      root!.render(
+        <ResultReport result={result} routeTab="attachments" onSelectResult={undefined} />
+      )
+    );
+    const details = Array.from(container.querySelectorAll("details")).find((item) =>
+      item.textContent?.includes(log.name)
+    );
+    expect(container.textContent).not.toContain("credential redacted");
+    await toggle(details!, true);
+    expect(container.textContent).toContain("credential redacted");
+    expect(container.innerHTML).not.toMatch(
+      /token=|super-secret|storageKey|signedUrl|rawPayload|C:\\|\/Users\//
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    await toggle(details!, false);
+    expect(container.textContent).not.toContain("credential redacted");
+  });
+
+  it("loads the selected closed launch's retention only on demand and cancels both reads on close", async () => {
+    const { id, projectId } = readyAttachmentPreviewRetention.launch;
+    const launch = { ...demoM1Workspace.launchItems[0]!, projectId, id, state: "closed" };
+    const result = { ...demoM1Workspace.results[0]!, launchId: id };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.signal?.aborted) throw init.signal.reason;
+      return Response.json(
+        String(input).includes("dry-run")
+          ? readyAttachmentPreviewRetentionSchedule
+          : readyAttachmentPreviewRetention
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    container = document.createElement("div");
+    root = createRoot(container);
+    act(() =>
+      root!.render(
+        <ResultReport
+          result={result}
+          launch={launch}
+          routeTab="attachments"
+          onSelectResult={undefined}
+        />
+      )
+    );
+    const details = container.querySelector<HTMLDetailsElement>(
+      "details.launches-reference-mini-section"
+    )!;
+    expect(fetchMock).not.toHaveBeenCalled();
+    await toggle(details, true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(details.textContent).toContain("Расписание dry-run готово");
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toContain("/launches/" + id + "/attachment-previews/retention/");
+      expect(init?.signal?.aborted).toBe(false);
+    }
+    await toggle(details, false);
+    for (const [, init] of fetchMock.mock.calls) expect(init?.signal?.aborted).toBe(true);
+    expect(details.textContent).not.toContain("Расписание dry-run готово");
   });
 
   it("loads a stored screenshot only on expansion and revokes its URL on collapse", async () => {

@@ -1,6 +1,6 @@
 import type { TestRailAsset, TestRailExtrasReport } from "@testhistory/contracts";
 import type { BaselineCase, TestSuite } from "@testhistory/domain";
-import { automationIds } from "../routes/testCaseAutomations.js";
+import { automationIds } from "../testManagement/caseContent.js";
 import type { AppStore, TestCaseRecord } from "../store.js";
 import { projectOf } from "./analyze.js";
 import { Catalog } from "./catalogAssets.js";

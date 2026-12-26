@@ -38,6 +38,86 @@ afterEach(async () => {
 });
 
 describe("useWorkspaceData", () => {
+  it("does not hydrate unrelated launches for project-owned screens", async () => {
+    const { render } = catalogHarness();
+    for (const mode of ["projects", "settings", "automation", "runs"] as const) {
+      await render({ mode });
+    }
+    expect(loadM1WorkspaceMock).not.toHaveBeenCalled();
+    expect(loadLaunchResultDetailMock).not.toHaveBeenCalled();
+  });
+
+  it("cancels generated navigation sequences and ignores all late successes", async () => {
+    const pending = Array.from({ length: 14 }, () => deferred<M1Workspace>());
+    for (const read of pending) loadM1WorkspaceMock.mockReturnValueOnce(read.promise);
+    const { render, field } = catalogHarness();
+    const signals: AbortSignal[] = [];
+    for (const index of pending.keys()) {
+      const id = "case-" + ((index * 7) % 11);
+      await render({ mode: "case", testCaseId: id });
+      signals.push(loadM1WorkspaceMock.mock.lastCall?.[0].signal);
+      expect(signals.filter((signal) => !signal.aborted)).toHaveLength(1);
+      expect(field("selection")).toBe(id);
+      expect(field("case-detail")).toBe("");
+    }
+    const current = field("selection")!;
+    await act(async () => {
+      pending.pop()!.resolve({
+        ...workspaceWithResult(current),
+        selectedTestCaseDetail: workspaceWithResult(current).results[0]!
+      });
+    });
+    for (const read of pending.reverse()) {
+      await act(async () => {
+        read.resolve(workspaceWithResult("stale"));
+        await read.promise;
+      });
+      expect(field("case-detail")).toBe(current);
+    }
+    const last = deferred<M1Workspace>();
+    loadM1WorkspaceMock.mockReturnValueOnce(last.promise);
+    await render({ mode: "case", testCaseId: "last" });
+    const signal = loadM1WorkspaceMock.mock.lastCall?.[0].signal;
+    await act(async () => root?.unmount());
+    root = undefined;
+    expect(signal.aborted).toBe(true);
+    last.resolve(workspaceWithResult("unmounted"));
+  });
+
+  it("supersedes in-flight result reads without refetching a settled page", async () => {
+    const pending = deferred<M1Workspace>();
+    const detail = deferred<M1Workspace["results"][number]>();
+    loadM1WorkspaceMock
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(workspaceWithLaunchResult("second"));
+    loadLaunchResultDetailMock
+      .mockReturnValueOnce(detail.promise)
+      .mockResolvedValueOnce(workspaceWithResult("fourth").results[0]);
+    container = document.createElement("div");
+    root = createRoot(container);
+    const show = (resultId: string) =>
+      act(async () => {
+        root?.render(
+          <PaginationHarness route={{ mode: "launch", launchId: "launch-1", resultId }} />
+        );
+      });
+    await show("first");
+    const first = loadM1WorkspaceMock.mock.lastCall?.[0].signal;
+    await show("second");
+    expect(first.aborted).toBe(true);
+    expect(loadM1WorkspaceMock.mock.lastCall?.[0].preferredResultId).toBe("second");
+    await show("third");
+    const third = loadLaunchResultDetailMock.mock.lastCall?.[3];
+    await show("fourth");
+    expect(third.aborted).toBe(true);
+    expect(loadM1WorkspaceMock).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      pending.resolve(workspaceWithLaunchResult("first"));
+      detail.resolve(workspaceWithResult("third").results[0]!);
+    });
+    expect(container.querySelector("[data-field='selected-detail']")?.textContent).toBe("fourth");
+  });
+
   it("refreshes the workspace when authentication is restored", async () => {
     loadM1WorkspaceMock
       .mockResolvedValueOnce(workspaceWithResult("anonymous-result"))
@@ -208,7 +288,12 @@ describe("useWorkspaceData", () => {
         />
       );
     });
-    expect(loadLaunchResultDetailMock).toHaveBeenCalledWith("launch-1", "result-26", "project-1");
+    expect(loadLaunchResultDetailMock).toHaveBeenCalledWith(
+      "launch-1",
+      "result-26",
+      "project-1",
+      expect.any(AbortSignal)
+    );
     expect(loadM1WorkspaceMock).toHaveBeenCalledTimes(2);
     expect(container.querySelector("[data-field='page-index']")?.textContent).toBe("1");
     expect(container.querySelector("[data-field='step']")?.textContent).toBe("Deep selected step");
@@ -231,7 +316,8 @@ describe("useWorkspaceData", () => {
     expect(loadLaunchResultDetailMock).toHaveBeenLastCalledWith(
       "launch-1",
       "result-99",
-      "project-1"
+      "project-1",
+      expect.any(AbortSignal)
     );
     await act(async () => {
       root?.render(
@@ -240,7 +326,12 @@ describe("useWorkspaceData", () => {
         />
       );
     });
-    expect(loadLaunchResultDetailMock).toHaveBeenLastCalledWith("launch-1", "result-26", undefined);
+    expect(loadLaunchResultDetailMock).toHaveBeenLastCalledWith(
+      "launch-1",
+      "result-26",
+      undefined,
+      expect.any(AbortSignal)
+    );
     expect(container.querySelector("[data-field='attempts']")?.textContent).toBe("2");
     expect(container.querySelector("[data-field='history']")?.textContent).toBe("failed,passed");
   });
@@ -348,9 +439,12 @@ describe("useWorkspaceData", () => {
     expect(field("case-detail")).toBe("old");
     await render({ mode: "case", testCaseId: "slow" });
     expect(field("case-detail")).toBe("");
+    const slowRead = loadM1WorkspaceMock.mock.lastCall?.[0].signal;
+    expect(slowRead.aborted).toBe(false);
     expect(field("selection")).toBe("slow");
     expect(field("loading")).toBe("true");
     await render({ mode: "case", testCaseId: "requested" });
+    expect(slowRead.aborted).toBe(true);
     expect(stableApiStateSetter).toHaveBeenLastCalledWith({
       loading: false,
       error: expect.stringContaining("не найдены")

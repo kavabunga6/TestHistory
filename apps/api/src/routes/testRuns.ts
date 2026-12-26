@@ -18,14 +18,13 @@ import {
 import { registerTestInventory } from "./testInventory.js";
 import { linkedRuns } from "../testrail/linkedDetails.js";
 import { actorIdHeader } from "./project-auth.js";
-import { invalidFileName } from "./testCaseFiles.js";
+import { invalidFileName, maxRunCases } from "../testManagement/limits.js";
 import {
   createPlanningWriter,
   planningProject,
   planningWriteDenial
 } from "./testPlanningAccess.js";
 import {
-  maxRunCases,
   milestoneCreateSchema,
   milestoneListSchema,
   milestonePatchSchema,

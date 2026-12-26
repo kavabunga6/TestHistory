@@ -1,3 +1,5 @@
+import { archiveText } from "../i18n/archiveText.js";
+import { commonText } from "../i18n/commonText.js";
 import type { TestRailAsset } from "@testhistory/contracts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Download } from "lucide-react";
@@ -5,19 +7,19 @@ import { downloadFile } from "./TestRailDownload.js";
 import { getBinary, requestJson } from "../apiHttp.js";
 
 const kinds: Record<string, string> = {
-  change: "История правок кейсов",
-  file: "Дополнительные вложения",
-  planEntry: "Группы прогонов",
-  suite: "Наборы",
-  baseline: "Базовые версии",
-  section: "Разделы",
-  configuration: "Конфигурации",
-  caseType: "Типы кейсов",
-  priority: "Приоритеты",
-  status: "Статусы",
-  resultField: "Поля результатов",
-  caseMetadata: "Свойства кейсов",
-  resultValues: "Значения полей результатов"
+  change: commonText.testCaseRevisionHistory,
+  file: commonText.additionalAttachments,
+  planEntry: commonText.testRunGroups,
+  suite: commonText.suites,
+  baseline: commonText.baselines,
+  section: commonText.sections,
+  configuration: commonText.configurations,
+  caseType: commonText.testCaseTypes,
+  priority: commonText.priorities,
+  status: commonText.statuses,
+  resultField: commonText.resultFields,
+  caseMetadata: commonText.testCaseProperties,
+  resultValues: commonText.resultFieldValues
 };
 type Page = { items: TestRailAsset[]; nextOffset?: number };
 
@@ -63,9 +65,9 @@ function FileDownload({ endpoint, item }: { endpoint: string; item: TestRailAsse
         disabled={busy}
         onClick={() => void save()}
       >
-        <Download size={16} /> Скачать файл
+        <Download size={16} /> {commonText.downloadFile}
       </button>
-      {failed && <p role="alert">Не удалось скачать вложение.</p>}
+      {failed && <p role="alert">{archiveText.couldntDownloadTheAttachment}</p>}
     </div>
   );
 }
@@ -95,17 +97,17 @@ function ArchivePage({ endpoint, kind }: { endpoint: string; kind: string }) {
   if (failed)
     return (
       <div className="rail-row">
-        <p role="alert">Не удалось загрузить архив TestRail.</p>
+        <p role="alert">{archiveText.couldntLoadTestrailArchive}</p>
         <button
           type="button"
           className="project-settings__button"
           onClick={() => setRetry(retry + 1)}
         >
-          Повторить
+          {commonText.retry}
         </button>
       </div>
     );
-  if (!page) return <p role="status">Загружаем архив…</p>;
+  if (!page) return <p role="status">{archiveText.loadingArchive}</p>;
   return (
     <>
       {page.items.length ? (
@@ -116,15 +118,21 @@ function ArchivePage({ endpoint, kind }: { endpoint: string; kind: string }) {
                 {Object.hasOwn(kinds, item.kind) ? kinds[item.kind] : item.kind} ·{" "}
                 {item.name ?? sourceId(item)}
               </summary>
-              <p>ID в источнике · {sourceId(item)}</p>
-              {item.ownerId && <p>Связанная запись · {item.ownerId}</p>}
+              <p>
+                {archiveText.sourceId} {sourceId(item)}
+              </p>
+              {item.ownerId && (
+                <p>
+                  {archiveText.linkedRecord} {item.ownerId}
+                </p>
+              )}
               <pre>{JSON.stringify(item.data, null, 2)}</pre>
               {item.kind === "file" && <FileDownload item={item} endpoint={endpoint} />}
             </details>
           ))}
         </div>
       ) : (
-        <p>Нет записей в архиве.</p>
+        <p>{archiveText.noRecordsArchive}</p>
       )}
       {(!!offset || page.nextOffset !== undefined) && (
         <div className="rail-log-actions">
@@ -134,7 +142,7 @@ function ArchivePage({ endpoint, kind }: { endpoint: string; kind: string }) {
             disabled={!offset}
             onClick={() => setOffset(Math.max(0, offset - limit))}
           >
-            Назад
+            {commonText.previous}
           </button>
           <button
             type="button"
@@ -142,7 +150,7 @@ function ArchivePage({ endpoint, kind }: { endpoint: string; kind: string }) {
             disabled={page.nextOffset === undefined}
             onClick={() => setOffset(page.nextOffset ?? offset)}
           >
-            Далее
+            {commonText.next}
           </button>
         </div>
       )}
@@ -155,14 +163,14 @@ export function TestRailArchive({ endpoint }: { endpoint: string }) {
   return (
     <div className="rail-form rail-log-container">
       <details className="rail-archive" onToggle={(event) => setExpanded(event.currentTarget.open)}>
-        <summary>Архив TestRail</summary>
+        <summary>{archiveText.testrailArchive}</summary>
         {expanded && (
           <div className="rail-source">
             <label>
-              Данные архива
+              {archiveText.archiveData}
               <span className="rail-select">
                 <select value={kind} onChange={(event) => setKind(event.target.value)}>
-                  <option value="">Все записи</option>
+                  <option value="">{archiveText.allRecords}</option>
                   {Object.entries(kinds).map(([id, name]) => (
                     <option key={id} value={id}>
                       {name}

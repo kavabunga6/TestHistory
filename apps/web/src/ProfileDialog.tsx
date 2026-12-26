@@ -1,3 +1,5 @@
+import { accountText } from "./i18n/accountText.js";
+import { commonText } from "./i18n/commonText.js";
 import { useState, type FormEvent } from "react";
 import {
   ChevronDown,
@@ -14,13 +16,14 @@ import { toUserErrorMessage, UserFacingRequestError } from "./userFacingErrors.j
 import { ProfileTokens } from "./ProfileTokens.js";
 import { AccountUsers, PasswordForm, SessionList } from "./ProfileSecurity.js";
 import "./ProfileDialog.css";
+import { LanguagePicker } from "./LanguagePicker.js";
 
 const sections = [
-  { id: "profile", label: "Личные данные", icon: UserRound },
-  { id: "password", label: "Пароль", icon: LockKeyhole },
-  { id: "sessions", label: "Сессии", icon: Monitor },
-  { id: "tokens", label: "API-токены", icon: KeyRound },
-  { id: "users", label: "Пользователи", icon: ShieldCheck }
+  { id: "profile", label: accountText.personalInformation, icon: UserRound },
+  { id: "password", label: accountText.password, icon: LockKeyhole },
+  { id: "sessions", label: accountText.sessions, icon: Monitor },
+  { id: "tokens", label: accountText.apiTokens, icon: KeyRound },
+  { id: "users", label: commonText.users, icon: ShieldCheck }
 ] as const;
 export type ProfileTab = (typeof sections)[number]["id"];
 
@@ -64,12 +67,12 @@ export function ProfileDialog({
       >
         <header className="account-header">
           <h2 className="typography-role-title" id="profile-title">
-            Мой профиль
+            {accountText.myProfile}
           </h2>
           <button
             type="button"
             className="account-icon"
-            aria-label="Закрыть профиль"
+            aria-label={accountText.closeProfile}
             disabled={busy}
             onClick={close}
           >
@@ -77,7 +80,7 @@ export function ProfileDialog({
           </button>
         </header>
         <div className="account-body">
-          <nav className="account-nav" aria-label="Разделы профиля">
+          <nav className="account-nav" aria-label={accountText.profileSections}>
             {visible.map(({ id, icon: Icon, label }) => (
               <button
                 key={id}
@@ -93,7 +96,7 @@ export function ProfileDialog({
           </nav>
           <div className="account-switch">
             <select
-              aria-label="Раздел профиля"
+              aria-label={accountText.profileSection}
               value={tab}
               disabled={busy}
               onChange={(e) => onSelect(e.currentTarget.value as ProfileTab)}
@@ -144,7 +147,7 @@ function PersonalDetails({
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || name.trim() === user.name) return;
-    if (name.trim().length < 2) return setError("В имени должно быть не меньше двух символов.");
+    if (name.trim().length < 2) return setError(accountText.nameMustBeLeastTwo);
     onBusyChange(true);
     setError("");
     try {
@@ -154,7 +157,7 @@ function PersonalDetails({
       setSaved(true);
     } catch (cause) {
       if (cause instanceof UserFacingRequestError && cause.status === 401) onUnauthorized();
-      else setError(toUserErrorMessage(cause, "Не удалось обновить имя."));
+      else setError(toUserErrorMessage(cause, accountText.couldntUpdateYourName));
     } finally {
       onBusyChange(false);
     }
@@ -168,12 +171,12 @@ function PersonalDetails({
         <div>
           <h3 className="account-section-title">{user.name || user.email}</h3>
           <span className="account-note">
-            {user.role === "admin" ? "Администратор" : "Пользователь"}
+            {user.role === "admin" ? accountText.administrator : commonText.user}
           </span>
         </div>
       </div>
       <label className="account-field">
-        Имя
+        {commonText.name}
         <input
           autoComplete="name"
           disabled={busy}
@@ -188,9 +191,10 @@ function PersonalDetails({
         />
       </label>
       <label className="account-field">
-        Электронная почта или логин
+        {commonText.emailOrUsername}
         <input autoComplete="username" value={user.email} readOnly />
       </label>
+      <LanguagePicker disabled={busy} />
       {error && (
         <p role="alert" className="account-error">
           {error}
@@ -198,20 +202,20 @@ function PersonalDetails({
       )}
       {saved && (
         <p role="status" className="account-success">
-          Имя сохранено.
+          {accountText.nameSaved}
         </p>
       )}
       <div className="account-actions split">
         <button className="account-button" type="button" disabled={busy} onClick={onPassword}>
           <LockKeyhole size={16} />
-          Сменить пароль
+          {accountText.changePassword}
         </button>
         <button
           className="account-button primary"
           disabled={busy || name.trim() === user.name}
           type="submit"
         >
-          {busy ? "Сохраняем…" : "Сохранить"}
+          {busy ? commonText.saving : commonText.save}
         </button>
       </div>
     </form>

@@ -1,3 +1,4 @@
+import { dashboardText } from "../i18n/dashboardText.js";
 import type { DashboardPreferencesUpdate } from "@testhistory/contracts";
 import { useCallback, createContext, useContext, useEffect, useRef, useState } from "react";
 import { toUserErrorMessage, UserFacingRequestError } from "../userFacingErrors.js";
@@ -57,7 +58,7 @@ export function useDashboardPreferences(projectId?: string, userId?: string, sco
         })
         .catch((error: unknown) => {
           if (!signal.aborted)
-            setLoadError(toUserErrorMessage(error, "Не удалось загрузить настройки."));
+            setLoadError(toUserErrorMessage(error, dashboardText.couldntLoadSettings));
         });
     });
     return () => {
@@ -73,7 +74,7 @@ export function useDashboardPreferences(projectId?: string, userId?: string, sco
       if (client.sameSession()) return;
       controller.abort();
       write.current?.abort();
-      setLoadError("Сеанс изменился. Обновите страницу для входа в аккаунт.");
+      setLoadError(dashboardText.sessionChangedRefreshPageSign);
       setData(undefined);
     };
     const refresh = async () => {
@@ -103,7 +104,7 @@ export function useDashboardPreferences(projectId?: string, userId?: string, sco
   }, [client, data]);
   function checkSession() {
     if (!client || client.sameSession()) return true;
-    setSaveError("Сеанс изменился. Обновите страницу и войдите в свой аккаунт.");
+    setSaveError(dashboardText.sessionChangedRefreshPageSignLabel);
     return false;
   }
   async function commit(change: PreferenceChange) {
@@ -124,9 +125,7 @@ export function useDashboardPreferences(projectId?: string, userId?: string, sco
       if (controller.signal.aborted) return false;
       setData(result.data);
       if (result.conflict) {
-        setSaveError(
-          "Этот виджет изменён на другом устройстве. Повторите действие, чтобы применить свою версию, или нажмите «Отмена», чтобы оставить серверную."
-        );
+        setSaveError(dashboardText.widgetWasChangedOnAnother);
         return false;
       }
       return true;
@@ -134,8 +133,8 @@ export function useDashboardPreferences(projectId?: string, userId?: string, sco
       if (!controller.signal.aborted)
         setSaveError(
           error instanceof UserFacingRequestError && error.status === 400
-            ? "Сервер отклонил настройки виджета. Проверьте параметры и количество виджетов."
-            : toUserErrorMessage(error, "Не удалось сохранить настройки. Повторите попытку.")
+            ? dashboardText.serverRejectedWidgetSettingsCheck
+            : toUserErrorMessage(error, dashboardText.couldntSaveSettingsTryAgain)
         );
       return false;
     } finally {

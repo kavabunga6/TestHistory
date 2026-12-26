@@ -1,3 +1,6 @@
+import { caseEditorText } from "../i18n/caseEditorText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
 import {
   Download,
   File as FileIcon,
@@ -35,9 +38,9 @@ export {
 const rasterTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} Б`;
+  if (bytes < 1024) return commonText.bytes(bytes);
   const size = bytes < mib ? bytes / 1024 : bytes / mib;
-  return `${size.toLocaleString("ru-RU", { maximumFractionDigits: 1 })} ${bytes < mib ? "КиБ" : "МиБ"}`;
+  return `${size.toLocaleString(locale, { maximumFractionDigits: 1 })} ${bytes < mib ? caseEditorText.kib : caseEditorText.mib}`;
 }
 
 function filePath(scope: FileRoute, id: string) {
@@ -144,7 +147,7 @@ function FileRow({
       saveBlob(file, name);
     } catch (reason) {
       if (!signal.aborted)
-        setError(toUserErrorMessage(reason, "Не удалось скачать файл. Попробуйте ещё раз."));
+        setError(toUserErrorMessage(reason, commonText.cannotDownloadFileTryAgain));
     } finally {
       if (!signal.aborted) setDownloading(false);
     }
@@ -157,8 +160,8 @@ function FileRow({
           type="button"
           className="case-files__thumbnail"
           onClick={() => setViewing(true)}
-          aria-label={`Открыть изображение ${name}`}
-          title="Открыть изображение"
+          aria-label={caseEditorText.openNamedImage(name)}
+          title={caseEditorText.openImage}
           disabled={disabled}
         >
           <img src={preview.url} alt="" onError={() => setPreview(undefined)} />
@@ -172,8 +175,8 @@ function FileRow({
         <bdi title={name}>{name}</bdi>
         <small>
           {formatSize(size)}
-          {stepIndex !== undefined ? ` · Шаг ${stepIndex + 1}` : ""}
-          {local ? (entry.input ? " · Новый" : " · Чтение…") : ""}
+          {stepIndex !== undefined ? " " + caseEditorText.step(stepIndex + 1) : ""}
+          {local ? (entry.input ? " " + caseEditorText.new : " " + caseEditorText.reading) : ""}
         </small>
       </div>
       {path && (
@@ -182,8 +185,8 @@ function FileRow({
           type="button"
           disabled={disabled || downloading}
           onClick={download}
-          aria-label={`Скачать ${name}`}
-          title="Скачать файл"
+          aria-label={caseEditorText.download(name)}
+          title={commonText.downloadFile}
           aria-busy={downloading}
         >
           <Download size={17} aria-hidden="true" />
@@ -195,8 +198,12 @@ function FileRow({
           type="button"
           disabled={disabled}
           onClick={() => picker.remove(entry)}
-          aria-label={`Убрать файл ${name}`}
-          title={entry.stepKey !== undefined ? "Убрать из шага" : "Убрать из кейса"}
+          aria-label={caseEditorText.removeFile(name)}
+          title={
+            entry.stepKey !== undefined
+              ? caseEditorText.removeFromStep
+              : caseEditorText.removeFromTestCase
+          }
         >
           <X size={17} aria-hidden="true" />
         </button>
@@ -221,7 +228,7 @@ function FileRow({
             <button
               type="button"
               className="case-files__action"
-              aria-label="Закрыть изображение"
+              aria-label={caseEditorText.closeImage}
               onClick={() => dialog.current?.close()}
             >
               <X size={19} aria-hidden="true" />
@@ -241,12 +248,14 @@ export function CaseFileList(scope: FileScope & { stepIndex?: number }) {
   return (
     <section
       className={atStep ? "case-files case-files--step" : "case-files"}
-      aria-label={atStep ? `Вложения шага ${stepIndex + 1}` : "Файлы тест-кейса"}
+      aria-label={
+        atStep ? caseEditorText.stepAttachments(stepIndex + 1) : caseEditorText.testCaseFiles
+      }
     >
       {!atStep && (
         <h3>
           <Paperclip aria-hidden="true" size={17} />
-          Файлы тест-кейса <span>{caseFiles.length}</span>
+          {caseEditorText.testCaseFiles} <span>{caseFiles.length}</span>
         </h3>
       )}
       <ul className="case-files__list">
@@ -298,12 +307,16 @@ export function CaseFilePicker({
 
   const rows = fileRows(files, blocked);
   return (
-    <div className="case-files case-files--picker" role="group" aria-label="Вложения тест-кейса">
+    <div
+      className="case-files case-files--picker"
+      role="group"
+      aria-label={caseEditorText.testCaseAttachments}
+    >
       <div className="case-files__heading">
-        <strong>Вложения</strong>
+        <strong>{commonText.attachments}</strong>
         {count > 0 && (
           <small>
-            {count} из {maxFiles} · {formatSize(totalSize(files.entries))}
+            {count} {commonText.of} {maxFiles} · {formatSize(totalSize(files.entries))}
           </small>
         )}
       </div>
@@ -313,7 +326,7 @@ export function CaseFilePicker({
         multiple
         ref={files.picker}
         disabled={blocked}
-        aria-label="Выбрать файлы для тест-кейса"
+        aria-label={caseEditorText.selectFilesTestCase}
         onChange={(event) => {
           files.onPick(Array.from(event.currentTarget.files ?? []));
           event.currentTarget.value = "";
@@ -324,16 +337,16 @@ export function CaseFilePicker({
         type="button"
         disabled={blocked}
         data-dragging={files.dragging || undefined}
-        aria-label="Прикрепить файлы"
+        aria-label={caseEditorText.attachFiles}
         onClick={() => files.choose()}
       >
         <span>
           <Paperclip size={17} aria-hidden="true" />
-          {files.dragging ? "Отпустите файлы" : "Прикрепить файлы"}
+          {files.dragging ? caseEditorText.dropFilesHere : caseEditorText.attachFiles}
         </span>
-        <small>Перетащите сюда или вставьте из буфера</small>
+        <small>{caseEditorText.dragFilesHereOrPaste}</small>
       </button>
-      <small className="case-files__limits">До 10 файлов по 5 МиБ, всего до 10 МиБ</small>
+      <small className="case-files__limits">{caseEditorText.up10Files5Mib}</small>
       {files.error && (
         <div className="case-files__error" role="alert" ref={error}>
           {files.error}
@@ -371,17 +384,17 @@ function fileRows(files: PickerState, blocked: boolean, stepKey?: number) {
       0,
       <li className="case-files__undo" key={"undo-" + entry.id}>
         <small>
-          Убран файл <bdi title={entry.name}>{entry.name}</bdi>
+          {caseEditorText.removedFile} <bdi title={entry.name}>{entry.name}</bdi>
         </small>
         <button
           type="button"
           disabled={blocked}
           autoFocus
           onClick={files.undo}
-          aria-label="Отменить удаление файла"
+          aria-label={caseEditorText.undoFileRemoval}
         >
           <RotateCcw aria-hidden="true" size={15} />
-          Отменить
+          {caseEditorText.undo}
         </button>
       </li>
     );
@@ -403,7 +416,7 @@ export function StepFiles({
   if (!rows.length) return null;
   return (
     <div className="case-files case-files--step">
-      <ul className="case-files__list" aria-label={`Вложения шага ${number}`}>
+      <ul className="case-files__list" aria-label={caseEditorText.stepAttachments(number)}>
         {rows}
       </ul>
     </div>

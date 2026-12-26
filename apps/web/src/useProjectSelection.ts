@@ -1,3 +1,4 @@
+import { settingsText } from "./i18n/settingsText.js";
 import { useCallback, useEffect, useState } from "react";
 
 import { getJson } from "./apiHttp.js";
@@ -52,7 +53,7 @@ export function useProjectSelection(userId?: string) {
               ? {
                   userId,
                   selection: {
-                    error: toUserErrorMessage(error, "Не удалось загрузить проекты."),
+                    error: toUserErrorMessage(error, settingsText.couldntLoadProjectsLabel),
                     projects: [],
                     status: "error"
                   }

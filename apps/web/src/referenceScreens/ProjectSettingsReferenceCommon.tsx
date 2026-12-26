@@ -1,3 +1,6 @@
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { settingsText } from "../i18n/settingsText.js";
 import type { ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
 
@@ -12,7 +15,7 @@ export function SummaryMetric({ label, value }: { label: string; value: string }
   );
 }
 
-export function formatSettingsDate(value: string | undefined, empty = "не использовался") {
+export function formatSettingsDate(value: string | undefined, empty = settingsText.neverUsed) {
   if (value === undefined || value.trim() === "") {
     return empty;
   }
@@ -20,7 +23,7 @@ export function formatSettingsDate(value: string | undefined, empty = "не ис
   if (!Number.isFinite(date.getTime())) {
     return value;
   }
-  return new Intl.DateTimeFormat("ru-RU", {
+  return new Intl.DateTimeFormat(locale, {
     dateStyle: "short",
     timeStyle: "short"
   }).format(date);
@@ -36,12 +39,12 @@ export function SettingsErrorState({
   return (
     <section className="project-settings__panel project-settings__error-state" role="alert">
       <div>
-        <strong>Не удалось выполнить запрос</strong>
+        <strong>{settingsText.requestFailed}</strong>
         <p>{message}</p>
       </div>
       {onRetry ? (
         <button className="project-settings__button" type="button" onClick={onRetry}>
-          Повторить загрузку
+          {commonText.retryLoading}
         </button>
       ) : null}
     </section>
@@ -51,15 +54,15 @@ export function SettingsErrorState({
 export function SettingsAccessState({ access }: { access: ProjectSettingsAccess }) {
   const message =
     access.state === "read-only"
-      ? "Ваш доступ к настройкам проекта открыт только на чтение. Создание и отзыв API токенов доступны владельцам проекта."
-      : "Ваш аккаунт не входит в роли, которым разрешен доступ к настройкам проекта.";
+      ? settingsText.youHaveReadOnlyAccess
+      : settingsText.roleDoesntAllowYouAccess;
 
   return (
     <section
       className={`project-settings__panel project-settings__access-state project-settings__access-state--${access.state}`}
       role={access.state === "denied" ? "alert" : "status"}
     >
-      <PanelTitle icon={<ShieldCheck size={18} />} title="Доступ к настройкам" />
+      <PanelTitle icon={<ShieldCheck size={18} />} title={settingsText.settingsAccess} />
       <p>{message}</p>
     </section>
   );

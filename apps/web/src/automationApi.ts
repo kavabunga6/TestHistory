@@ -1,3 +1,4 @@
+import { automationText } from "./i18n/automationText.js";
 import { getJson, requestJson } from "./apiHttp.js";
 import type { ApiProjectReadModel } from "./m1WorkspaceApiTypes.js";
 
@@ -84,7 +85,7 @@ export async function loadAutomationWorkspace(
       ? { id: projectId }
       : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
   if (project === undefined) {
-    throw new Error("Сначала создайте проект");
+    throw new Error(automationText.createAProjectFirst);
   }
   const base = `/api/v1/projects/${encodeURIComponent(project.id)}`;
   const [plans, jobs, notifications, issueTrackers, deliveries] = await Promise.all([

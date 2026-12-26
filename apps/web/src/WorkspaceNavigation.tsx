@@ -1,3 +1,5 @@
+import { commonText } from "./i18n/commonText.js";
+import { workspaceText } from "./i18n/workspaceText.js";
 import React from "react";
 import {
   Activity,
@@ -54,18 +56,18 @@ type NavItem = {
 };
 
 const testingNav: NavItem[] = [
-  { mode: "dashboard", label: "Дашборды", icon: <LayoutDashboard size={18} /> },
-  { mode: "case", label: "Тест-кейсы", icon: <ListChecks size={18} /> },
-  { mode: "runs", label: "Тест-раны", icon: <ClipboardCheck size={18} /> },
-  { mode: "launch", label: "Запуски", icon: <Activity size={18} /> },
-  { mode: "defects", label: "Дефекты", icon: <Bug size={18} /> },
-  { mode: "automation", label: "Автоматизация", icon: <Workflow size={18} /> }
+  { mode: "dashboard", label: commonText.dashboards, icon: <LayoutDashboard size={18} /> },
+  { mode: "case", label: commonText.testCases, icon: <ListChecks size={18} /> },
+  { mode: "runs", label: commonText.testRuns, icon: <ClipboardCheck size={18} /> },
+  { mode: "launch", label: commonText.launches, icon: <Activity size={18} /> },
+  { mode: "defects", label: commonText.defects, icon: <Bug size={18} /> },
+  { mode: "automation", label: commonText.automation, icon: <Workflow size={18} /> }
 ];
 
 const projectNav: NavItem[] = [
-  { mode: "projects", label: "Проекты", icon: <BookOpen size={18} /> },
-  { mode: "analytics", label: "Аналитика", icon: <BarChart3 size={18} /> },
-  { mode: "settings", label: "Настройки", icon: <Settings size={18} /> }
+  { mode: "projects", label: commonText.projects, icon: <BookOpen size={18} /> },
+  { mode: "analytics", label: commonText.analytics, icon: <BarChart3 size={18} /> },
+  { mode: "settings", label: commonText.settings, icon: <Settings size={18} /> }
 ];
 
 export function WorkspaceNavigation({
@@ -174,7 +176,7 @@ export function WorkspaceNavigation({
         <button
           className="mobile-navigation-backdrop"
           type="button"
-          aria-label="Закрыть меню разделов"
+          aria-label={workspaceText.closeNavigationMenu}
           tabIndex={-1}
           onClick={closeMobileMenu}
         />
@@ -183,8 +185,8 @@ export function WorkspaceNavigation({
         <button
           className="mobile-shell-brand"
           type="button"
-          aria-label="Перейти на дашборды"
-          title="Перейти на дашборды"
+          aria-label={workspaceText.goToDashboards}
+          title={workspaceText.goToDashboards}
           onClick={() => onModeChange("dashboard")}
         >
           <span className="mobile-shell-brand__mark" aria-hidden="true">
@@ -193,7 +195,7 @@ export function WorkspaceNavigation({
           <strong>TestHistory</strong>
         </button>
         <div className="mobile-shell-current">
-          <span title={selectedProjectName}>{selectedProjectName ?? "Раздел"}</span>
+          <span title={selectedProjectName}>{selectedProjectName ?? commonText.section}</span>
           <strong>{modeLabels[activeMode]}</strong>
         </div>
         <button
@@ -203,7 +205,9 @@ export function WorkspaceNavigation({
           aria-controls="workspace-navigation"
           aria-expanded={mobileMenuOpen}
           tabIndex={mobileMenuOpen ? -1 : 0}
-          aria-label={mobileMenuOpen ? "Закрыть меню разделов" : "Открыть меню разделов"}
+          aria-label={
+            mobileMenuOpen ? workspaceText.closeNavigationMenu : workspaceText.openNavigationMenu
+          }
           onClick={() => setMobileMenuOpen((open) => !open)}
         >
           {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
@@ -231,7 +235,7 @@ function Sidebar({
   sidebarRef: React.RefObject<HTMLElement | null>;
 }) {
   const [compact, setCompact] = React.useState(compactPreference);
-  const toggleLabel = compact ? "Развернуть меню" : "Свернуть меню";
+  const toggleLabel = compact ? workspaceText.expandMenu : workspaceText.collapseMenu;
   function toggleCompact() {
     setCompact(!compact);
     try {
@@ -246,15 +250,15 @@ function Sidebar({
       id="workspace-navigation"
       role={mobileMenuOpen ? "dialog" : undefined}
       aria-modal={mobileMenuOpen ? true : undefined}
-      aria-label="Навигация по разделам"
+      aria-label={workspaceText.sectionNavigation}
       ref={sidebarRef}
     >
       <div className="brand">
         <button
           className="brand-home"
           type="button"
-          aria-label="Перейти на дашборды"
-          title="Перейти на дашборды"
+          aria-label={workspaceText.goToDashboards}
+          title={workspaceText.goToDashboards}
           onClick={() => onModeChange("dashboard")}
         >
           <ProductMark />
@@ -273,7 +277,7 @@ function Sidebar({
         <button
           className="sidebar-mobile-close"
           type="button"
-          aria-label="Закрыть меню разделов"
+          aria-label={workspaceText.closeNavigationMenu}
           onClick={onCloseMobileMenu}
         >
           <X size={20} />
@@ -286,14 +290,14 @@ function Sidebar({
             <button
               className="sidebar-current-project"
               type="button"
-              title={`Открыть проекты · текущий: ${selectedProjectName}`}
+              title={workspaceText.openProjectsCurrentProject(selectedProjectName)}
               onClick={() => onModeChange("projects")}
             >
               <span className="sidebar-current-project__icon" aria-hidden="true">
                 <FolderKanban size={17} />
               </span>
               <span className="sidebar-project-name">
-                <small>Текущий проект</small>
+                <small>{commonText.currentProject}</small>
                 <strong>{selectedProjectName}</strong>
               </span>
               <ChevronsUpDown aria-hidden="true" size={15} />
@@ -301,8 +305,8 @@ function Sidebar({
           </div>
         ) : null}
 
-        <nav className="nav-group" aria-label="Основная навигация">
-          <span className="nav-caption">Тестирование</span>
+        <nav className="nav-group" aria-label={workspaceText.mainNavigation}>
+          <span className="nav-caption">{workspaceText.testing}</span>
           {testingNav.map((item) => (
             <NavButton
               active={activeMode === item.mode}
@@ -313,8 +317,8 @@ function Sidebar({
           ))}
         </nav>
 
-        <nav className="nav-group" aria-label="Навигация проекта">
-          <span className="nav-caption">Управление</span>
+        <nav className="nav-group" aria-label={workspaceText.projectNavigation}>
+          <span className="nav-caption">{workspaceText.management}</span>
           {projectNav.map((item) => (
             <NavButton
               active={activeMode === item.mode}

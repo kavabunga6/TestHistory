@@ -1,4 +1,7 @@
-import type { M1Workspace, ResultStatus, TestResult } from "./m1Workspace.js";
+import { statusText } from "./i18n/statusText.js";
+import { commonText } from "./i18n/commonText.js";
+import { workspaceText } from "./i18n/workspaceText.js";
+import type { TestResult } from "./m1Workspace.js";
 
 export type WorkspaceMode =
   | "projects"
@@ -52,16 +55,16 @@ export function routeAfterCaseSave(
 }
 
 export const modeLabels: Record<WorkspaceMode, string> = {
-  projects: "Проекты",
-  dashboard: "Дашборды",
-  case: "Тест-кейсы",
-  runs: "Тест-раны",
-  launch: "Запуски",
-  defects: "Дефекты",
-  jobs: "Задачи",
-  automation: "Автоматизация",
-  analytics: "Аналитика",
-  settings: "Настройки"
+  projects: commonText.projects,
+  dashboard: commonText.dashboards,
+  case: commonText.testCases,
+  runs: commonText.testRuns,
+  launch: commonText.launches,
+  defects: commonText.defects,
+  jobs: commonText.jobs,
+  automation: commonText.automation,
+  analytics: commonText.analytics,
+  settings: commonText.settings
 };
 
 export const readyWorkspaceModes: WorkspaceMode[] = [
@@ -92,68 +95,41 @@ export function isReferenceWorkspaceMode(mode: WorkspaceMode): boolean {
   return referenceWorkspaceModes.includes(mode);
 }
 
-export const resultDetailTabs = [
-  "Обзор",
-  "Трейс",
-  "Шаги",
-  "Вложения",
-  "Параметры",
-  "Метки и ссылки",
-  "История"
-] as const;
-
 export const testCaseDetailTabs = [
-  { id: "overview", label: "Обзор", status: "ready" },
-  { id: "history", label: "История", status: "ready" },
-  { id: "scenario", label: "Сценарий", status: "ready" },
-  { id: "attachments", label: "Вложения", status: "ready" },
-  { id: "quarantine", label: "Карантины", status: "ready" },
-  { id: "defects", label: "Дефекты", status: "ready" },
-  { id: "changelog", label: "Журнал изменений", status: "ready" }
+  { id: "overview", label: commonText.overview },
+  { id: "history", label: commonText.resultHistory },
+  { id: "retries", label: commonText.retries },
+  { id: "changelog", label: workspaceText.changes },
+  { id: "attachments", label: commonText.attachments },
+  { id: "defects", label: commonText.defects },
+  { id: "quarantine", label: statusText.quarantine.label }
 ] as const;
 
 export type TestCaseDetailTab = (typeof testCaseDetailTabs)[number]["id"];
 
-export const statusLabels: Record<ResultStatus, string> = {
-  passed: "Пройден",
-  failed: "Провален",
-  broken: "Сломан",
-  unknown: "Неизвестен",
-  skipped: "Пропущен",
-  muted: "Карантин"
-};
-
 export const LIST_PAGE_SIZE = 50;
-export const LAUNCH_PAGE_SIZE = 24;
 
 export function formatLaunchState(state: string): string {
   if (state === "open") {
-    return "Открыт";
+    return statusText.open.label;
   }
   if (state === "closed") {
-    return "Закрыт";
+    return statusText.closed.label;
   }
 
   return state;
-}
-
-export function formatWorkflow(workflow: TestResult["workflow"]): string {
-  const labels: Record<TestResult["workflow"], string> = {
-    Deprecated: "Устарел",
-    Draft: "Черновик",
-    Ready: "Активный",
-    Review: "На ревью"
-  };
-
-  return labels[workflow];
 }
 
 export function getModeFromHash(hash: string): WorkspaceMode {
   return getRouteFromHash(hash).mode;
 }
 
-function isTestCaseTabSegment(value: string | undefined): value is TestCaseDetailTab {
-  return value !== undefined && testCaseDetailTabs.some((tab) => tab.id === value);
+// Preserve single-segment links. “scenario” used to be a tab, while “retries” can be a case ID.
+function isTestCaseTabSegment(value: string | undefined): boolean {
+  return (
+    value === "scenario" ||
+    (value !== "retries" && testCaseDetailTabs.some((tab) => tab.id === value))
+  );
 }
 
 export function getRouteFromHash(hash: string): WorkspaceRoute {
@@ -295,53 +271,14 @@ export function findLaunchIdForResult(
   }
 
   const result = results.find((item) => item.id === resultId);
+  return result ? launchOfResult(result) : undefined;
+}
+
+export function launchOfResult(result: TestResult): string | undefined {
   return (
-    result?.launchId ??
-    result?.historyCompare?.to.launchId ??
-    result?.historyCompare?.from.launchId ??
-    result?.historyPoints?.[0]?.launchId
-  );
-}
-
-export function withRecomputedLaunchCounters(workspace: M1Workspace): M1Workspace {
-  return {
-    ...workspace,
-    launchItems: workspace.launchItems.map((launch) => {
-      const launchResultIds = getResultIdsForLaunch(workspace.results, launch.id);
-      if (launchResultIds.length === 0) {
-        return launch;
-      }
-
-      const launchResultIdSet = new Set(launchResultIds);
-      const launchResults = workspace.results.filter((result) => launchResultIdSet.has(result.id));
-
-      return {
-        ...launch,
-        counters: countAnalyticsStatuses(launchResults)
-      };
-    })
-  };
-}
-
-export function getResultIdsForLaunch(results: TestResult[], launchId: string): string[] {
-  return results
-    .filter(
-      (result) =>
-        result.historyCompare?.to.launchId === launchId ||
-        result.historyCompare?.from.launchId === launchId ||
-        result.historyPoints?.some((point) => point.launchId === launchId)
-    )
-    .map((result) => result.id);
-}
-
-export function countAnalyticsStatuses(results: TestResult[]): Record<ResultStatus, number> {
-  return results.reduce<Record<ResultStatus, number>>(
-    (counters, result) => {
-      if (result.status !== "muted") {
-        counters[result.status] += 1;
-      }
-      return counters;
-    },
-    { broken: 0, failed: 0, muted: 0, passed: 0, skipped: 0, unknown: 0 }
+    result.launchId ??
+    result.historyCompare?.to.launchId ??
+    result.historyCompare?.from.launchId ??
+    result.historyPoints?.[0]?.launchId
   );
 }

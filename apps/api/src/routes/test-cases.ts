@@ -5,6 +5,9 @@ import type { Project } from "@testhistory/domain";
 import type { AppStore, TestCaseRecord } from "../store.js";
 import { serializeWrites } from "../serializeWrites.js";
 import { newTestCaseRecord } from "../storeTestCaseSync.js";
+import { casePropertiesSchema } from "../testManagement/caseContent.js";
+import { saveTestCase } from "../testManagement/casePersistence.js";
+import { currentCaseForWrite, recoverCaseReads } from "../testManagement/caseRecovery.js";
 import { actorIdHeader, authorizeProjectMutation } from "./project-auth.js";
 import { registerAutomationCoverage } from "./automationCoverage.js";
 import { registerCaseWorkspace } from "./caseWorkspace.js";
@@ -19,14 +22,9 @@ import {
 } from "./testCaseCatalog.js";
 import { registerTestCaseHistoryRoutes } from "./testCaseHistoryRoutes.js";
 import { validAutomationTargets, validateAutomationInputs } from "./testCaseAutomations.js";
-import {
-  caseFileFields,
-  registerTestCaseFileRoutes,
-  saveTestCase,
-  validateCaseFiles
-} from "./testCaseFiles.js";
+import { caseFileFields, registerTestCaseFileRoutes, validateCaseFiles } from "./testCaseFiles.js";
 import { registerTestCasePermissionAuditRoutes } from "./testCasePermissionAuditRoutes.js";
-import { casePropertiesSchema, validateCaseProperties } from "./testCaseProperties.js";
+import { validateCaseProperties } from "./testCaseProperties.js";
 import {
   applyTestCasePatch,
   authorizeTestCaseReadQuery,
@@ -210,6 +208,7 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
         return reply.code(400).send({ message: (error as Error).message });
       }
       const filters = compiled && !query.view ? { ...query, view: "current" as const } : query;
+      if (store.unconfirmedCaseProjects.size) await recoverCaseReads(store, query.projectId);
       const candidates = readTestCaseList(store, request, query.projectId).filter((summary) =>
         matchesTestCaseFilters(summary, filters)
       );
@@ -267,22 +266,21 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
       }
     },
     async (request, reply) => {
-      const record = store.testCases.get(request.params.testCaseId);
-      const access = authorizeTestCaseReadQuery(
-        store,
-        request,
-        request.query.projectId ?? record?.projectId
-      );
+      const { testCaseId } = request.params;
+      const projectId =
+        request.query.projectId ??
+        store.testCases.get(testCaseId)?.projectId ??
+        store.unconfirmedCaseProjects.get(testCaseId);
+      const access = authorizeTestCaseReadQuery(store, request, projectId);
       if (access?.statusCode !== undefined) {
         return reply.code(access.statusCode).send(access.body);
       }
 
-      const detail = readTestCase(
-        store,
-        request,
-        request.params.testCaseId,
-        request.query.projectId
-      );
+      if (store.unconfirmedCaseProjects.has(testCaseId)) {
+        await recoverCaseReads(store, projectId, testCaseId);
+      }
+      const record = store.testCases.get(testCaseId);
+      const detail = readTestCase(store, request, testCaseId, request.query.projectId);
       if (!detail) {
         return reply.code(404).send({ message: "Test case not found" });
       }
@@ -360,8 +358,9 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
       serializeWrites(store.testCases, [request.params.testCaseId], async () => {
         const { testCaseId } = request.params;
         let record = store.testCases.get(testCaseId);
-        const projectId = request.query.projectId ?? record?.projectId;
-        if (!projectId || (record && projectId !== record.projectId)) {
+        const owner = record?.projectId ?? store.unconfirmedCaseProjects.get(testCaseId);
+        const projectId = request.query.projectId ?? owner;
+        if (!projectId || (owner !== undefined && projectId !== owner)) {
           return reply.code(404).send({ message: "Test case not found" });
         }
         const project = store.projects.get(projectId);
@@ -373,6 +372,9 @@ export async function registerTestCaseRoutes(app: FastifyInstance, store: AppSto
           return reply.code(403).send(authDenial);
         }
 
+        if (store.unconfirmedCaseProjects.has(testCaseId)) {
+          record = await currentCaseForWrite(store, testCaseId);
+        }
         // An uploaded result can be viewed before its launch closes and materializes metadata.
         if (!record) {
           const source = findAutomationTarget(store, projectId, testCaseId);

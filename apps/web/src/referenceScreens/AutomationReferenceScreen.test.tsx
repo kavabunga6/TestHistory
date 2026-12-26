@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -8,6 +8,7 @@ import {
   createNotificationIntegration,
   createTestPlan,
   loadAutomationWorkspace,
+  setOutboundIntegrationEnabled,
   updateTestPlan,
   type AutomationWorkspaceData
 } from "../automationApi.js";
@@ -20,6 +21,7 @@ vi.mock("../automationApi.js", async (importOriginal) => {
     createNotificationIntegration: vi.fn(),
     createTestPlan: vi.fn(),
     loadAutomationWorkspace: vi.fn(),
+    setOutboundIntegrationEnabled: vi.fn(),
     updateTestPlan: vi.fn()
   };
 });
@@ -39,6 +41,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.mocked(loadAutomationWorkspace).mockReset();
+  vi.mocked(setOutboundIntegrationEnabled).mockReset();
   vi.mocked(createNotificationIntegration).mockReset();
   vi.mocked(createTestPlan).mockReset();
   vi.mocked(updateTestPlan).mockReset();
@@ -83,6 +86,68 @@ it("puts the failed CI pipeline link next to the job name", async () => {
   expect(container.textContent).toContain("GitLab · #7844");
   expect(container.textContent).toContain("18 тестов завершились с ошибкой");
 });
+
+it.each([
+  {
+    kind: "notifications",
+    id: "notification-1",
+    address: "https://hooks.example.test/qa",
+    enabled: true
+  },
+  {
+    kind: "issue-trackers",
+    id: "tracker-1",
+    address: "https://tracker.example.test/",
+    enabled: false
+  }
+] as const)(
+  "links and toggles only the selected $kind integration",
+  async ({ kind, id, address, enabled }) => {
+    vi.mocked(loadAutomationWorkspace).mockResolvedValue({
+      projectId: "project-1",
+      plans: [],
+      jobs: [],
+      deliveries: [],
+      notifications: [
+        {
+          id: "notification-1",
+          name: "QA alerts",
+          provider: "generic",
+          enabled: true,
+          endpointUrl: "https://hooks.example.test/qa",
+          events: ["launch.failed"],
+          signingSecretConfigured: true
+        }
+      ],
+      issueTrackers: [
+        {
+          id: "tracker-1",
+          name: "QA tracker",
+          provider: "jira",
+          enabled: false,
+          baseUrl: "https://tracker.example.test/",
+          projectKey: "QA",
+          credentialConfigured: true
+        }
+      ]
+    });
+    vi.mocked(setOutboundIntegrationEnabled).mockResolvedValue(undefined);
+    await act(async () => root.render(<AutomationReferenceScreen projectId="project-1" />));
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-tab="integrations"]')!.click()
+    );
+
+    const actions = container.querySelector(
+      `.automation-integration-actions a[href="${address}"]`
+    )!.parentElement!;
+    const toggle = actions.querySelector<HTMLButtonElement>("button:last-child")!;
+    expect(toggle.textContent).toBe(enabled ? "Отключить" : "Включить");
+    await act(async () => toggle.click());
+    expect(setOutboundIntegrationEnabled).toHaveBeenCalledOnce();
+    expect(setOutboundIntegrationEnabled).toHaveBeenCalledWith("project-1", kind, id, !enabled);
+    expect(loadAutomationWorkspace).toHaveBeenCalledTimes(2);
+  }
+);
 
 it("subscribes a new notification only to selected events", async () => {
   const workspace: AutomationWorkspaceData = {

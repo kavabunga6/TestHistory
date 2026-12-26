@@ -1,10 +1,10 @@
-import type { FastifyBaseLogger } from "fastify";
 import type { TestRailConnection } from "@testhistory/contracts";
 import type { RailJobRecord } from "@testhistory/domain";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAppStore } from "../store.js";
 import { decryptIntegrationSecret } from "../integrationSecrets.js";
 import { BackgroundJobs } from "./backgroundJobs.js";
+import { canRecover } from "./jobAuthorization.js";
 import { connectionFor, saveConnection, openConnection } from "./jobConnection.js";
 
 const keyName = "TESTHISTORY_INTEGRATION_MASTER_KEY";
@@ -16,7 +16,7 @@ const connection: TestRailConnection = {
   apiKey: "synthetic-private-key-recovery-1"
 };
 const now = () => new Date().toISOString();
-const logger = { error: vi.fn() } as unknown as FastifyBaseLogger;
+const logger = { error: vi.fn(), warn: vi.fn() };
 const servers: BackgroundJobs[] = [];
 function testStore() {
   const store = createAppStore();
@@ -87,6 +87,54 @@ afterEach(async () => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+it("rechecks current project membership and trusted headers for every recovery", async () => {
+  const store = testStore();
+  const record = interrupted(3);
+  const project = store.projects.get(record.job.projectId)!;
+  const user = store.users.get(record.actorId)!;
+  user.role = "user";
+  user.email = "alex@example.test";
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("TESTHISTORY_TRUSTED_HEADER_AUTH", "true");
+  const trusted = { ...record, grant: { kind: "trusted" as const } };
+  expect(await canRecover(store, { ...trusted, actorId: "project-owner" })).toBe(true);
+  project.accessSettings = {
+    schemaVersion: 1,
+    visibility: "private",
+    memberships: [],
+    apiTokens: [],
+    visibilityPolicies: [],
+    integrationProviders: [],
+    customFieldMappings: [],
+    updatedAt: project.createdAt
+  };
+  expect(await canRecover(store, { ...trusted, actorId: "project-owner" })).toBe(false);
+  for (const role of ["owner", "maintainer", "editor", "viewer", "ci"] as const) {
+    for (const status of ["active", "disabled", "invited"] as const) {
+      for (const subject of [user.id, user.email.toUpperCase(), "other"]) {
+        project.accessSettings.memberships = [
+          {
+            id: "member",
+            displayName: "Alex",
+            source: "manual",
+            subject,
+            status,
+            role,
+            createdAt: project.createdAt,
+            updatedAt: project.createdAt
+          }
+        ];
+        const allowed = status === "active" && (role === "owner" || role === "maintainer");
+        expect(await canRecover(store, record)).toBe(allowed && subject !== "other");
+        vi.stubEnv("TESTHISTORY_TRUSTED_HEADER_AUTH", "true");
+        expect(await canRecover(store, trusted)).toBe(allowed && subject === user.id);
+        vi.stubEnv("TESTHISTORY_TRUSTED_HEADER_AUTH", "false");
+        expect(await canRecover(store, trusted)).toBe(false);
+      }
+    }
+  }
 });
 
 it("binds encrypted credentials to each generated job and keeps the normal webhook envelope separate", () => {

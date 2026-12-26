@@ -8,6 +8,12 @@ const workerRoutes = [
   { method: "POST", pattern: /^\/api\/v1\/integrations\/deliveries\/dispatch(?:\?|$)/ }
 ] as const;
 
+const authenticatedWorkers = new WeakSet<FastifyRequest>();
+
+export function isAuthenticatedWorker(request: FastifyRequest) {
+  return authenticatedWorkers.has(request);
+}
+
 export async function registerWorkerAuthGuard(app: FastifyInstance) {
   app.addHook("onRequest", async (request, reply) => {
     if (!isWorkerRoute(request)) {
@@ -34,6 +40,7 @@ export async function registerWorkerAuthGuard(app: FastifyInstance) {
         redacted: true
       });
     }
+    authenticatedWorkers.add(request);
   });
 }
 

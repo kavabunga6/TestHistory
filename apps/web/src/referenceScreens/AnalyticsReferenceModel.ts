@@ -1,3 +1,9 @@
+import { formatDurationSeconds } from "../unitFormatters.js";
+import { analyticsText } from "../i18n/analyticsText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale, noun } from "../i18n/language.js";
+
+import { parseDurationSeconds } from "../resultDuration.js";
 import type { ResultStatus, TestResult } from "../m1Workspace.js";
 import type { AnalyticsResultSummary, AnalyticsResultsRead } from "./AnalyticsReferenceData.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
@@ -48,7 +54,7 @@ export function buildAnalyticsModel(results: TestResult[], query: string) {
   const averageDuration =
     durations.length > 0
       ? formatDurationSeconds(durations.reduce((sum, item) => sum + item, 0) / durations.length)
-      : "Нет данных";
+      : commonText.noData;
   const prioritySignals = filtered
     .filter((result) => result.status === "failed" || result.status === "broken")
     .sort(
@@ -117,7 +123,7 @@ function mapServerSignal(summary: AnalyticsResultSummary): AnalyticsSignal {
     resultId: summary.uuid,
     name: summary.name,
     suite: summary.fullName ?? summary.historyId ?? "",
-    owner: summary.owner ?? "Не назначен",
+    owner: summary.owner ?? commonText.unassigned,
     status: summary.muted ? "muted" : summary.status,
     duration: formatDurationMilliseconds(summary.durationMs ?? null)
   };
@@ -201,80 +207,22 @@ function statusRiskScore(status: ResultStatus): number {
   }
 }
 
-export function formatStatus(status: AnalyticsStatus): string {
-  switch (status) {
-    case "passed":
-      return "Пройден";
-    case "failed":
-      return "Провален";
-    case "broken":
-      return "Сломан";
-    case "skipped":
-      return "Пропущен";
-    case "muted":
-      return "Карантин";
-    case "unknown":
-      return "Неизвестен";
-  }
-}
-
-function parseDurationSeconds(duration: string): number {
-  const millisecondsMatch = duration.match(/(\d+(?:[.,]\d+)?)\s*ms/);
-  const durationWithoutMilliseconds = duration.replace(/(\d+(?:[.,]\d+)?)\s*ms/g, "");
-  const minutesMatch = durationWithoutMilliseconds.match(/(\d+(?:[.,]\d+)?)\s*m(?!s)/);
-  const secondsMatch = durationWithoutMilliseconds.match(/(\d+(?:[.,]\d+)?)\s*s/);
-
-  const minutes = parseDurationPart(minutesMatch?.[1]) * 60;
-  const seconds = parseDurationPart(secondsMatch?.[1]);
-  const milliseconds = parseDurationPart(millisecondsMatch?.[1]) / 1000;
-
-  return minutes + seconds + milliseconds;
-}
-
-function parseDurationPart(value: string | undefined): number {
-  return value === undefined ? 0 : Number.parseFloat(value.replace(",", ".")) || 0;
-}
-
-function formatDurationSeconds(duration: number): string {
-  if (duration < 1) {
-    return `${Math.round(duration * 1000)} мс`;
-  }
-  if (duration < 60) {
-    return `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(duration)} с`;
-  }
-  const roundedSeconds = Math.round(duration);
-  const minutes = Math.floor(roundedSeconds / 60);
-  const seconds = roundedSeconds % 60;
-  return `${minutes} мин ${seconds} с`;
-}
-
 export function formatCount(value: number): string {
-  return new Intl.NumberFormat("ru-RU").format(value);
-}
-
-export function formatRate(value: number): string {
-  return `${Math.round(value * 1_000) / 10}%`;
+  return new Intl.NumberFormat(locale).format(value);
 }
 
 export function formatDurationMilliseconds(value: number | null): string {
-  if (value === null) return "Нет данных";
+  if (value === null) return commonText.noData;
   return formatDurationSeconds(value / 1_000);
 }
 
 export function formatTrendDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" }).format(date);
 }
 
 export function formatLaunchSeriesCount(value: number): string {
-  const mod10 = value % 10;
-  const mod100 = value % 100;
-  const noun =
-    mod10 === 1 && mod100 !== 11
-      ? "запуск"
-      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
-        ? "запуска"
-        : "запусков";
-  return `Последние ${value} ${noun}`;
+  const unit = noun(value, commonText.launchOne, commonText.launchFew, commonText.launchMany);
+  return analyticsText.last(value, unit);
 }

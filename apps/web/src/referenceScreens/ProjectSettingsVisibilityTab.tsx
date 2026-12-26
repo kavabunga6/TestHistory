@@ -1,34 +1,37 @@
+import { commonText } from "../i18n/commonText.js";
+import { settingsText } from "../i18n/settingsText.js";
 import { Eye } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import type { ProjectSettings } from "../projectSettings.js";
+import type { ProjectAccessChange, ProjectSettings } from "../projectSettings.js";
 import { Badge, PanelTitle } from "./ProjectSettingsReferenceCommon.js";
 import { visibilityLabels } from "./ProjectSettingsReferenceModel.js";
 
 const visibilityPolicyCopy: Record<string, { description: string; label: string }> = {
   "redact-sensitive": {
-    description:
-      "Пароли, токены, подписанные URL, ссылки на хранилище и локальные пути скрываются.",
-    label: "Маскирование чувствительных данных"
+    description: settingsText.passwordsTokensSignedUrlsStorage,
+    label: settingsText.sensitiveDataMasking
   },
   "history-compare": {
-    description: "История сравнений доступна участникам проекта и сервисным токенам проекта.",
-    label: "История и сравнение результатов"
+    description: settingsText.projectMembersProjectsServiceTokens,
+    label: settingsText.resultHistoryAndComparison
   },
   "raw-payloads": {
-    description: "Исходные данные скрыты в интерфейсе проекта и публичных API-ответах.",
-    label: "Изоляция исходных данных"
+    description: settingsText.rawDataHiddenProjectInterface,
+    label: settingsText.rawDataIsolation
   }
 };
 
 export function VisibilityTab({
   canEdit,
+  saving = false,
   onSave,
   settings
 }: {
   canEdit: boolean;
+  saving?: boolean;
   settings: ProjectSettings;
-  onSave: (settings: ProjectSettings) => void;
+  onSave: (change: ProjectAccessChange) => void;
 }) {
   const [draft, setDraft] = useState({
     project: settings.project,
@@ -42,9 +45,9 @@ export function VisibilityTab({
     JSON.stringify(draft.visibilityPolicies) !== JSON.stringify(settings.visibilityPolicies);
 
   return (
-    <section className="project-settings__panel">
+    <section className="project-settings__panel" aria-busy={saving} inert={saving}>
       <div className="project-settings__panel-row">
-        <PanelTitle icon={<Eye size={18} />} title="Видимость данных" />
+        <PanelTitle icon={<Eye size={18} />} title={settingsText.dataVisibility} />
         {canEdit ? (
           <button
             className="project-settings__button project-settings__button--primary"
@@ -52,19 +55,19 @@ export function VisibilityTab({
             type="button"
             onClick={() =>
               onSave({
-                ...settings,
-                project: draft.project,
+                section: "visibility",
+                visibility: draft.project.visibility,
                 visibilityPolicies: draft.visibilityPolicies
               })
             }
           >
-            <span>Сохранить</span>
+            <span>{commonText.save}</span>
           </button>
         ) : null}
       </div>
       <div className="project-settings__form-row">
         <label>
-          <span>Видимость проекта</span>
+          <span>{settingsText.projectVisibility}</span>
           {canEdit ? (
             <select
               value={draft.project.visibility}
@@ -92,7 +95,7 @@ export function VisibilityTab({
       <div className="project-settings__policy-list">
         {draft.visibilityPolicies.length === 0 && (
           <p className="project-settings__policy-empty">
-            У проекта нет дополнительных правил видимости.
+            {settingsText.projectNoAdditionalVisibilityRules}
           </p>
         )}
         {draft.visibilityPolicies.map((policy) => (
@@ -119,9 +122,9 @@ export function VisibilityTab({
                   }))
                 }
               >
-                <option value="enabled">Включено</option>
-                <option value="limited">Ограничено</option>
-                <option value="blocked">Закрыто</option>
+                <option value="enabled">{settingsText.enabled}</option>
+                <option value="limited">{settingsText.restricted}</option>
+                <option value="blocked">{settingsText.blocked}</option>
               </select>
             ) : (
               <Badge
@@ -130,10 +133,10 @@ export function VisibilityTab({
                 }
               >
                 {policy.mode === "enabled"
-                  ? "Включено"
+                  ? settingsText.enabled
                   : policy.mode === "limited"
-                    ? "Ограничено"
-                    : "Закрыто"}
+                    ? settingsText.restricted
+                    : settingsText.blocked}
               </Badge>
             )}
           </article>

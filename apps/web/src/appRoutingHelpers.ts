@@ -42,10 +42,6 @@ export function getDefaultSelectedResultId(results: TestResult[]): string {
   );
 }
 
-export function isResultQuarantined(result: TestResult): boolean {
-  return result.muted || result.defectMute !== undefined || result.status === "muted";
-}
-
 function hasNestedScenarioStep(step: ScenarioStep): boolean {
   return (step.steps?.length ?? 0) > 0 || (step.attachments?.length ?? 0) > 0;
 }

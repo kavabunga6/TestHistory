@@ -1,7 +1,11 @@
+import { dashboardText } from "../i18n/dashboardText.js";
+import {
+  storedResultsEntity,
+  storedMetrics,
+  storedDefaultTitles
+} from "./dashboardStorageValues.js";
 import type { DashboardAggregateWidgetKind, PersonalDashboardWidget } from "@testhistory/contracts";
 import { BarChart3, Gauge, LineChart, PieChart, Table2, type LucideIcon } from "lucide-react";
-
-import type { ResultStatus } from "../m1Workspace.js";
 
 export type WidgetKind = DashboardAggregateWidgetKind;
 export type MetricKind = "count" | "passRate" | "averageDuration" | "retryCount";
@@ -19,52 +23,43 @@ export type WidgetDraft = Omit<PersonalDashboardWidget, "id" | "kind">;
 export type SavedDashboardWidget = PersonalDashboardWidget;
 
 export const dashboardWidgetStorageKey = "testhistory.dashboard.widgets.v1";
-export const statusLabels: Record<ResultStatus, string> = {
-  broken: "Сломан",
-  failed: "Провален",
-  muted: "Карантин",
-  passed: "Успешный",
-  skipped: "Пропущен",
-  unknown: "Неизвестен"
-};
-
 export const widgetTypes: WidgetTypeOption[] = [
   {
     id: "metric",
-    title: "Число",
-    description: "Количество результатов, доля успешных или средняя длительность.",
+    title: dashboardText.number,
+    description: dashboardText.resultCountPassRateOr,
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false measure count()",
     icon: Gauge
   },
   {
     id: "bar",
-    title: "Столбцы",
-    description: "Сравнение числа результатов по статусам, тегам или ответственным.",
+    title: dashboardText.barChart,
+    description: dashboardText.compareResultCountsByStatus,
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false group by status measure count()",
     icon: BarChart3
   },
   {
     id: "line",
-    title: "Линия",
-    description: "Динамика во времени: стабильность, падения, длительность, flaky.",
+    title: dashboardText.lineChart,
+    description: dashboardText.trackStabilityFailuresDurationFlakiness,
     defaultMetric: "passRate",
     thqlTemplate: "from results where muted = false group by date(startedAt) measure passRate()",
     icon: LineChart
   },
   {
     id: "donut",
-    title: "Кольцо",
-    description: "Доли результатов по статусам, серьёзности или ответственным.",
+    title: dashboardText.donutChart,
+    description: dashboardText.showShareResultsByStatus,
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false group by status measure count()",
     icon: PieChart
   },
   {
     id: "table",
-    title: "Таблица",
-    description: "Результаты с переходом к проверке или сводка по группам.",
+    title: dashboardText.table,
+    description: dashboardText.showResultsLinksIndividualTests,
     defaultMetric: "count",
     thqlTemplate: "from results where muted = false order by status desc limit 20",
     icon: Table2
@@ -72,39 +67,39 @@ export const widgetTypes: WidgetTypeOption[] = [
 ];
 
 export const emptyDraft: WidgetDraft = {
-  entity: "Результаты тестов",
+  entity: storedResultsEntity,
   groupBy: "status",
-  metric: "Количество",
+  metric: storedMetrics.count,
   thql: "",
   title: ""
 };
 
 export const defaultDashboardWidgets: SavedDashboardWidget[] = [
   {
-    entity: "Результаты тестов",
+    entity: storedResultsEntity,
     groupBy: "status",
     id: "dashboard-default-pass-rate",
     kind: "metric",
-    metric: "Успешность",
+    metric: storedMetrics.legacyPassRate,
     thql: "from results where muted = false measure passRate()",
-    title: "Успешность запуска"
+    title: storedDefaultTitles.passRate
   },
   {
-    entity: "Результаты тестов",
+    entity: storedResultsEntity,
     groupBy: "status",
     id: "dashboard-default-statuses",
     kind: "bar",
-    metric: "Количество",
+    metric: storedMetrics.count,
     thql: "from results where muted = false group by status measure count()",
-    title: "Распределение статусов"
+    title: storedDefaultTitles.statuses
   },
   {
-    entity: "Результаты тестов",
+    entity: storedResultsEntity,
     groupBy: "suite",
     id: "dashboard-default-slow-tests",
     kind: "table",
-    metric: "Длительность",
+    metric: storedMetrics.legacyDuration,
     thql: "from results where muted = false order by duration desc limit 5",
-    title: "Самые долгие тесты"
+    title: storedDefaultTitles.slowTests
   }
 ];

@@ -48,10 +48,6 @@ html[data-testhistory-typography="enabled"]
   body
   :is(
     .automation-tabs,
-    .tabs,
-    .detail-tabs,
-    .case-detail-tabs,
-    .defect-detail-tabs,
     .launches-reference-tabs,
     .launches-reference-result-tabs,
     .project-settings__tabs,
@@ -62,10 +58,6 @@ html[data-testhistory-typography="enabled"]
   body
   :is(
     .automation-tabs,
-    .tabs,
-    .detail-tabs,
-    .case-detail-tabs,
-    .defect-detail-tabs,
     .launches-reference-tabs,
     .launches-reference-result-tabs,
     .project-settings__tabs,
@@ -112,9 +104,7 @@ html[data-testhistory-typography="enabled"] body .analytics-reference-metric str
   font-size: calc(var(--th-font-body) + 8px) !important;
 }
 
-html[data-testhistory-typography="enabled"] body .project-settings__summary-item strong,
-html[data-testhistory-typography="enabled"] body .projects-reference__metric strong,
-html[data-testhistory-typography="enabled"] body .launches-reference-quick-stats strong {
+html[data-testhistory-typography="enabled"] body .project-settings__summary-item strong {
   font-size: calc(var(--th-font-body) + 2px) !important;
 }
 
@@ -122,8 +112,6 @@ html[data-testhistory-typography="enabled"] body :is(small, caption, time, th, e
 html[data-testhistory-typography="enabled"] body :is(small, caption, time, th, em) *,
 html[data-testhistory-typography="enabled"] body .typography-role-meta,
 html[data-testhistory-typography="enabled"] body .nav-caption,
-html[data-testhistory-typography="enabled"] body .project-settings__eyebrow,
-html[data-testhistory-typography="enabled"] body .project-settings__api-status,
 html[data-testhistory-typography="enabled"] body .project-settings__summary-item span,
 html[data-testhistory-typography="enabled"] body .launches-reference-compact-results-head,
 html[data-testhistory-typography="enabled"] body .launches-reference-variables-head,
@@ -175,7 +163,6 @@ html[data-testhistory-typography="enabled"] body .nav-link {
 }
 
 html[data-testhistory-typography="enabled"] body .auth-panel input,
-html[data-testhistory-typography="enabled"] body .auth-panel__switch button,
 html[data-testhistory-typography="enabled"] body .auth-panel__button {
   height: auto;
   min-height: calc(32px + var(--th-font-body-delta) + var(--th-font-meta-delta));
@@ -186,27 +173,10 @@ html[data-testhistory-typography="enabled"] body .automation-tabs button {
   min-height: calc(48px + var(--th-font-heading-delta));
 }
 
-html[data-testhistory-typography="enabled"] body :is(.tabs, .detail-tabs),
-html[data-testhistory-typography="enabled"] body :is(.tabs, .detail-tabs) button {
-  min-height: calc(42px + var(--th-font-heading-delta));
-}
-
-html[data-testhistory-typography="enabled"] body .search-field {
-  height: auto;
-  min-height: calc(40px + var(--th-font-body-delta));
-}
-
-html[data-testhistory-typography="enabled"] body :is(.case-item, .case-item button) {
-  min-height: calc(54px + var(--th-font-body-delta) + var(--th-font-meta-delta));
-}
-
-html[data-testhistory-typography="enabled"] body :is(.step, .worker-row, .result-row) {
+html[data-testhistory-typography="enabled"] body .worker-row {
   min-height: calc(42px + var(--th-font-body-delta) + var(--th-font-meta-delta));
 }
 
-html[data-testhistory-typography="enabled"] body :is(.analytics-list article, .defect-row) {
-  min-height: calc(50px + var(--th-font-body-delta) + var(--th-font-meta-delta));
-}
 html[data-testhistory-typography="enabled"] body .dashboard-reference-screen .quality-number {
   font-size: clamp(22px, calc(var(--th-font-body) + 14px), 38px) !important;
 }

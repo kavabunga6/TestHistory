@@ -123,6 +123,111 @@ async function setup(store = createAppStore(), projectId?: string) {
 }
 
 it.each([cloud, server])(
+  "recovers $deployment case files and revisions after ambiguous commits without duplicate writes",
+  async (input) => {
+    const { row, data } = source();
+    const { store, run, current, file, app, id, headers } = await setup();
+    const db = createAppStore();
+    const objects = new Map<string, Uint8Array>();
+    const find = db.repositories.testCases.findById;
+    let offline = false;
+    let failure: "rollback" | "lost" | undefined;
+    let attempts = 0;
+    store.driver = "postgres";
+    store.repositories.caseAuthoring = db.repositories.caseAuthoring;
+    store.repositories.testCaseHistory = db.repositories.testCaseHistory;
+    store.repositories.testCases = {
+      ...db.repositories.testCases,
+      async findById(projectId, caseId) {
+        if (offline) throw new Error("read unavailable");
+        return find(projectId, caseId);
+      },
+      files: {
+        async replace() {
+          throw new Error("write outside transaction");
+        },
+        async read(_project, _case, key) {
+          return objects.get(key);
+        }
+      }
+    };
+    store.transaction = async (work) => {
+      attempts++;
+      const staged = createAppStore();
+      const files = new Map<string, Uint8Array>();
+      const result = await work({
+        ...store.repositories,
+        testCases: {
+          ...staged.repositories.testCases,
+          async save(record, expected) {
+            const previous = db.testCases.get(record.id);
+            if ((previous?.updatedAt ?? null) !== expected) throw new Error("stale version");
+            await staged.repositories.testCases.save(record);
+          },
+          files: {
+            async replace(_project, _case, items, bodies) {
+              for (const item of items)
+                files.set(item.id, bodies.get(item.id) ?? objects.get(item.id)!);
+            },
+            async read(_project, _case, key) {
+              return files.get(key);
+            }
+          }
+        },
+        caseAuthoring: staged.repositories.caseAuthoring
+      });
+      if (failure === "rollback") throw new Error("commit rejected");
+      for (const [key, record] of staged.testCases) db.testCases.set(key, record);
+      for (const [key, revision] of staged.caseRevisions) db.caseRevisions.set(key, revision);
+      objects.clear();
+      for (const [key, bytes] of files) objects.set(key, bytes);
+      if (failure === "lost") throw new Error("lost acknowledgement");
+      return result;
+    };
+
+    for (let i = 1; i <= 12; i++) {
+      const rollback = i % 2 === 0;
+      failure = rollback ? "rollback" : "lost";
+      offline = i % 4 >= 2;
+      row.title = "Case version " + i;
+      const bytes = Buffer.from([0, i, 255]);
+      data.set("get_attachment/f-1", bytes);
+      const first = await run(input);
+      expect(first.failed).toBe(Number(offline || rollback));
+      expect(store.unconfirmedCaseProjects.size).toBe(Number(offline));
+      const beforeRetry = attempts;
+      if (offline) {
+        expect((await run(input)).failed).toBe(1);
+        expect(attempts).toBe(beforeRetry);
+        offline = false;
+        if (i % 3 === 0) {
+          const item = [...db.testCases.values()][0]!;
+          const response = await app.inject({
+            url: "/api/v1/test-cases/" + item.id + "?projectId=" + id,
+            headers
+          });
+          expect(response.statusCode).toBe(200);
+          expect(current().caseFiles).toEqual(item.caseFiles);
+        }
+      }
+      failure = undefined;
+      expect(await run(input)).toMatchObject({
+        unchanged: Number(!rollback),
+        updated: Number(rollback),
+        failed: 0
+      });
+      expect((await run(input)).unchanged).toBe(1);
+      expect(attempts).toBe(beforeRetry + Number(rollback));
+      expect(store.unconfirmedCaseProjects.size).toBe(0);
+      expect(db.testCases.size).toBe(1);
+      expect(db.caseRevisions.size).toBe(i);
+      expect(objects.size).toBe(1);
+      expect((await file(current().id, current().caseFiles![0]!.id)).rawPayload).toEqual(bytes);
+    }
+  }
+);
+
+it.each([cloud, server])(
   "previews, imports and updates $deployment through the native catalog, file and revision APIs",
   async (input) => {
     const { row, section, requests, data } = source();

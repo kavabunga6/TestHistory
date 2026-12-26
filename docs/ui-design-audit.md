@@ -4,6 +4,17 @@ This audit captures the current TestHistory UI review direction. It is based on 
 `docs/screenshots/final/*` evidence and the Allure TestOps reference target: dense operational
 screens, clear list/detail hierarchy, restrained cards, and readable tables.
 
+## Interface language and active screens
+
+Use the [web module guide](web-architecture.md) to find the active views and translation
+catalogs. Review the same route in both languages, including the accessible names of icon
+buttons. Check the narrowest supported widths and the largest available font. Save a draft
+before switching language. Browser storage holds the preference independently of the project.
+
+The project token dialog lists active members by name and subject. Two people with the same
+display name must remain distinguishable. Personal tokens remain accessible to people who cannot
+edit the project. Verify that dismissing or revoking a token clears the matching secret.
+
 ## Review update · 2026-12-16
 
 - [Widget settings](screenshots/final/dialog-dashboard-widget-settings.png) apply to one
@@ -105,7 +116,7 @@ its nested failed step shows the exception beside the step, including in the mob
 - Make every section visually separable without decorative cards: plain section titles, restrained
   row separators, consistent 14-16px vertical rhythm, and no nested card stacks. Header bands are
   for dense tables and settings grids, not selected entity overview copy.
-- Keep UI copy Russian except project names, logins, suite/test identifiers, raw metadata keys, and
+- Use Russian by default and translate all interface copy into English except project names, logins, suite/test identifiers, raw metadata keys, and
   external service names.
 - Keep buttons compact and icon-led, with text clipping guarded by shared button overflow rules.
 - Use the same modal contract everywhere with a backdrop, header, scrollable body,
@@ -121,8 +132,9 @@ its nested failed step shows the exception beside the step, including in the mob
   results as dense lists with pagination or an explicit loaded-page scope.
 - Dashboard and analytics expose their different data scopes. Defect details and settings use the
   same restrained list, table, and dialog rhythm as other entity screens.
-- The screenshot set covers deep result routes and dialogs. UI labels remain Russian unless they
-  represent raw identifiers, project data, or external service names.
+- The screenshot set covers deep result routes and dialogs in the default Russian locale.
+  Verify translated screens in English too. Keep project data, identifiers and external
+  service names intact.
 
 ## Next Priorities
 

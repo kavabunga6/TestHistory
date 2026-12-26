@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import type { Launch as DomainLaunch } from "@testhistory/domain";
+import { randomUUID } from "node:crypto";
 import {
   normalizeAllureResult,
   parseAllureCompatibilityFile,
@@ -22,13 +21,8 @@ import {
   type LaunchResultSource,
   type UploadJob
 } from "../store.js";
-import {
-  toPersistentArtifact,
-  toPersistentLaunch,
-  toPersistentLaunchResult,
-  toPersistentUploadJob,
-  toPersistentUploadSession
-} from "../storeMappers.js";
+import { resultSourceKey, toUploadJob } from "../storeMappers.js";
+import { commitUpload, refreshCommittedUpload, type UploadContext } from "./uploadImportCommit.js";
 
 import {
   jsonBatchSyncByteLimit,
@@ -46,7 +40,9 @@ import {
   serializeUploadJob,
   serializeUploadSession
 } from "./uploadSerialization.js";
-import { assembleFile, clearSessionChunks } from "./uploadChunked.js";
+import { assembleFile } from "./uploadChunked.js";
+import { runUploadSession } from "./uploadSessionLifecycle.js";
+import { serializeWrites } from "../serializeWrites.js";
 import {
   buildAttachmentFileIndex,
   enrichResultAttachmentPreviews
@@ -84,7 +80,46 @@ export function validateJsonBatchUploadSize(
   };
 }
 
-export async function processUploadJob(
+async function finishUploadSession(store: AppStore, id: string) {
+  try {
+    return await runUploadSession(store, id);
+  } catch {
+    // A terminal job is itself a durable cleanup request. If the first
+    // cleanup marker could not be saved, the next sweep will retry it.
+    return undefined;
+  }
+}
+
+export async function processUploadJob(store: AppStore, job: UploadJob, claimToken?: string) {
+  if (job.source?.mode !== "chunked-session")
+    return processCurrentUploadJob(store, job, claimToken);
+  return serializeWrites(store.uploadJobs, [job.id], async () => {
+    const persisted =
+      store.driver === "postgres"
+        ? await store.repositories.uploadJobs.findById(job.id)
+        : undefined;
+    const cached = store.uploadJobs.get(job.id);
+    const current = persisted ? toUploadJob(persisted) : { ...(cached ?? job) };
+    if (
+      persisted &&
+      cached?.status !== current.status &&
+      (current.status === "completed" || current.status === "completed_with_errors")
+    ) {
+      await refreshCommittedUpload(store, current.launchId);
+    }
+    if (persisted) store.uploadJobs.set(current.id, current);
+    if (
+      current.source?.mode === "chunked-session" &&
+      current.status !== "queued" &&
+      current.status !== "processing"
+    ) {
+      await finishUploadSession(store, current.source.sessionId);
+    }
+    return processCurrentUploadJob(store, current, claimToken);
+  });
+}
+
+async function processCurrentUploadJob(
   store: AppStore,
   job: UploadJob,
   claimToken?: string
@@ -155,15 +190,8 @@ export async function processUploadJob(
     };
   }
 
-  const session = store.uploadSessions.get(job.source.sessionId);
+  const session = (await runUploadSession(store, job.source.sessionId))?.session;
   if (session === undefined) {
-    job.status = "failed";
-    job.errors.push({
-      path: "__session__",
-      errors: ["Upload session payload is missing"],
-      warnings: []
-    });
-    job.updatedAt = new Date().toISOString();
     return {
       ok: false,
       statusCode: 404,
@@ -174,7 +202,11 @@ export async function processUploadJob(
     };
   }
 
-  if (session.status !== "completed") {
+  if (
+    session.status !== "completed" ||
+    session.completedJobId !== job.id ||
+    session.launchId !== job.launchId
+  ) {
     return {
       ok: false,
       statusCode: 409,
@@ -186,97 +218,108 @@ export async function processUploadJob(
     };
   }
 
-  const files = await Promise.all(
-    Array.from(session.files.values()).map(async (file) => ({
-      path: file.path,
-      content: await assembleFile(file, store.artifactObjects)
-    }))
-  );
-
+  let result;
   try {
-    const result = await importFiles(store, job.launchId, files, job);
-    delete job.lease;
-    await clearSessionChunks(session, "completed", store.artifactObjects);
-    session.updatedAt = new Date().toISOString();
-    if (store.driver === "postgres") {
-      await store.repositories.uploadSessions.save(toPersistentUploadSession(session));
+    const files = await Promise.all(
+      Array.from(session.files.values()).map(async (file) => ({
+        path: file.path,
+        content: await assembleFile(file, store.artifactObjects)
+      }))
+    );
+    result = await importFiles(store, job.launchId, files, job);
+  } catch {
+    // A transient read, object write or transaction error must not retire
+    // the session. A leased job remains retryable by its owner or on expiry.
+    const persisted =
+      store.driver === "postgres"
+        ? await store.repositories.uploadJobs.findById(job.id).catch(() => undefined)
+        : undefined;
+    const current = persisted ? toUploadJob(persisted) : (store.uploadJobs.get(job.id) ?? job);
+    if (current.status === "completed" || current.status === "completed_with_errors") {
+      if (persisted) await refreshCommittedUpload(store, current.launchId);
+      store.uploadJobs.set(current.id, current);
+      await finishUploadSession(store, session.id);
+      return processCurrentUploadJob(store, current, claimToken);
     }
-    return {
-      ok: true,
-      body: {
-        session: serializeUploadSession(session),
-        ...result
-      }
-    };
-  } catch (error) {
-    job.status = "failed";
-    job.results = [];
-    delete job.lease;
-    job.errors.push({
-      path: "__worker__",
-      errors: [error instanceof Error ? error.message : String(error)],
-      warnings: []
-    });
-    job.updatedAt = new Date().toISOString();
-    await clearSessionChunks(session, "failed", store.artifactObjects);
-    session.status = "failed";
-    session.updatedAt = new Date().toISOString();
-    if (store.driver === "postgres") {
-      await store.transaction(async (repositories) => {
-        await repositories.uploadJobs.save(toPersistentUploadJob(job));
-        await repositories.uploadSessions.save(toPersistentUploadSession(session));
-      });
-    }
+    if (persisted) store.uploadJobs.set(current.id, current);
     return {
       ok: false,
       statusCode: 409,
       body: {
-        message: "Upload job failed during worker processing",
-        job: serializeUploadJob(job),
+        message: "Upload job processing could not be confirmed. Retry the job.",
+        retryable: true,
+        job: serializeUploadJob(current),
         session: serializeUploadSession(session)
       }
     };
   }
+
+  // The job and its results are committed. A delayed cleanup must never turn
+  // a successful import into a failed job or cause the worker to import twice.
+  const completed = await finishUploadSession(store, session.id);
+  return {
+    ok: true,
+    body: {
+      session: serializeUploadSession(completed?.session ?? session),
+      ...result
+    }
+  };
 }
 
 export async function importFiles(
   store: AppStore,
   launchId: string,
   files: UploadFile[],
+  existingJob?: UploadJob,
+  context?: UploadContext
+) {
+  const { launch, job, imported, compatibilityFiles, prepared } = await commitUpload(
+    store,
+    launchId,
+    (current) => prepareUpload(store, current, files, existingJob),
+    context
+  );
+  const storedArtifactIds = new Set(prepared.map((artifact) => artifact.id));
+  return {
+    job,
+    imported,
+    results: job.results,
+    compatibilityFiles,
+    artifacts: prepared.map(serializeArtifactDescriptor),
+    checksumDuplicates: serializeArtifactChecksumDuplicates(
+      Array.from(store.artifacts.values()).filter((artifact) => artifact.launchId === launch.id),
+      storedArtifactIds
+    ),
+    launch: summarizeStoredLaunch(launch)
+  };
+}
+
+async function prepareUpload(
+  store: AppStore,
+  current: Launch,
+  files: UploadFile[],
   existingJob?: UploadJob
 ) {
-  const launch = store.launches.get(launchId) as Launch | undefined;
-  if (!launch) {
-    throw new Error(`Launch ${launchId} not found`);
-  }
-
+  const launch = {
+    ...current,
+    results: [...current.results],
+    resultSources: new Map(current.resultSources)
+  };
   const now = new Date().toISOString();
-  const job: UploadJob =
-    existingJob ??
-    ({
-      id: randomUUID(),
-      launchId: launch.id,
-      status: "processing",
-      receivedFiles: files.length,
-      importedResults: 0,
-      duplicateResults: 0,
-      storedArtifacts: 0,
-      errors: [],
-      createdAt: now,
-      updatedAt: now
-    } satisfies UploadJob);
-  job.status = "processing";
-  job.receivedFiles = files.length;
-  job.importedResults = 0;
-  job.duplicateResults = 0;
-  job.storedArtifacts = 0;
-  job.errors = [];
-  job.results = [];
-  job.updatedAt = now;
-  store.uploadJobs.set(job.id, job);
-  if (store.driver === "postgres") {
-    await store.repositories.uploadJobs.save(toPersistentUploadJob(job));
-  }
+  const job: UploadJob & { results: NonNullable<UploadJob["results"]> } = {
+    ...existingJob,
+    id: existingJob?.id ?? randomUUID(),
+    launchId: launch.id,
+    status: "processing",
+    receivedFiles: files.length,
+    importedResults: 0,
+    duplicateResults: 0,
+    storedArtifacts: 0,
+    errors: [],
+    results: [],
+    createdAt: existingJob?.createdAt ?? now,
+    updatedAt: now
+  };
 
   const imported = [];
   const knownResultUuids = new Set(launch.results.map((result) => result.uuid));
@@ -358,8 +401,6 @@ export async function importFiles(
 
   const policy = artifactPolicyForProject(store, launch.projectId);
   const filesToStore = files.filter((_, index) => !duplicateFileIndexes.has(index));
-  const artifacts = [];
-  const storedArtifactIds = new Set<string>();
   const preparedArtifacts = await mapWithConcurrency(
     filesToStore,
     policy.maxUploadConcurrency,
@@ -384,84 +425,19 @@ export async function importFiles(
     }
   );
 
-  for (const artifact of preparedArtifacts.filter((item) => item !== undefined)) {
-    try {
-      await store.artifactObjects.putObject({
-        key: artifact.storageKey,
-        body: artifact.payload,
-        originalBytes: artifact.originalBytes,
-        storedBytes: artifact.storedBytes,
-        sha256: artifact.sha256,
-        compression: artifact.compression,
-        ...(artifact.contentType !== undefined ? { contentType: artifact.contentType } : {})
-      });
-    } catch (error) {
-      job.errors.push({
-        path: artifact.path,
-        errors: [error instanceof Error ? error.message : String(error)],
-        warnings: []
-      });
-      continue;
-    }
-
-    const descriptor = {
-      id: artifact.id,
-      launchId: artifact.launchId,
-      ...(artifact.projectId !== undefined ? { projectId: artifact.projectId } : {}),
-      path: artifact.path,
-      kind: artifact.kind,
-      ...(artifact.contentType !== undefined ? { contentType: artifact.contentType } : {}),
-      originalBytes: artifact.originalBytes,
-      storedBytes: artifact.storedBytes,
-      sha256: artifact.sha256,
-      compression: artifact.compression,
-      compressionMetadata: artifact.compressionMetadata,
-      storage: artifact.storage,
-      storageKey: artifact.storageKey,
-      expiresAt: artifact.expiresAt,
-      retention: artifact.retention,
-      cleanup: artifact.cleanup,
-      upload: artifact.upload,
-      createdAt: artifact.createdAt
-    };
-    store.artifacts.set(descriptor.id, descriptor);
-    storedArtifactIds.add(descriptor.id);
-    job.storedArtifacts += 1;
-    artifacts.push(serializeArtifactDescriptor(descriptor));
-  }
-
+  const prepared = preparedArtifacts.filter((item) => item !== undefined);
+  job.storedArtifacts = prepared.length;
   job.status = job.errors.length > 0 ? "completed_with_errors" : "completed";
+  delete job.lease;
   job.updatedAt = new Date().toISOString();
-
-  if (store.driver === "postgres") {
-    await store.transaction(async (repositories) => {
-      await repositories.launches.save(toPersistentLaunch(launch));
-      await repositories.launchResults.saveMany(
-        launch.results.map((result) =>
-          toPersistentLaunchResult(launch as unknown as DomainLaunch, result)
-        )
-      );
-      await repositories.artifacts.saveMany(
-        [...storedArtifactIds].flatMap((id) => {
-          const artifact = store.artifacts.get(id);
-          return artifact === undefined ? [] : [toPersistentArtifact(artifact)];
-        })
-      );
-      await repositories.uploadJobs.save(toPersistentUploadJob(job));
-    });
-  }
-
   return {
+    launch,
     job,
     imported,
-    results: job.results,
     compatibilityFiles,
-    artifacts,
-    checksumDuplicates: serializeArtifactChecksumDuplicates(
-      Array.from(store.artifacts.values()).filter((artifact) => artifact.launchId === launch.id),
-      storedArtifactIds
-    ),
-    launch: summarizeStoredLaunch(launch)
+    prepared,
+    concurrency: policy.maxUploadConcurrency,
+    existingJob
   };
 }
 
@@ -598,10 +574,6 @@ export function redactArchiveName(name: string | undefined): string | undefined 
   return normalized === undefined || normalized.length === 0 ? undefined : normalized;
 }
 
-export function sha256(content: Buffer): string {
-  return createHash("sha256").update(content).digest("hex");
-}
-
 export function toUtf8(content: Buffer | string): string {
   return Buffer.isBuffer(content) ? content.toString("utf8") : content;
 }
@@ -632,12 +604,4 @@ function markResultSource(launch: Launch, path: string, uuid: string) {
 function getResultSources(launch: Launch): Map<string, LaunchResultSource> {
   launch.resultSources ??= new Map();
   return launch.resultSources;
-}
-
-function resultSourceKey(path: string, uuid: string): string {
-  return `${path}\0${uuid}`;
-}
-
-export function sum(values: number[]): number {
-  return values.reduce((total, value) => total + value, 0);
 }

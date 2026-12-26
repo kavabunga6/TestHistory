@@ -1,9 +1,13 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { caseEditorText } from "../i18n/caseEditorText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { CloudOff, HardDrive } from "lucide-react";
 import { captureDraft, storedDraft, type CaseDraft } from "./caseDraft.js";
 import type { CaseFileInput } from "./CaseFiles.js";
 
-const failure = "Не удалось сохранить черновик в браузере.";
+const failure = caseEditorText.cannotSaveDraftBrowser;
 type Options = {
   form: RefObject<HTMLFormElement | null>;
   storageKey: string | undefined;
@@ -21,7 +25,15 @@ export function useCaseDraft(options: Options) {
   const latest = useRef(options);
   const prompt = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState<CaseDraft>();
-  const [status, setStatus] = useState("");
+  const [state, setStatus] = useState<"saved" | "failed" | "unavailable" | "">("");
+  const status =
+    state === "saved"
+      ? caseEditorText.draftSaved
+      : state === "failed"
+        ? failure
+        : state === "unavailable"
+          ? caseEditorText.draftsAreUnavailableBrowser
+          : "";
   const stopped = useRef(false);
   const ready = useRef(false);
   const timer = useRef<number | undefined>(undefined);
@@ -48,10 +60,10 @@ export function useCaseDraft(options: Options) {
     stored.current = dirty;
     try {
       await storedDraft(key, dirty ? capture() : null);
-      if (current === revision.current) setStatus(dirty ? "Черновик сохранён" : "");
+      if (current === revision.current) setStatus(dirty ? "saved" : "");
       return dirty;
     } catch {
-      setStatus(failure);
+      setStatus("failed");
       return false;
     }
   }
@@ -91,7 +103,7 @@ export function useCaseDraft(options: Options) {
           } else enable();
         },
         () => {
-          if (active) setStatus("Черновики недоступны в этом браузере.");
+          if (active) setStatus("unavailable");
         }
       );
     }
@@ -133,14 +145,14 @@ export function useCaseDraft(options: Options) {
   async function clear() {
     stopped.current = true;
     clearTimeout(timer.current);
-    if (storageKey) await storedDraft(storageKey, null).catch(() => setStatus(failure));
+    if (storageKey) await storedDraft(storageKey, null).catch(() => setStatus("failed"));
   }
   function restore(snapshot: CaseDraft) {
     stopped.current = true;
     onRestore(snapshot);
   }
   const conflict = pending && pending.baseUpdatedAt !== baseUpdatedAt;
-  const failed = status !== "Черновик сохранён";
+  const failed = state !== "saved";
   return {
     capture,
     restore,
@@ -178,21 +190,16 @@ export function useCaseDraft(options: Options) {
       >
         {pending && (
           <>
-            <h3 id="case-recover-title">Восстановить черновик?</h3>
+            <h3 id="case-recover-title">{caseEditorText.restoreDraft}</h3>
             <p>
-              В этом браузере остались изменения от{" "}
-              {new Date(pending.savedAt).toLocaleString("ru-RU")}.<br />
-              <strong>{pending.data.name || "Без названия"}</strong>
+              {caseEditorText.browserChangesSavedOn}{" "}
+              {new Date(pending.savedAt).toLocaleString(locale)}.<br />
+              <strong>{pending.data.name || caseEditorText.untitled}</strong>
             </p>
-            {conflict && (
-              <p role="alert">
-                После создания черновика кейс изменился. При восстановлении откроется старая копия.
-                Сохранение заменит текущие поля кейса и список вложений. Проверьте их перед записью.
-              </p>
-            )}
+            {conflict && <p role="alert">{caseEditorText.testCaseChangedSinceDraft}</p>}
             <div>
               <button type="button" onClick={onClose}>
-                Закрыть
+                {commonText.close}
               </button>
               <button
                 type="button"
@@ -201,7 +208,7 @@ export function useCaseDraft(options: Options) {
                   try {
                     await storedDraft(storageKey, null);
                   } catch {
-                    setStatus(failure);
+                    setStatus("failed");
                     return;
                   }
                   setPending(undefined);
@@ -211,10 +218,10 @@ export function useCaseDraft(options: Options) {
                   schedule();
                 }}
               >
-                Удалить черновик
+                {caseEditorText.deleteDraft}
               </button>
               <button type="button" onClick={() => restore(pending)}>
-                Восстановить
+                {caseCommonText.restore}
               </button>
             </div>
             {status && <small role="alert">{status}</small>}

@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { resultText } from "../i18n/resultText.js";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 
@@ -15,11 +17,11 @@ export function ScenarioSection({ result }: { result: TestResult }) {
   return (
     <details className="launches-reference-mini-section" open>
       <summary>
-        <h4>Выполняемый сценарий</h4>
+        <h4>{resultText.testScenario}</h4>
         <ChevronDown size={16} />
       </summary>
       {result.steps.length === 0 ? (
-        <p className="launches-reference-muted">Шаги не переданы.</p>
+        <p className="launches-reference-muted">{resultText.noStepsProvided}</p>
       ) : (
         <ScenarioStepTree
           fallbackPath={fallbackPath}
@@ -94,7 +96,9 @@ function ScenarioStepNode({
       <span
         aria-hidden="true"
         className={`launches-reference-step-disclosure ${expandable ? "" : "is-placeholder"}`}
-        title={expandable ? (expanded ? "Свернуть шаг" : "Развернуть шаг") : undefined}
+        title={
+          expandable ? (expanded ? commonText.collapseStep : resultText.expandStep) : undefined
+        }
       >
         {expandable ? <ChevronRight size={16} /> : null}
       </span>
@@ -116,7 +120,13 @@ function ScenarioStepNode({
     >
       {expandable ? (
         <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
-          <summary aria-label={`${expanded ? "Свернуть" : "Развернуть"} шаг ${path}: ${step.name}`}>
+          <summary
+            aria-label={resultText.step(
+              expanded ? commonText.collapse : commonText.expand,
+              path,
+              step.name
+            )}
+          >
             {row}
           </summary>
           <div className="launches-reference-step-branch">
@@ -162,12 +172,12 @@ function StepFailure({
   const exception = stack.find((line) => /(?:Error|Exception|Failure)(?::|$)/i.test(line));
   return (
     <section
-      aria-label={`Диагностика шага ${path}`}
+      aria-label={commonText.stepDiagnostics(path)}
       className={`launches-reference-step-failure is-${status}`}
       tabIndex={-1}
     >
       <span className="launches-reference-step-failure-label">
-        {status === "broken" ? "Сбой на шаге" : "Ошибка на шаге"}
+        {status === "broken" ? commonText.stepFailure : commonText.stepError}
       </span>
       {exception && exception !== message ? (
         <code className="launches-reference-step-exception">{exception}</code>
@@ -176,7 +186,7 @@ function StepFailure({
       {stack.length > 0 ? (
         <details className="launches-reference-step-stack">
           <summary>
-            Стек вызовов <ChevronRight aria-hidden="true" size={14} />
+            {commonText.stackTrace} <ChevronRight aria-hidden="true" size={14} />
           </summary>
           <pre>{stack.join("\n")}</pre>
         </details>

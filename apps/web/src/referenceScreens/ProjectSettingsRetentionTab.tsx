@@ -1,3 +1,6 @@
+import { commonText } from "../i18n/commonText.js";
+import { settingsText } from "../i18n/settingsText.js";
+import { formatDayCount } from "../localizedCounts.js";
 import { Database } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -6,42 +9,25 @@ import { Badge, PanelTitle } from "./ProjectSettingsReferenceCommon.js";
 
 export function RetentionTab({
   canEdit,
+  saving = false,
   onSave,
   settings
 }: {
   canEdit: boolean;
+  saving?: boolean;
   settings: ProjectSettings;
   onSave: (retention: ProjectArtifactRetention) => void;
 }) {
-  const [retention, setRetention] = useState<ProjectArtifactRetention>({
-    ...settings.artifactRetention,
-    retentionPolicies:
-      settings.artifactRetention.retentionPolicies.length > 0
-        ? settings.artifactRetention.retentionPolicies
-        : settings.retentionPolicies
-  });
+  const [retention, setRetention] = useState(settings.artifactRetention);
   useEffect(() => {
-    setRetention({
-      ...settings.artifactRetention,
-      retentionPolicies:
-        settings.artifactRetention.retentionPolicies.length > 0
-          ? settings.artifactRetention.retentionPolicies
-          : settings.retentionPolicies
-    });
-  }, [settings.artifactRetention, settings.retentionPolicies]);
-  const savedRetention = {
-    ...settings.artifactRetention,
-    retentionPolicies:
-      settings.artifactRetention.retentionPolicies.length > 0
-        ? settings.artifactRetention.retentionPolicies
-        : settings.retentionPolicies
-  };
-  const hasChanges = JSON.stringify(retention) !== JSON.stringify(savedRetention);
+    setRetention(settings.artifactRetention);
+  }, [settings.artifactRetention]);
+  const hasChanges = JSON.stringify(retention) !== JSON.stringify(settings.artifactRetention);
 
   return (
-    <section className="project-settings__panel">
+    <section className="project-settings__panel" aria-busy={saving} inert={saving}>
       <div className="project-settings__panel-row">
-        <PanelTitle icon={<Database size={18} />} title="Хранение артефактов" />
+        <PanelTitle icon={<Database size={18} />} title={settingsText.artifactRetention} />
         {canEdit ? (
           <button
             className="project-settings__button project-settings__button--primary"
@@ -49,18 +35,17 @@ export function RetentionTab({
             type="button"
             onClick={() => onSave(retention)}
           >
-            <span>Сохранить</span>
+            <span>{commonText.save}</span>
           </button>
         ) : null}
       </div>
-      <div className="project-settings__section-title">Общие правила очистки</div>
+      <div className="project-settings__section-title">{settingsText.generalCleanupRules}</div>
       <p className="project-settings__retention-note">
-        Срок и отсрочка ниже записываются для новых вложений. Уже загруженные вложения сохраняют
-        сроки, заданные при загрузке.
+        {settingsText.retentionGracePeriodsBelowApply}
       </p>
       <div className="project-settings__settings-list" role="list">
         <div className="project-settings__settings-list-row" role="listitem">
-          <label htmlFor="artifact-retention-days">Хранить вложения, дней</label>
+          <label htmlFor="artifact-retention-days">{settingsText.attachmentRetentionDays}</label>
           {canEdit ? (
             <input
               id="artifact-retention-days"
@@ -80,7 +65,7 @@ export function RetentionTab({
           )}
         </div>
         <div className="project-settings__settings-list-row" role="listitem">
-          <label htmlFor="artifact-cleanup-grace-days">Отсрочка очистки, дней</label>
+          <label htmlFor="artifact-cleanup-grace-days">{settingsText.cleanupGracePeriodDays}</label>
           {canEdit ? (
             <input
               id="artifact-cleanup-grace-days"
@@ -100,60 +85,84 @@ export function RetentionTab({
           )}
         </div>
       </div>
-      <div className="project-settings__section-title">Дополнительные параметры</div>
+      <div className="project-settings__section-title">{settingsText.additionalOptions}</div>
       <p className="project-settings__retention-note project-settings__retention-note--inactive">
-        Сервер пока не применяет сохранённые значения сжатия и удаления бинарных артефактов.
+        {settingsText.serverDoesntYetApplySaved}
       </p>
       <div className="project-settings__settings-list" role="list">
         <div className="project-settings__settings-list-row" role="listitem">
           <span className="project-settings__inactive-setting">
-            Сжимать сохранённые текстовые артефакты
+            {settingsText.compressStoredTextArtifacts}
           </span>
           <Badge tone="gray">
-            Сохранено: {retention.compressRetainedTextArtifacts ? "да" : "нет"}
+            {settingsText.saved}{" "}
+            {retention.compressRetainedTextArtifacts
+              ? commonText.yesLowercase
+              : commonText.noLowercase}
           </Badge>
         </div>
         <div className="project-settings__settings-list-row" role="listitem">
           <span className="project-settings__inactive-setting">
-            Удалять бинарные артефакты после срока хранения
+            {settingsText.deleteBinaryArtifactsWhenRetention}
           </span>
           <Badge tone="gray">
-            Сохранено: {retention.deleteBinaryArtifactsAfterRetention ? "да" : "нет"}
+            {settingsText.saved}{" "}
+            {retention.deleteBinaryArtifactsAfterRetention
+              ? commonText.yesLowercase
+              : commonText.noLowercase}
           </Badge>
         </div>
       </div>
-      <div className="project-settings__section-title">Сроки по типам артефактов</div>
+      <div className="project-settings__section-title">{settingsText.retentionByArtifactType}</div>
       <p className="project-settings__retention-note project-settings__retention-note--inactive">
-        Сроки по типам и статусам и лимиты размера пока не применяются. Для новых вложений действует
-        общий срок выше.
+        {settingsText.sizeLimitsRetentionPeriodsBy}
       </p>
       <div
         className="project-settings__table project-settings__table--retention"
         role="table"
-        aria-label="Сроки хранения по типам артефактов"
+        aria-label={settingsText.retentionPeriodsByArtifactType}
       >
         <div className="project-settings__table-head" role="row">
-          <span role="columnheader">Тип</span>
-          <span role="columnheader">Пройден, дн.</span>
-          <span role="columnheader">Провален, дн.</span>
-          <span role="columnheader">Карантин, дн.</span>
-          <span role="columnheader">Лимит, МБ</span>
+          <span role="columnheader">{commonText.type}</span>
+          <span role="columnheader">{settingsText.passedDaysShort}</span>
+          <span role="columnheader">{settingsText.failedDaysShort}</span>
+          <span role="columnheader">{settingsText.quarantineDays}</span>
+          <span role="columnheader">{settingsText.limitMb}</span>
         </div>
         {retention.retentionPolicies.length === 0 ? (
           <div className="project-settings__empty-row" role="row">
-            <span role="cell">Правила хранения по типам артефактов пока не заданы.</span>
+            <span role="cell">{settingsText.noRetentionRulesSetIndividual}</span>
           </div>
         ) : null}
         {retention.retentionPolicies.map((policy) => (
           <div className="project-settings__table-row" key={policy.id} role="row">
-            <strong role="cell">{policy.artifact}</strong>
-            <span role="cell">{policy.passedDays} дней</span>
-            <span role="cell">{policy.failedDays} дней</span>
-            <span role="cell">{policy.quarantinedDays} дней</span>
-            <span role="cell">{policy.maxSizeMb} MB</span>
+            <strong role="cell">{retentionArtifactName(policy.id, policy.artifact)}</strong>
+            <span data-label={settingsText.passedDays} role="cell">
+              {formatDayCount(policy.passedDays)}
+            </span>
+            <span data-label={settingsText.failedDays} role="cell">
+              {formatDayCount(policy.failedDays)}
+            </span>
+            <span data-label={settingsText.quarantinedDays} role="cell">
+              {formatDayCount(policy.quarantinedDays)}
+            </span>
+            <span data-label={settingsText.limitMb} role="cell">
+              {policy.maxSizeMb} {settingsText.mb}
+            </span>
           </div>
         ))}
       </div>
     </section>
   );
+}
+
+const defaultArtifactNames = new Map([
+  ["screenshots", settingsText.screenshots],
+  ["video-trace", settingsText.videosAndTraces],
+  ["logs-json", settingsText.logsAndJson]
+]);
+
+function retentionArtifactName(id: string, value: string) {
+  const name = defaultArtifactNames.get(id);
+  return name?.ru === value ? name.label : value;
 }

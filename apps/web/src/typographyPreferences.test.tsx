@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readUiSource } from "../../../scripts/read-ui-source.mjs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -98,23 +98,17 @@ describe("typography preferences", () => {
   });
 
   it("scales text-dependent geometry while leaving icon-only controls fixed", () => {
-    const typographyStyles = readFileSync(new URL("./typography.css", import.meta.url), "utf8");
-    const launchesStyles = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url),
-      "utf8"
+    const typographyStyles = readUiSource(new URL("./typography.css", import.meta.url));
+    const launchesStyles = readUiSource(
+      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url)
     );
-    const summaryStyles = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceSummary.css", import.meta.url),
-      "utf8"
+    const summaryStyles = readUiSource(
+      new URL("./referenceScreens/LaunchesReferenceSummary.css", import.meta.url)
     );
-    const settingsStyles = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url),
-      "utf8"
+    const settingsStyles = readUiSource(
+      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url)
     );
-    const dialogStyles = readFileSync(
-      new URL("./TypographySettingsDialog.css", import.meta.url),
-      "utf8"
-    );
+    const dialogStyles = readUiSource(new URL("./TypographySettingsDialog.css", import.meta.url));
 
     expect(typographyStyles).toContain("--th-font-body-delta");
     expect(summaryStyles).toContain(".launches-reference-overview-score-value");

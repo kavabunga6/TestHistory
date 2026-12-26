@@ -4,7 +4,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { demoM1Workspace } from "./m1Workspace.js";
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
+import { readyScreens } from "./testSupport/readyScreens.js";
 import { onlineApiState } from "./surfaceReadiness.fixtures.js";
 import { WorkspaceSurface } from "./WorkspaceSurface.js";
 import type { WorkspaceMode } from "./workspaceRouting.js";
@@ -55,6 +56,36 @@ describe("WorkspaceSurface navigation focus", () => {
     expect(container.querySelector("#dashboard-reference-title")).not.toBeNull();
   });
 
+  it("waits for the screen module and leaves navigation available during the fetch", async () => {
+    let finish!: () => void;
+    const loading = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const screens = {
+      ...readyScreens,
+      DashboardReferenceScreen: React.lazy(async () => {
+        await loading;
+        return { default: readyScreens.DashboardReferenceScreen };
+      })
+    };
+    act(() => root.render(<NavigationHarness screens={screens} />));
+    const action = container.querySelector<HTMLButtonElement>(".projects-reference__open")!;
+    const sidebar = container.querySelector(".sidebar")!;
+    act(() => {
+      action.focus();
+      action.click();
+    });
+    expect(container.querySelector(".primary-column[role=status]")?.textContent).toContain(
+      "Загрузка интерфейса"
+    );
+    expect(sidebar.isConnected).toBe(true);
+    await act(async () => {
+      finish();
+    });
+    expect(container.querySelector(".primary-column[role=status]")).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector("#dashboard-reference-title"));
+  });
+
   it("waits for project loading before focusing the destination heading", () => {
     let finishLoading = () => {};
     act(() =>
@@ -80,9 +111,11 @@ describe("WorkspaceSurface navigation focus", () => {
 });
 
 function NavigationHarness({
+  screens = readyScreens,
   delaySelection = false,
   onReady
 }: {
+  screens?: typeof readyScreens;
   delaySelection?: boolean;
   onReady?: ((finish: () => void) => void) | undefined;
 }) {
@@ -94,6 +127,7 @@ function NavigationHarness({
   }, [onReady]);
   return (
     <WorkspaceSurface
+      screens={screens}
       apiState={onlineApiState}
       mode={mode}
       projectSelection={{

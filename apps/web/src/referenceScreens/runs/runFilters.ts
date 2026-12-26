@@ -1,55 +1,58 @@
+import { statusText } from "../../i18n/statusText.js";
+import { commonText } from "../../i18n/commonText.js";
+import { runsText } from "../../i18n/runsText.js";
 import type { CaseView } from "../../workspaceRouting.js";
 import { isLikelyThqlQuery } from "../../thqlQueryDetection.js";
 import { priorityLabels } from "../casePropertyOptions.js";
 import type { Selector, TestRun } from "./runApi.js";
 
 export const fields = {
-  tag: "Тег",
-  status: "Итог АТ",
-  priority: "Приоритет",
-  section: "Раздел",
-  folder: "Папка и подпапки",
-  type: "Тип теста",
-  assignee: "Исполнитель",
-  owner: "Владелец",
-  workflow: "Статус кейса",
-  automated: "Есть запуски АТ",
-  totalResults: "Число результатов",
-  passRate: "Успешность, %",
-  flakyScore: "Нестабильность",
-  caseType: "Источник кейса",
-  automationStatus: "Статус автоматизации",
-  automationType: "Тип автоматизации",
-  muted: "Карантин",
-  name: "Название",
-  id: "ID кейса",
-  suite: "Набор",
-  search: "Поиск"
+  tag: commonText.tag,
+  status: runsText.automatedTestOutcome,
+  priority: commonText.priority,
+  section: commonText.section,
+  folder: runsText.folderAndSubfolders,
+  type: commonText.testType,
+  assignee: commonText.assignee,
+  owner: commonText.owner,
+  workflow: commonText.testCaseStatus,
+  automated: runsText.hasAutomatedLaunches,
+  totalResults: runsText.resultCount,
+  passRate: runsText.passRate,
+  flakyScore: runsText.flakiness,
+  caseType: runsText.singleCaseSource,
+  automationStatus: commonText.automationStatus,
+  automationType: commonText.automationType,
+  muted: statusText.quarantine.label,
+  name: commonText.title,
+  id: commonText.caseId,
+  suite: commonText.suite,
+  search: runsText.search
 };
 type Field = keyof typeof fields;
-const boolOptions = { true: "Да", false: "Нет" };
+const boolOptions = { true: commonText.yes, false: commonText.no };
 export const options: Partial<Record<Field, Record<string, string>>> = {
   status: {
-    passed: "Пройден",
-    failed: "Провален",
-    broken: "Сломан",
-    skipped: "Пропущен",
-    unknown: "Неизвестен"
+    passed: statusText.passed.label,
+    failed: statusText.failed.label,
+    broken: statusText.broken.label,
+    skipped: statusText.skipped.label,
+    unknown: statusText.unknown.label
   },
   priority: priorityLabels,
-  caseType: { manual: "Ручной", automated: "Автотест" },
-  workflow: { draft: "Черновик", active: "Активный" },
+  caseType: { manual: runsText.manual, automated: commonText.automatedTest },
+  workflow: { draft: commonText.draft, active: commonText.active },
   automated: boolOptions,
   muted: boolOptions
 };
 export const ops = {
-  "=": "равно",
-  "!=": "не равно",
-  "~=": "содержит",
-  ">": "больше",
-  "<": "меньше",
-  ">=": "не меньше",
-  "<=": "не больше"
+  "=": runsText.equals,
+  "!=": runsText.doesNotEqual,
+  "~=": runsText.contains,
+  ">": runsText.greaterThan,
+  "<": runsText.lessThan,
+  ">=": runsText.atLeast,
+  "<=": runsText.atMost
 };
 type Operator = keyof typeof ops;
 export type Condition = { id: number; field: Field; op: Operator; value: string };
@@ -106,8 +109,8 @@ export const isDynamic = (selector: Selector) => Boolean(selector.thql || select
 export const selectorLabel = (selector: Selector) =>
   [
     selector.thql,
-    selector.tags?.length ? "Теги · " + selector.tags.join(", ") : "",
-    selector.testCaseIds?.length ? "По ID · " + selector.testCaseIds.length : ""
+    selector.tags?.length ? runsText.tags + " " + selector.tags.join(", ") : "",
+    selector.testCaseIds?.length ? runsText.byId + " " + selector.testCaseIds.length : ""
   ]
     .filter(Boolean)
     .join(" · ");

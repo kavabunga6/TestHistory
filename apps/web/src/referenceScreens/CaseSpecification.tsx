@@ -1,3 +1,6 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { caseText } from "../i18n/caseText.js";
+import { commonText } from "../i18n/commonText.js";
 import { useEffect, useRef, useState } from "react";
 import { formatSteps, type ClipboardStep } from "./caseStepClipboard.js";
 import {
@@ -20,23 +23,27 @@ import type { TestResult } from "../m1Workspace.js";
 export function CaseFacts({ result }: { result: TestResult }) {
   const facts = [
     {
-      label: "Длительность",
+      label: commonText.duration,
       icon: Clock3,
       value:
         result.duration && result.duration !== "n/a"
           ? formatResultDuration(result.duration)
           : undefined
     },
-    { label: "Слой", icon: Layers, value: result.caseType !== "manual" ? result.layer : undefined },
     {
-      label: "Владелец",
+      label: commonText.layer,
+      icon: Layers,
+      value: result.caseType !== "manual" ? result.layer : undefined
+    },
+    {
+      label: commonText.owner,
       icon: UserRound,
       value: result.owner !== "Unassigned" ? result.owner : undefined
     }
   ].filter((fact) => fact.value);
   if (!facts.length) return null;
   return (
-    <dl className="tc-detail-reference-highlights" aria-label="Основные данные тест-кейса">
+    <dl className="tc-detail-reference-highlights" aria-label={caseText.testCaseDetails}>
       {facts.map(({ icon: Icon, label, value }) => (
         <div key={label} title={label}>
           <dt>
@@ -74,11 +81,11 @@ function CopySteps({ steps }: { steps: ClipboardStep[] }) {
   return (
     <>
       <button type="button" onClick={() => void copy()} aria-live="polite">
-        {status === "copied" ? "Шаги скопированы" : "Копировать шаги"}
+        {status === "copied" ? caseText.stepsCopied : caseText.copySteps}
       </button>
       {status === "manual" && (
         <label className="case-copy-steps">
-          Скопируйте выделенный текст через Ctrl + C или ⌘ + C
+          {caseText.pressCtrlCOrC}
           <textarea
             ref={fallback}
             readOnly
@@ -113,7 +120,7 @@ export function CaseSpecification({
         <section>
           <h3>
             <ClipboardCheck aria-hidden="true" size={17} />
-            Предусловия
+            {commonText.preconditions}
           </h3>
           <p>{result.precondition}</p>
         </section>
@@ -124,16 +131,17 @@ export function CaseSpecification({
             <h3>
               <ListOrdered aria-hidden="true" size={17} />
               {template === "text"
-                ? "Сценарий"
+                ? caseCommonText.scenario
                 : template === "checklist"
-                  ? "Чек-лист"
-                  : "Шаги тест-кейса"}
+                  ? caseCommonText.checklist
+                  : caseText.testCaseSteps}
             </h3>
             {steps.length > 0 && <CopySteps steps={steps} />}
           </div>
           {source?.template && (
             <p className="muted">
-              Шаблон TestRail #{source.template.templateId} · {source.template.name}
+              {caseText.testrailTemplate}
+              {source.template.templateId} · {source.template.name}
             </p>
           )}
           {steps.length > 0 ? (
@@ -148,15 +156,16 @@ export function CaseSpecification({
                     <div>
                       {group && (
                         <p className="muted">
-                          Общий шаг TestRail #{group.sharedStepId} · {group.name}
+                          {caseText.testrailSharedStep}
+                          {group.sharedStepId} · {group.name}
                           {group.count > 1 &&
-                            " · Шаги " + (index + 1) + "–" + (index + group.count)}
+                            " " + caseText.steps + " " + (index + 1) + "–" + (index + group.count)}
                         </p>
                       )}
                       <p>{action}</p>
                       {expected && (
                         <p className="case-expectation">
-                          <strong>Ожидание</strong> {expected}
+                          <strong>{commonText.expectedResult}</strong> {expected}
                         </p>
                       )}
                       <CaseFileList
@@ -171,7 +180,7 @@ export function CaseSpecification({
               })}
             </ol>
           ) : (
-            <p className="muted">Шаги пока не добавлены.</p>
+            <p className="muted">{caseText.noStepsAddedYet}</p>
           )}
         </section>
       )}
@@ -179,7 +188,7 @@ export function CaseSpecification({
         <section>
           <h3>
             <Flag aria-hidden="true" size={17} />
-            Ожидаемый результат
+            {caseCommonText.expectedResult}
           </h3>
           <p>{result.expectedResult}</p>
         </section>
@@ -199,17 +208,17 @@ export function ParametersSection({ result }: { result: TestResult }) {
     <section>
       <h3>
         <SlidersHorizontal aria-hidden="true" size={17} />
-        Параметры
+        {commonText.parameters}
       </h3>
       <dl className="tc-detail-reference-parameter-list">
         {parameters.map((parameter) => (
           <div key={`${parameter.name}-${parameter.value}`}>
             <dt>
               {parameter.name}
-              {parameter.excluded ? <em>исключен</em> : null}
+              {parameter.excluded ? <em>{caseText.excluded}</em> : null}
             </dt>
             <dd className={parameter.masked ? "masked" : undefined}>
-              {parameter.masked ? "значение скрыто" : parameter.value}
+              {parameter.masked ? caseText.valueHidden : parameter.value}
             </dd>
           </div>
         ))}
@@ -244,7 +253,7 @@ export function CaseLinks({
     <section className="case-links">
       <h3>
         <Link2 aria-hidden="true" size={17} />
-        {manual ? "Связанный автотест" : "Связанные тест-кейсы"}
+        {manual ? commonText.linkedAutomatedTest : caseText.relatedTestCases}
       </h3>
       {linked.length > 0 ? (
         <div>
@@ -260,7 +269,7 @@ export function CaseLinks({
               >
                 {manual && item.id !== item.name ? item.id + " · " : ""}
                 {item.name}
-                {archived ? " · В архиве" : ""}
+                {archived ? " " + commonText.archivedSuffix : ""}
                 <ArrowUpRight size={15} aria-hidden="true" />
               </button>
             );
@@ -271,15 +280,15 @@ export function CaseLinks({
           {onEdit && (
             <button type="button" onClick={onEdit}>
               <Link2 size={15} aria-hidden="true" />
-              {missingTarget ? "Изменить привязку" : "Связать с автотестом"}
+              {missingTarget ? caseText.changeLink : caseText.linkAutomatedTest}
             </button>
           )}
           <p className="muted">
             {missingTarget
-              ? `Автотест ${result.automationId} сейчас недоступен.`
+              ? caseText.automatedTestCurrentlyUnavailable(result.automationId)
               : onEdit
-                ? "После привязки здесь появятся результаты запусков."
-                : "Автотест не привязан."}
+                ? caseText.launchResultsWillAppearHere
+                : caseText.noAutomatedTestLinked}
           </p>
         </div>
       )}

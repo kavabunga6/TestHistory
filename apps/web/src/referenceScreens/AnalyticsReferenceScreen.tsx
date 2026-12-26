@@ -1,3 +1,5 @@
+import { analyticsText } from "../i18n/analyticsText.js";
+import { commonText } from "../i18n/commonText.js";
 import { AlertTriangle, ArrowUpRight, BarChart3, Clock3, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -44,79 +46,84 @@ export function AnalyticsReferenceScreen({
     model.filteredTotal === 0
       ? serverReady && model.total === 0
         ? {
-            title: "В проекте пока нет результатов",
-            description: "Загрузите результаты тестов, чтобы увидеть сводку и сигналы проекта."
+            title: analyticsText.noResultsProjectYet,
+            description: analyticsText.uploadTestResultsSeeProject
           }
         : projectResults.status === "error"
           ? {
-              title: "Нет доступных результатов",
-              description: "Не удалось загрузить аналитику проекта. Повторите запрос."
+              title: analyticsText.noResultsAvailable,
+              description: analyticsText.couldntLoadProjectAnalyticsTry
             }
           : projectResults.status === "loading"
             ? {
-                title: hasQuery ? "Ищем результаты проекта" : "Загружаем результаты проекта",
-                description: "Сводка появится, когда данные будут доступны."
+                title: hasQuery
+                  ? analyticsText.searchingProjectResults
+                  : analyticsText.loadingProjectResults,
+                description: analyticsText.summaryWillAppearWhenData
               }
             : hasQuery && model.total > 0
               ? {
-                  title: "Поиск не дал результатов",
-                  description:
-                    "Измените запрос или очистите поиск, чтобы вернуться к сводке проекта."
+                  title: analyticsText.noResultsFound,
+                  description: analyticsText.changeQueryOrClearSearch
                 }
               : {
-                  title: "Нет выбранного проекта",
-                  description: "Выберите проект, чтобы увидеть его аналитику."
+                  title: analyticsText.noProjectSelected,
+                  description: analyticsText.selectProjectSeeAnalytics
                 }
       : undefined;
 
   return (
     <section
       className="analytics-reference-screen management-page management-layout"
-      aria-label="Аналитика"
+      aria-label={commonText.analytics}
       aria-busy={projectResults.status === "loading"}
     >
       <ManagementHeader
         icon={BarChart3}
-        title="Аналитика"
+        title={commonText.analytics}
         badge={
           <span
             className={`management-badge analytics-reference-scope${serverReady ? "" : " is-partial"}`}
           >
-            {serverReady ? "Весь проект · за всё время" : "Частичные данные"}
+            {serverReady ? analyticsText.entireProjectAllTime : analyticsText.partialData}
           </span>
         }
         description={
           <span role="status">
             {serverReady ? (
               <>
-                {hasQuery ? "Найдено" : "В анализе"} {formatCount(model.filteredTotal)}
-                {hasQuery ? ` из ${formatCount(model.total)}` : ""} результатов проекта
+                {hasQuery ? commonText.found : analyticsText.analyzing}{" "}
+                {formatCount(model.filteredTotal)}
+                {hasQuery ? " " + analyticsText.of(formatCount(model.total)) : ""}{" "}
+                {analyticsText.projectResults}
               </>
             ) : projectResults.status === "loading" ? (
-              "Загружаем результаты всего проекта"
+              analyticsText.loadingResultsEntireProject
             ) : (
               <>
-                {projectResults.status === "error" ? "Аналитика проекта недоступна · " : null}В
-                анализе {formatCount(model.filteredTotal)} из {formatCount(model.total)} загруженных
-                результатов
+                {projectResults.status === "error"
+                  ? analyticsText.projectAnalyticsUnavailable + " "
+                  : null}
+                {analyticsText.analyzing} {formatCount(model.filteredTotal)} {commonText.of}{" "}
+                {formatCount(model.total)} {analyticsText.loadedResults}
               </>
             )}
           </span>
         }
       >
         <ManagementSearch
-          label="Поиск аналитических сигналов"
-          placeholder="Поиск тестов"
+          label={analyticsText.searchAnalyticsSignals}
+          placeholder={analyticsText.searchTests}
           value={query}
           onChange={setQuery}
         />
         <a
           className="analytics-reference-dashboard-link management-action"
           href={getHashFromRoute({ mode: "dashboard" })}
-          aria-label="К дашборду запуска"
-          title="К дашборду запуска"
+          aria-label={analyticsText.goToLaunchDashboard}
+          title={analyticsText.goToLaunchDashboard}
         >
-          <span>К дашборду запуска</span>
+          <span>{analyticsText.goToLaunchDashboard}</span>
           <ArrowUpRight aria-hidden="true" size={16} />
         </a>
       </ManagementHeader>
@@ -134,21 +141,21 @@ export function AnalyticsReferenceScreen({
           <div>
             <strong>
               {model.total > 0
-                ? "Показан только загруженный фрагмент"
-                : "Полные данные проекта ещё не показаны"}
+                ? analyticsText.showingOnlyDataLoadedSo
+                : analyticsText.fullProjectDataIsntShown}
             </strong>
             <p>
               {projectResults.status === "error"
-                ? "Запрос аналитики не выполнился. Показатели ниже охватывают только загруженные результаты."
+                ? analyticsText.analyticsQueryFailedMetricsBelow
                 : projectResults.status === "loading"
-                  ? "Собираем сводку по проекту. Показатели ниже временно охватывают только загруженные результаты."
-                  : "Выберите проект, чтобы получить полную аналитику. Пока доступны только загруженные результаты."}
+                  ? analyticsText.preparingProjectSummaryNowMetrics
+                  : analyticsText.selectProjectFullAnalyticsOnly}
             </p>
           </div>
           {projectResults.status === "error" ? (
             <button className="management-action" onClick={projectResults.retry} type="button">
               <RefreshCw aria-hidden="true" size={14} />
-              Повторить
+              {commonText.retry}
             </button>
           ) : null}
         </div>
@@ -161,7 +168,7 @@ export function AnalyticsReferenceScreen({
           <p>{emptyState.description}</p>
           {hasQuery && model.total > 0 ? (
             <button className="management-action" onClick={() => setQuery("")} type="button">
-              Очистить поиск
+              {commonText.clearSearch}
             </button>
           ) : null}
         </div>

@@ -1,7 +1,10 @@
 import type { RailJobRecord } from "@testhistory/domain";
 import type { AppStore } from "../store.js";
-import { trustedHeaderAuthEnabled } from "../requestAuthContext.js";
-import { principalMembership, projectMemberships } from "../routes/project-auth.js";
+import {
+  principalMembership,
+  projectMemberships,
+  trustedHeaderAuthEnabled
+} from "../projectAccess.js";
 
 type Token = { status: string; expiresAt?: string; scopes: readonly string[] };
 function active(token: Token | undefined) {

@@ -1,3 +1,6 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { catalogText } from "../i18n/catalogText.js";
+import { commonText } from "../i18n/commonText.js";
 import { Archive, ArchiveRestore, FolderInput, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { TestResult } from "../m1WorkspaceTypes.js";
@@ -18,16 +21,16 @@ import "./CaseBatch.css";
 
 type Batch = { items: CaseRef[]; action: BatchAction; target?: string };
 const names = {
-  move: "Перенести в папку",
-  archive: "Перенести в архив",
-  restore: "Восстановить кейсы",
-  edit: "Изменить кейсы"
+  move: catalogText.moveToFolder,
+  archive: catalogText.moveToArchive,
+  restore: catalogText.restoreTestCases,
+  edit: catalogText.editTestCases
 };
 const labels = {
-  move: "Перенести",
-  archive: "В архив",
-  restore: "Восстановить",
-  edit: "Применить"
+  move: catalogText.move,
+  archive: caseCommonText.archive,
+  restore: caseCommonText.restore,
+  edit: commonText.apply
 };
 const splitTags = (text: string) =>
   text
@@ -84,7 +87,7 @@ function BatchDialog({
       onSubmit={() => {
         if (allow) submit(changes);
       }}
-      error={conflict ? "Один тег нельзя одновременно добавить и убрать." : undefined}
+      error={conflict ? catalogText.youCannotAddRemoveSame : undefined}
       actions={
         progress !== undefined ? (
           <button
@@ -95,7 +98,7 @@ function BatchDialog({
               setStopping(true);
             }}
           >
-            {stopping ? "Завершаем…" : "Остановить"}
+            {stopping ? catalogText.finishing : commonText.stop}
           </button>
         ) : (
           <button type="submit" className="runs-primary" disabled={!allow}>
@@ -105,33 +108,36 @@ function BatchDialog({
       }
     >
       <p className="case-batch__names">
-        <strong>Выбрано ({count})</strong>
+        <strong>
+          {catalogText.selected}
+          {count})
+        </strong>
         {" — "}
         {batch.items
           .slice(0, 3)
           .map((item) => item.name)
           .join(", ")}
-        {count > 3 ? " и ещё " + (count - 3) : ""}
+        {count > 3 ? " " + catalogText.andAnother + " " + (count - 3) : ""}
       </p>
       {progress !== undefined ? (
         <div className="case-batch__progress" role="status">
           <span>
-            Обработано {progress} из {count}
+            {catalogText.processed} {progress} {commonText.of} {count}
           </span>
           <progress max={count} value={progress} />
-          <p>При остановке уже сохранённые изменения останутся в проекте.</p>
+          <p>{catalogText.ifYouStopNowAny}</p>
         </div>
       ) : action === "move" ? (
         <>
           <label>
-            Папка назначения
+            {catalogText.destinationFolder}
             <input
               disabled={remove}
               value={folder}
               onChange={(event) => setFolder(event.target.value)}
               maxLength={200}
               list="case-folder-options"
-              placeholder="Например, Оплата / Карты"
+              placeholder={catalogText.forExamplePaymentsCards}
             />
           </label>
           <datalist id="case-folder-options">
@@ -147,55 +153,52 @@ function BatchDialog({
               checked={remove}
               onChange={(event) => setRemove(event.target.checked)}
             />
-            Без папки
+            {catalogText.noFolder}
           </label>
-          <p>
-            Выберите существующую папку или введите новый путь через /. Остальные свойства кейсов
-            сохранятся.
-          </p>
+          <p>{catalogText.selectExistingFolderOrEnter}</p>
         </>
       ) : action === "edit" ? (
         <>
           <div className="case-batch__fields">
             <label>
-              Приоритет
+              {commonText.priority}
               <select
                 value={priority}
                 onChange={(event) => setPriority(event.target.value as typeof priority)}
               >
-                <option value="preserve">Не менять</option>
+                <option value="preserve">{catalogText.leaveUnchanged}</option>
                 {Object.entries(priorityLabels).map(([key, title]) => (
                   <option key={key} value={key}>
                     {title}
                   </option>
                 ))}
-                <option value="">Снять приоритет</option>
+                <option value="">{catalogText.clearPriority}</option>
               </select>
             </label>
             <label>
-              Статус кейса
+              {commonText.testCaseStatus}
               <select
                 value={workflow}
                 onChange={(event) => setWorkflow(event.target.value as typeof workflow)}
               >
-                <option value="">Не менять</option>
-                <option value="draft">Черновик</option>
-                <option value="active">Активный</option>
+                <option value="">{catalogText.leaveUnchanged}</option>
+                <option value="draft">{commonText.draft}</option>
+                <option value="active">{commonText.active}</option>
               </select>
             </label>
             <label>
-              Добавить теги
+              {catalogText.addTags}
               <input
-                placeholder="Через запятую"
+                placeholder={caseCommonText.separateWithCommas}
                 maxLength={500}
                 value={add}
                 onChange={(e) => setAdd(e.target.value)}
               />
             </label>
             <label>
-              Убрать теги
+              {catalogText.removeTags}
               <input
-                placeholder="Через запятую"
+                placeholder={caseCommonText.separateWithCommas}
                 maxLength={500}
                 value={subtract}
                 onChange={(e) => setSubtract(e.target.value)}
@@ -203,9 +206,9 @@ function BatchDialog({
             </label>
           </div>
           <label>
-            Исполнитель
+            {commonText.assignee}
             <input
-              placeholder="Не менять"
+              placeholder={catalogText.leaveUnchanged}
               maxLength={200}
               disabled={clearAssignee}
               value={assignee}
@@ -218,14 +221,14 @@ function BatchDialog({
               checked={clearAssignee}
               onChange={(e) => setClearAssignee(e.target.checked)}
             />
-            Снять назначение
+            {catalogText.unassign}
           </label>
         </>
       ) : (
         <p>
           {action === "archive"
-            ? "Кейсы исчезнут из текущего каталога и новых прогонов. Их можно восстановить из архива."
-            : "Кейсы вернутся в каталог с прежними статусами."}
+            ? catalogText.theseTestCasesWillNo
+            : catalogText.theseTestCasesWillReturn}
         </p>
       )}
     </RunDialog>
@@ -316,13 +319,16 @@ export function useCaseSelection(props: SelectionProps) {
       if (!controller.signal.aborted) {
         setSelected(items);
         if (items.size < total)
-          setError("Только для чтения · " + (total - items.size) + ". Эти кейсы не выбраны.");
+          setError(
+            catalogText.readOnly +
+              " " +
+              (total - items.size) +
+              catalogText.theseTestCasesAreExcluded
+          );
       }
     } catch (error) {
       if (!controller.signal.aborted)
-        setError(
-          toUserErrorMessage(error, "Список изменился. Обновите каталог и повторите выбор.")
-        );
+        setError(toUserErrorMessage(error, catalogText.listChangedRefreshCatalogMake));
     } finally {
       if (request.current === controller) setCollecting(false);
     }
@@ -363,40 +369,48 @@ export function useCaseSelection(props: SelectionProps) {
         className="case-batch"
         data-active={count > 0}
         role="group"
-        aria-label="Групповые действия"
+        aria-label={catalogText.bulkActions}
       >
-        <label title="Выбрать или снять выбор на странице">
+        <label title={catalogText.selectOrDeselectAllTest}>
           <input
             ref={pageCheck}
-            aria-label="Выбрать страницу"
+            aria-label={catalogText.selectPage}
             checked={fullPage}
             disabled={!editable.length || disabled}
             type="checkbox"
             onChange={(event) => check(editable, event.target.checked)}
           />
-          {count ? <strong aria-live="polite">Выбрано ({count})</strong> : "Выбрать страницу"}
+          {count ? (
+            <strong aria-live="polite">
+              {catalogText.selected}
+              {count})
+            </strong>
+          ) : (
+            catalogText.selectPage
+          )}
         </label>
         {collecting ? (
           <button type="button" onClick={() => request.current?.abort()}>
-            Остановить выбор
+            {catalogText.stopSelecting}
           </button>
         ) : (
           count > 0 && (
             <>
               {total > visible.length && count < total && total <= 10000 && (
                 <button type="button" disabled={disabled} onClick={() => void selectAll()}>
-                  Выбрать все ({total})
+                  {catalogText.selectAll}
+                  {total})
                 </button>
               )}
               {!archived && (
                 <>
                   <button type="button" disabled={disabled} onClick={() => action("move")}>
                     <FolderInput size={16} />
-                    Перенести
+                    {catalogText.move}
                   </button>
                   <button type="button" disabled={disabled} onClick={() => action("edit")}>
                     <Pencil size={15} />
-                    Изменить
+                    {commonText.edit}
                   </button>
                 </>
               )}
@@ -408,18 +422,19 @@ export function useCaseSelection(props: SelectionProps) {
                 {archived ? (
                   <>
                     <ArchiveRestore size={16} />
-                    Восстановить
+                    {caseCommonText.restore}
                   </>
                 ) : (
                   <>
-                    <Archive size={16} />В архив
+                    <Archive size={16} />
+                    {caseCommonText.archive}
                   </>
                 )}
               </button>
               <button
                 type="button"
-                aria-label="Снять выбор"
-                title="Снять выбор"
+                aria-label={commonText.deselect}
+                title={commonText.deselect}
                 className="case-batch__clear"
                 onClick={() => {
                   setSelected(new Map());
@@ -441,11 +456,18 @@ export function useCaseSelection(props: SelectionProps) {
       {report && (
         <div className="case-batch__summary" role="status">
           <div>
-            Изменено ({report.changed}){" · "}Без изменений ({report.skipped})
-            {report.remaining.length > 0 && " · Не обработано (" + report.remaining.length + ")"}
+            {catalogText.changed}
+            {report.changed}){" · "}
+            {catalogText.unchanged}
+            {report.skipped})
+            {report.remaining.length > 0 &&
+              " " + catalogText.unprocessed + report.remaining.length + ")"}
             {report.failures.length > 0 && (
               <details open>
-                <summary>Ошибки ({report.failures.length})</summary>
+                <summary>
+                  {catalogText.errors}
+                  {report.failures.length})
+                </summary>
                 {report.failures.map((item) => (
                   <p key={item.id}>
                     <strong>{item.name}</strong> — {item.message}
@@ -454,7 +476,11 @@ export function useCaseSelection(props: SelectionProps) {
               </details>
             )}
           </div>
-          <button type="button" aria-label="Скрыть отчёт" onClick={() => setReport(undefined)}>
+          <button
+            type="button"
+            aria-label={catalogText.hideReport}
+            onClick={() => setReport(undefined)}
+          >
             <X size={16} />
           </button>
         </div>

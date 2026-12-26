@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "build": "npm run build -w @testhistory/contracts && npm run build -w @testhistory/artifacts && npm run build -w @testhistory/allure-parser && npm run build -w @testhistory/domain && npm run build -w @testhistory/api && npm run build -w @testhistory/worker && npm run build -w @testhistory/mcp && npm run build -w @testhistory/web",
-    "check": "npm run build && npm run guard:module-size && npm run guard:frontend-perf && npm run test",
+    "check": "npm run build && npm run guard:module-size && npm run guard:architecture && npm run guard:translations && npm run guard:frontend-perf && npm run test",
     "screenshots:capture": "npm run build -w @testhistory/web && node scripts/capture-ui-screenshots.mjs",
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "licenses:check": "node scripts/check-dependency-licenses.mjs",
@@ -46,6 +46,8 @@
     "guard:button-overflow": "npm run build -w @testhistory/web && node scripts/guard-button-overflow.mjs",
     "guard:frontend-perf": "node scripts/guard-frontend-performance-contract.mjs",
     "guard:module-size": "node scripts/guard-module-size.mjs",
+    "guard:architecture": "node --test scripts/guard-architecture.test.mjs && node scripts/guard-architecture.mjs",
+    "guard:translations": "node --test scripts/guard-ui-localization.test.mjs && node scripts/guard-ui-localization.mjs",
     "guard:ui-design": "node scripts/guard-ui-design-contract.mjs",
     "guard:ui-interactions": "npm run build -w @testhistory/web && node scripts/guard-ui-interactions.mjs && node scripts/guard-launch-result-navigation.mjs",
     "api:docs:catalog": "node scripts/update-api-docs-catalog.mjs",

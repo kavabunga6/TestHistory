@@ -1,3 +1,11 @@
+import { statusText } from "../i18n/statusText.js";
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { catalogText } from "../i18n/catalogText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { formatResultCount } from "../localizedCounts.js";
+import { formatStatus } from "../resultStatus.js";
+import { isResultQuarantined } from "../resultQuarantine.js";
 import {
   Braces,
   ChevronRight,
@@ -17,7 +25,7 @@ import {
   type ReferenceListPage,
   type ReferenceListPageSize
 } from "./ReferenceListPagination.js";
-import { formatStatus, getTestCaseState } from "./TestCaseDetailReferenceUtils.js";
+import { getTestCaseState } from "./TestCaseDetailReferenceUtils.js";
 import { priorityLabels } from "./casePropertyOptions.js";
 import { ThqlSearchPanel } from "./ThqlSearchPanel.js";
 import { useState } from "react";
@@ -109,25 +117,37 @@ export function CaseListPage({
           onDropCase={bulk.drop}
         />
       )}
-      <aside className="tc-detail-reference-list-panel" aria-label="Список тест-кейсов">
+      <aside className="tc-detail-reference-list-panel" aria-label={catalogText.testCaseList}>
         <header className="tc-detail-reference-list-header">
           <h1>
-            <span>Тест-кейсы</span>
+            <span>{commonText.testCases}</span>
             <span
               className="tc-detail-reference-count-badge"
               title={
                 serverPage
-                  ? `${searchOnCurrentPage ? "Всего" : "Найдено"} тест-кейсов в проекте: ${total.toLocaleString("ru-RU")}`
-                  : `Найдено ${total.toLocaleString("ru-RU")} из ${results.length.toLocaleString("ru-RU")}`
+                  ? catalogText.testCasesInProject(
+                      searchOnCurrentPage ? commonText.total : commonText.found,
+                      total.toLocaleString(locale)
+                    )
+                  : catalogText.foundOf(
+                      total.toLocaleString(locale),
+                      results.length.toLocaleString(locale)
+                    )
               }
               aria-hidden="true"
             >
-              {total.toLocaleString("ru-RU")}
+              {total.toLocaleString(locale)}
             </span>
             <span className="tc-detail-reference-sr-only">
               {serverPage
-                ? `${searchOnCurrentPage ? "Всего" : "Найдено"} ${total.toLocaleString("ru-RU")} тест-кейсов в проекте`
-                : `Найдено ${total.toLocaleString("ru-RU")} из ${results.length.toLocaleString("ru-RU")} тест-кейсов`}
+                ? catalogText.testCasesProject(
+                    searchOnCurrentPage ? commonText.total : commonText.found,
+                    total.toLocaleString(locale)
+                  )
+                : catalogText.foundOfTestCases(
+                    total.toLocaleString(locale),
+                    results.length.toLocaleString(locale)
+                  )}
             </span>
           </h1>
           <div className="catalog-tools">
@@ -136,23 +156,30 @@ export function CaseListPage({
                 <button
                   type="button"
                   className="catalog-builder"
-                  title="Фильтр по условиям"
-                  aria-label="Фильтр по условиям"
+                  title={catalogText.filterByConditions}
+                  aria-label={catalogText.filterByConditions}
                   onClick={() => setBuilder("filter")}
                 >
                   <ListFilter size={17} />
-                  <span>Фильтр</span>
+                  <span>{commonText.filter}</span>
                 </button>
                 {onCaseSaved && (
                   <button
                     type="button"
                     className="catalog-builder"
-                    title={bulk.selected.size ? "Прогон по выбранным кейсам" : "Создать прогон"}
-                    aria-label="Создать прогон"
+                    title={
+                      bulk.selected.size
+                        ? catalogText.createTestRunFromSelected
+                        : commonText.createTestRun
+                    }
+                    aria-label={commonText.createTestRun}
                     onClick={() => setBuilder("run")}
                   >
                     <ListPlus size={17} />
-                    <span>Прогон{bulk.selected.size ? " · " + bulk.selected.size : ""}</span>
+                    <span>
+                      {commonText.testRun}
+                      {bulk.selected.size ? " · " + bulk.selected.size : ""}
+                    </span>
                   </button>
                 )}
               </>
@@ -210,12 +237,12 @@ export function CaseListPage({
           {serverPage && query.trim() ? (
             <p className="tc-detail-reference-page-search-note">
               {searchOnCurrentPage
-                ? "THQL-фильтр на текущей странице"
+                ? commonText.thqlFilterOnPage
                 : caseFolders?.path !== undefined
-                  ? "Поиск в выбранной папке"
-                  : "Поиск по всему проекту"}
+                  ? catalogText.searchInSelectedFolder
+                  : commonText.searchAcrossTheProject}
               {searchOnCurrentPage && query.trim()
-                ? ` · найдено ${filteredResults.length} из ${results.length}`
+                ? " " + commonText.foundOf(filteredResults.length, results.length)
                 : ""}
             </p>
           ) : null}
@@ -241,38 +268,38 @@ export function CaseListPage({
             <div className="tc-detail-reference-empty" role="status">
               <strong>
                 {loading
-                  ? "Загружаем тест-кейсы…"
+                  ? catalogText.loadingTestCases
                   : caseFolders?.path !== undefined && !query
-                    ? "В папке нет кейсов"
+                    ? catalogText.noTestCasesFolder
                     : caseView === "archived" && !query
-                      ? "Архив пуст"
-                      : "Нет тест-кейсов"}
+                      ? catalogText.theArchiveIsEmpty
+                      : commonText.noTestCases}
               </strong>
               <span>
                 {loading
                   ? ""
                   : caseFolders?.path !== undefined && !query.trim()
                     ? writable && caseView === "current"
-                      ? "Создайте тест-кейс здесь или перенесите его из другой папки."
-                      : "Выберите другую папку или измените вид списка."
+                      ? catalogText.createTestCaseHereOr
+                      : catalogText.selectAnotherFolderOrChange
                     : !query.trim()
                       ? caseView === "archived"
-                        ? "Здесь появятся тест-кейсы, которые можно восстановить."
+                        ? catalogText.testCasesYouCanRestore
                         : caseView === "current"
                           ? onCaseSaved
-                            ? "Создайте первый кейс или загрузите результаты автотестов."
-                            : "В проекте ещё нет кейсов."
-                          : "Попробуйте другой вид списка."
+                            ? catalogText.createFirstTestCaseOr
+                            : catalogText.projectNoTestCasesYet
+                          : catalogText.tryAnotherListView
                       : searchOnCurrentPage
-                        ? "На этой странице совпадений нет. Перейдите на другую страницу или измените поиск."
-                        : "Измените фильтр или строку поиска."}
+                        ? commonText.noMatchesOnPageTry
+                        : catalogText.changeFilterOrSearchQuery}
               </span>
             </div>
           ) : null}
         </div>
         <ReferenceListPagination
           count={total}
-          label="Тест-кейсы"
+          label={commonText.testCases}
           offset={serverPage?.offset}
           returned={serverPage?.returned}
           onPageChange={onPageIndexChange}
@@ -283,14 +310,6 @@ export function CaseListPage({
       </aside>
     </>
   );
-}
-
-const resultNouns = new Intl.PluralRules("ru-RU");
-
-function resultCount(count: number) {
-  const form = resultNouns.select(count);
-  const noun = form === "one" ? "результат" : form === "few" ? "результата" : "результатов";
-  return count.toLocaleString("ru-RU") + " " + noun;
 }
 
 function CaseRow({
@@ -314,27 +333,27 @@ function CaseRow({
   const links = result.automationIds?.length ?? 0;
   const kind = manual
     ? links > 1
-      ? `Кейс + ${links} АТ`
+      ? catalogText.testCaseAutomatedTests(links)
       : automation
-        ? "Кейс + АТ"
-        : "Ручной кейс"
-    : "Автотест";
+        ? catalogText.testCaseAutomatedTest
+        : catalogText.manualTestCase
+    : commonText.automatedTest;
   const state = archived
-    ? "В архиве"
+    ? commonText.archived
     : result.workflow === "Ready"
       ? ""
       : getTestCaseState(result).label;
   const meta = [
     kind,
     state,
-    result.muted || result.defectMute !== undefined ? "Карантин" : "",
+    isResultQuarantined(result) ? statusText.quarantine.label : "",
     automation ? "#" + automation : "",
     result.caseProperties?.section
   ]
     .filter(Boolean)
     .join(" · ");
   const Icon = manual ? (automation ? Link2 : FilePenLine) : Braces;
-  const count = result.totalResults ? resultCount(result.totalResults) : "";
+  const count = result.totalResults ? formatResultCount(result.totalResults) : "";
 
   return (
     <article
@@ -349,11 +368,13 @@ function CaseRow({
       {bulk && (
         <label
           className="case-batch__row"
-          title={result.canEdit === false ? "Только чтение" : "Выбрать кейс · Shift для диапазона"}
+          title={
+            result.canEdit === false ? commonText.readOnly : catalogText.selectTestCaseHoldShift
+          }
         >
           <input
             type="checkbox"
-            aria-label={"Выбрать " + result.name}
+            aria-label={catalogText.select + " " + result.name}
             checked={bulk.selected.has(result.id)}
             disabled={bulk.disabled || result.canEdit === false}
             onChange={(event) => bulk.toggle(result, event)}
@@ -365,11 +386,17 @@ function CaseRow({
         type="button"
         data-case-id={result.id}
         aria-current={recent || undefined}
-        aria-label={`${result.name}, ${noRuns ? "без запусков АТ" : "последний результат: " + formatStatus(result.status)}, владелец: ${result.owner || "не назначен"}`}
+        aria-label={catalogText.owner(
+          result.name,
+          noRuns
+            ? catalogText.noAutomatedTestLaunches
+            : catalogText.latestResult + " " + formatStatus(result.status),
+          result.owner || catalogText.unassigned
+        )}
         aria-description={[
           meta,
           count,
-          priority && "Приоритет " + priorityLabels[priority],
+          priority && commonText.priority + " " + priorityLabels[priority],
           ...tags
         ]
           .filter(Boolean)
@@ -390,7 +417,7 @@ function CaseRow({
               <small
                 className="case-list__priority"
                 data-priority={priority}
-                title={"Приоритет — " + priorityLabels[priority]}
+                title={catalogText.priority + " " + priorityLabels[priority]}
               >
                 <Flag size={12} aria-hidden="true" />
                 {priorityLabels[priority]}
@@ -405,7 +432,7 @@ function CaseRow({
           ))}
           {tags.length > 2 && <small>+{tags.length - 2}</small>}
         </span>
-        <span className="case-list__owner" title={owner && "Владелец — " + owner}>
+        <span className="case-list__owner" title={owner && catalogText.ownerPrefix + " " + owner}>
           {owner && (
             <>
               <UserRound size={15} aria-hidden="true" />
@@ -415,13 +442,13 @@ function CaseRow({
         </span>
         <span className="case-list__last">
           {noRuns ? (
-            <small>Без запусков АТ</small>
+            <small>{caseCommonText.noAutomatedTestLaunches}</small>
           ) : (
             <>
               <span
                 className="case-list__status"
                 data-status={result.status}
-                title={"Последний результат — " + formatStatus(result.status)}
+                title={catalogText.latestResultPrefix + " " + formatStatus(result.status)}
               >
                 <StatusIcon status={result.status} size={15} />
                 {formatStatus(result.status)}

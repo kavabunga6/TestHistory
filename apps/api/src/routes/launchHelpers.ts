@@ -1,6 +1,13 @@
 import { type Launch as DomainLaunch } from "@testhistory/domain";
 import type { AllureStatus } from "@testhistory/contracts";
 import {
+  countJob,
+  emptyJobSummary,
+  ingestionJobs,
+  pendingJob,
+  pendingSession
+} from "../launchSummary.js";
+import {
   summarizeStoredLaunch,
   type AppStore,
   type Launch,
@@ -433,59 +440,19 @@ export function reconcilePendingUploads(
   store: AppStore,
   launchId: string
 ): LaunchClosePendingUpload[] {
-  expireLaunchSessions(store, launchId);
-
   const pendingSessions = Array.from(store.uploadSessions.values())
     .filter(
       (session) =>
         session.launchId === launchId &&
         (session.status === "open" || session.status === "completing")
     )
-    .map((session) => ({
-      kind: "session" as const,
-      id: session.id,
-      status: session.status,
-      path: session.path,
-      receivedChunks: session.receivedChunks,
-      totalChunks: session.totalChunks,
-      expiresAt: session.expiresAt
-    }));
+    .map(pendingSession);
 
-  const pendingJobs = Array.from(store.uploadJobs.values())
-    .filter(
-      (job) => job.launchId === launchId && (job.status === "queued" || job.status === "processing")
-    )
-    .map((job) => ({
-      kind: "job" as const,
-      id: job.id,
-      status: job.status,
-      receivedFiles: job.receivedFiles
-    }));
+  const pendingJobs = ingestionJobs(store, launchId)
+    .filter((job) => job.status === "queued" || job.status === "processing")
+    .map(pendingJob);
 
   return [...pendingSessions, ...pendingJobs];
-}
-
-function expireLaunchSessions(store: AppStore, launchId: string) {
-  const now = Date.now();
-  for (const session of store.uploadSessions.values()) {
-    if (session.launchId !== launchId || session.status !== "open") {
-      continue;
-    }
-    if (Date.parse(session.expiresAt) > now) {
-      continue;
-    }
-
-    session.status = "expired";
-    session.closedAt = new Date().toISOString();
-    session.updatedAt = session.closedAt;
-    for (const file of session.files.values()) {
-      file.chunks.clear();
-    }
-    session.cleanup = {
-      chunksClearedAt: session.closedAt,
-      reason: "expired"
-    };
-  }
 }
 
 export function buildProcessingSummary(
@@ -493,27 +460,16 @@ export function buildProcessingSummary(
   launch: Launch,
   processedTestCases: number
 ): LaunchCloseProcessingSummary {
-  const uploadJobs = Array.from(store.uploadJobs.values()).filter(
-    (job) => job.launchId === launch.id
-  );
+  const uploadJobs = emptyJobSummary();
+  for (const job of store.uploadJobs.values()) {
+    if (job.launchId === launch.id) countJob(uploadJobs, job);
+  }
   const base = summarizeStoredLaunch(launch);
 
   return {
     totalResults: launch.results.length,
     counters: base.counters,
-    uploadJobs: {
-      total: uploadJobs.length,
-      queued: uploadJobs.filter((job) => job.status === "queued").length,
-      processing: uploadJobs.filter((job) => job.status === "processing").length,
-      completed: uploadJobs.filter((job) => job.status === "completed").length,
-      completedWithErrors: uploadJobs.filter((job) => job.status === "completed_with_errors")
-        .length,
-      failed: uploadJobs.filter((job) => job.status === "failed").length,
-      receivedFiles: uploadJobs.reduce((total, job) => total + job.receivedFiles, 0),
-      importedResults: uploadJobs.reduce((total, job) => total + job.importedResults, 0),
-      duplicateResults: uploadJobs.reduce((total, job) => total + job.duplicateResults, 0),
-      storedArtifacts: uploadJobs.reduce((total, job) => total + job.storedArtifacts, 0)
-    },
+    uploadJobs,
     processedTestCases
   };
 }
@@ -522,16 +478,14 @@ export function collectUploadErrors(
   store: AppStore,
   launchId: string
 ): LaunchClosePipeline["errors"] {
-  return Array.from(store.uploadJobs.values())
-    .filter((job) => job.launchId === launchId)
-    .flatMap((job) =>
-      job.errors.flatMap((error) =>
-        error.errors.map((message) => ({
-          scope: "upload" as const,
-          id: job.id,
-          path: error.path,
-          message
-        }))
-      )
-    );
+  return ingestionJobs(store, launchId).flatMap((job) =>
+    job.errors.flatMap((error) =>
+      error.errors.map((message) => ({
+        scope: "upload" as const,
+        id: job.id,
+        path: error.path,
+        message
+      }))
+    )
+  );
 }

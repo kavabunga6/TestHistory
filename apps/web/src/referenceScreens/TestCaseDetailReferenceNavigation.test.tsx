@@ -4,10 +4,135 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { TestCaseDetailReferenceScreen } from "./TestCaseDetailReferenceScreen.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+it("keeps comparison and audit scoped to the current case and latest automation after each filter change", () => {
+  const [base, next] = demoM1Workspace.results;
+  const automations = ["first", "second"].map((id) => ({
+    id,
+    name: id,
+    workflowStatus: "active",
+    totalResults: 1,
+    passRate: 0,
+    lastStatus: "failed" as const
+  }));
+  const sample = {
+    ...base!,
+    automations,
+    latestAutomationId: "second",
+    historyPoints: automations.map(({ id }) => ({
+      testCaseId: id,
+      attemptKey: base!.historyCompare!.to.launchId + "::testCaseId:" + id + "::parameters:",
+      launchId: base!.historyCompare!.to.launchId,
+      launchName: "Auth",
+      resultUuid: "result-" + id,
+      startedAt: base!.historyCompare!.to.startedAt,
+      duration: "1s",
+      status: "failed" as const,
+      attempt: 1,
+      retry: false,
+      flaky: false
+    }))
+  };
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const fetchEvidence = vi.fn();
+  vi.stubGlobal("fetch", fetchEvidence);
+  const render = (id: string, routeTab = "history") =>
+    act(() =>
+      root.render(
+        <TestCaseDetailReferenceScreen
+          results={[sample, next!]}
+          selectedId={id}
+          routeTab={routeTab}
+        />
+      )
+    );
+  try {
+    render(sample.id);
+    const filter = container.querySelector<HTMLSelectElement>('select[aria-label="Автотест"]')!;
+    const digest = sample.historyCompare!.permissionAudit!.digest.projectionDigest;
+    for (let index = 0; index < 12; index++) {
+      const selected = ["first", "second", ""][(index * 7 + Math.floor(index / 3)) % 3]!;
+      act(() => {
+        filter.value = selected;
+        filter.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(container.innerHTML.includes(digest)).toBe(selected !== "first");
+      expect(container.querySelectorAll(".tc-detail-reference-history-table button")).toHaveLength(
+        selected ? 1 : 2
+      );
+    }
+    render(next!.id);
+    expect(container.innerHTML).not.toContain(digest);
+    expect(container.textContent).toContain("История разделена");
+    render(sample.id, "overview");
+    expect(container.innerHTML).not.toContain(digest);
+    render(sample.id);
+    expect(container.innerHTML).toContain(digest);
+    expect(fetchEvidence).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows server revisions in the changelog independently of automated result attempts", async () => {
+  const result = demoM1Workspace.results[0]!;
+  const revisions = ["new", "old"].map((id) => ({
+    id,
+    action: "edited",
+    actorId: "case-author",
+    createdAt: "2026-03-01T10:00:00Z"
+  }));
+  const fetchRevisions = vi.fn(async (url: string) => {
+    const id = url.split("/").at(-1);
+    if (id === "revisions") return Response.json({ items: revisions });
+    return Response.json({
+      ...revisions.find((item) => item.id === id),
+      snapshot: {
+        expectedResult: id === "new" ? "Открыт профиль" : "Показан список"
+      }
+    });
+  });
+  vi.stubGlobal("fetch", fetchRevisions);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <TestCaseDetailReferenceScreen
+          projectId="p&1"
+          results={[result]}
+          selectedId={result.id}
+          routeTab="changelog"
+        />
+      )
+    );
+    const url = "/api/v1/projects/p%261/test-cases/" + result.id + "/revisions";
+    expect(fetchRevisions.mock.calls.map(([path]) => path)).toEqual([
+      url,
+      url + "/old",
+      url + "/new"
+    ]);
+    expect(container.textContent).toContain("case-author");
+    expect(container.querySelector(".case-revisions__before")?.textContent).toContain(
+      "Показан список"
+    );
+    expect(container.querySelector(".case-revisions__after")?.textContent).toContain(
+      "Открыт профиль"
+    );
+    expect(container.textContent).not.toContain("Запуск #1285");
+    expect(container.textContent).not.toContain("Попытка 1");
+    expect(container.textContent).not.toContain("Сравнение истории");
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
 
 it("opens a result from the loaded history with its launch and test-case IDs", () => {
   const onOpenResult = vi.fn();

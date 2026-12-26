@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createProjectSettingsApiToken,
@@ -6,8 +5,10 @@ import {
   getProjectSettingsAccess,
   loadProjectSettingsFromApi,
   revokeProjectSettingsApiToken,
+  saveProjectAccessSettings,
   saveProjectArtifactSettings
 } from "./projectSettings.js";
+import { demoProjectSettings } from "./testSupport/projectSettingsDemo.js";
 
 const project = { id: "project-1", key: "PRJ", name: "Project" };
 
@@ -86,6 +87,76 @@ describe("project settings API helpers", () => {
     vi.unstubAllGlobals();
   });
 
+  it("matches the principal by subject, never by display name or membership row id", () => {
+    vi.stubGlobal("localStorage", fakeLocalStorage({ "testhistory.userRole": "admin" }));
+    const user = {
+      id: "USER-ID",
+      email: "owner@example.test",
+      name: "Person",
+      role: "user" as const,
+      status: "active" as const
+    };
+    for (const subject of [
+      user.email,
+      user.email.toUpperCase(),
+      user.id,
+      user.id.toLowerCase(),
+      user.name,
+      "someone-else",
+      ""
+    ]) {
+      for (const status of ["active", "disabled", "invited"] as const) {
+        const member = {
+          ...demoProjectSettings.members[0]!,
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          status,
+          subject
+        };
+        const settings = { ...demoProjectSettings, members: [member] };
+        const matches = subject === user.id || subject.toLowerCase() === user.email;
+        const access = getProjectSettingsAccess(settings, user);
+        expect(access.canWriteSettings).toBe(matches && status === "active");
+        expect(access.canManageTokens).toBe(access.canWriteSettings);
+        expect(
+          getProjectSettingsAccess(settings, { ...user, role: "admin", status: "disabled" }).state
+        ).toBe("denied");
+      }
+    }
+  });
+
+  it("keeps ISO expiration dates intact and sends exact day intervals from translated drafts", async () => {
+    const start = Date.UTC(2028, 1, 29, 23, 59, 59);
+    vi.spyOn(Date, "now").mockReturnValue(start);
+    const post = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () =>
+        jsonResponse({
+          token: { ...demoProjectSettings.apiTokens[0], ownerSubject: "actor" },
+          secret: "once"
+        })
+      );
+    const send = async (expiresAt: string) => {
+      await createProjectSettingsApiToken({
+        expiresAt,
+        name: "test",
+        ownerSubject: "actor",
+        projectId: "p",
+        scopes: ["settings:read"]
+      });
+      return JSON.parse(String(post.mock.calls.at(-1)?.[1]?.body)).expiresAt;
+    };
+    for (const days of [30, 90, 180]) {
+      for (const value of [String(days), "через " + days + " дней", "in " + days + " days"]) {
+        expect(await send(value)).toBe(new Date(start + days * 86_400_000).toISOString());
+      }
+    }
+    for (const date of ["2030-01-30T12:30:18Z", "2031-07-12T00:00:00.180Z"]) {
+      expect(await send(date)).toBe(date);
+    }
+  });
+
   it("uses a project owner actor by default for membership-enforced settings reads", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       if (String(input) === "/api/v1/projects") {
@@ -143,7 +214,7 @@ describe("project settings API helpers", () => {
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/projects", undefined);
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/projects", { signal: expect.any(AbortSignal) });
   });
 
   it("uses the configured actor id and does not fabricate tokens when the API denies writes", async () => {
@@ -306,17 +377,107 @@ describe("project settings API helpers", () => {
     );
   });
 
-  it("keeps the reference screen free of silent demo API fallbacks", () => {
-    const source = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.tsx", import.meta.url),
-      "utf8"
-    );
+  it("does not substitute demo rows for an explicit empty retention list", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(accessSettings))
+      .mockResolvedValueOnce(jsonResponse({ ...artifactSettings, retentionPolicies: [] }));
+    const settings = await loadProjectSettingsFromApi(project.id);
+    expect(settings.retentionPolicies).toEqual([]);
+    expect(settings.artifactRetention.retentionPolicies).toEqual([]);
+  });
 
-    expect(source).not.toContain('setApiStatus("demo")');
-    expect(source).not.toContain("Math.random()");
-    expect(source).toContain('setApiStatus("error")');
-    expect(source).toContain("getProjectSettingsAccess");
-    expect(source).toContain("settingsAccess.canManageTokens");
+  it("sends only the target section and its version for empty and populated drafts", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => jsonResponse(accessSettings));
+    const settings = {
+      ...demoProjectSettings,
+      sectionVersions: {
+        memberships: 3,
+        visibility: 9,
+        integrationProviders: 0,
+        customFieldMappings: 28
+      }
+    };
+    for (const empty of [true, false]) {
+      const members = empty ? [] : settings.members;
+      const integrationProviders = empty ? [] : settings.integrationProviders;
+      const customFieldMappings = empty ? [] : settings.customFieldMappings;
+      const visibilityPolicies = empty ? [] : settings.visibilityPolicies;
+      await saveProjectAccessSettings(settings, { section: "memberships", members });
+      await saveProjectAccessSettings(settings, {
+        section: "visibility",
+        visibility: "internal",
+        visibilityPolicies
+      });
+      await saveProjectAccessSettings(settings, {
+        section: "integrationProviders",
+        integrationProviders
+      });
+      await saveProjectAccessSettings(settings, {
+        section: "customFieldMappings",
+        customFieldMappings
+      });
+      expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+        {
+          expectedVersion: 3,
+          memberships: members.map((member) => ({
+            id: member.id,
+            displayName: member.name,
+            role: member.role,
+            source: member.source,
+            email: member.email,
+            status: member.status,
+            subject: member.subject ?? member.email
+          }))
+        },
+        { expectedVersion: 9, visibility: "internal", visibilityPolicies },
+        {
+          expectedVersion: 0,
+          integrationProviders: integrationProviders.map(
+            ({ previewValue: _previewValue, ...provider }) => provider
+          )
+        },
+        { expectedVersion: 28, customFieldMappings }
+      ]);
+      fetch.mockClear();
+    }
+  });
+
+  it("keeps a legacy API compatible and never resends a failed write", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(accessSettings))
+      .mockResolvedValueOnce(jsonResponse({ error: "ProjectSettingsConflict" }, 409));
+    const change = { section: "integrationProviders", integrationProviders: [] } as const;
+    await saveProjectAccessSettings(demoProjectSettings, { ...change, integrationProviders: [] });
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+      integrationProviders: []
+    });
+    await expect(
+      saveProjectAccessSettings(demoProjectSettings, { ...change, integrationProviders: [] })
+    ).rejects.toMatchObject({ status: 409 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not serialize retention metadata as a settings change", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(artifactSettings));
+    const retention = { ...artifactSettings.retention, retentionPolicies: [], version: 0 };
+    await saveProjectArtifactSettings(project.id, retention);
+    const { updatedAt: _updatedAt, version: expectedVersion, ...draft } = retention;
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+      ...draft,
+      expectedVersion
+    });
+  });
+
+  it("rejects a response with artifact settings belonging to another project", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(accessSettings))
+      .mockResolvedValueOnce(jsonResponse({ ...artifactSettings, projectId: "other" }));
+    await expect(loadProjectSettingsFromApi(project.id)).rejects.toMatchObject({
+      kind: "invalid-response"
+    });
   });
 });
 

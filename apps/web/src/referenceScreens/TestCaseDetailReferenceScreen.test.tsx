@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { TestCaseDetailReferenceScreen } from "./TestCaseDetailReferenceScreen.js";
 import { filterResults } from "./TestCaseDetailReferenceUtils.js";
 
@@ -139,12 +139,7 @@ describe("test case navigation", () => {
       linkDetails: [{ label: "PAY-337", url: "https://tracker.example.test/PAY-337" }]
     };
     const markup = renderToStaticMarkup(
-      <TestCaseDetailReferenceScreen
-        results={[result]}
-        selectedId={result.id}
-        routeTab="defects"
-        onUnlinkResultDefect={() => undefined}
-      />
+      <TestCaseDetailReferenceScreen results={[result]} selectedId={result.id} routeTab="defects" />
     );
 
     expect(markup).toContain('href="https://tracker.example.test/PAY-337"');

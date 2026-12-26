@@ -4,24 +4,23 @@ const sourceChecks = [
   {
     file: "apps/web/src/workspaceRouting.ts",
     constants: {
-      LIST_PAGE_SIZE: 100,
-      LAUNCH_PAGE_SIZE: 100
+      LIST_PAGE_SIZE: 100
     },
     requiredFragments: []
   },
   {
-    file: "apps/web/src/LaunchWorkspace.tsx",
+    file: "apps/web/src/referenceScreens/LaunchListView.tsx",
     constants: {},
     requiredFragments: [
-      "results.slice(0, LIST_PAGE_SIZE)",
-      "launchItems.slice(0, LAUNCH_PAGE_SIZE)",
-      "<ListWindowFooter"
+      "useReferenceListPagination({",
+      "launchItems.slice(page * pageSize, (page + 1) * pageSize)",
+      "<ReferenceListPagination"
     ]
   },
   {
-    file: "apps/web/src/TestCaseWorkspace.tsx",
+    file: "apps/web/src/referenceScreens/LaunchesReferenceTabs.tsx",
     constants: {},
-    requiredFragments: ["filteredResults.slice(0, LIST_PAGE_SIZE)"]
+    requiredFragments: ["<LaunchesResultsPagination"]
   },
   {
     file: "apps/web/src/m1Workspace.ts",
@@ -41,7 +40,7 @@ const sourceChecks = [
       "results?limit=${limit}",
       "options.listPageSize ?? workspaceInitialTestCaseLimit",
       "caseListUrl(project.id, listPageSize, options)",
-      "getJson<ApiTestCaseListReadModel>(listPath)",
+      "reader.get<ApiTestCaseListReadModel>(listPath)",
       "test-case-detail",
       "defects?${listPageParameters(listPageSize, listPageCursor, listQuery, project.id)}",
       "defect-detail",

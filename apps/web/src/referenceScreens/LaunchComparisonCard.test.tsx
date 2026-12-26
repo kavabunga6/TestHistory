@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { getJson } from "../apiHttp.js";
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { LaunchComparisonScreen, type LaunchComparisonReadModel } from "./LaunchComparisonCard.js";
 
 vi.mock("../apiHttp.js", async (importOriginal) => {

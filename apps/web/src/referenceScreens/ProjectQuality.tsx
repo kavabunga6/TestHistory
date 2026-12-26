@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { qualityText } from "../i18n/qualityText.js";
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -41,47 +43,49 @@ export function ProjectQuality({ projectId }: { projectId: string }) {
           <Layers aria-hidden size={17} />
           {last && first ? (
             <>
-              <strong>Запусков с результатами · {launches.length}</strong>
+              <strong>
+                {qualityText.launchesWithResultsCount} {launches.length}
+              </strong>
               <span>
                 {formatTrendDate(first.createdAt)}
                 {last.id !== first.id ? " – " + formatTrendDate(last.createdAt) : ""}
               </span>
             </>
           ) : (
-            <strong>Запуски с результатами</strong>
+            <strong>{qualityText.launchesWithResults}</strong>
           )}
         </div>
         <div className="boards-controls">
           <label>
             <GitBranch aria-hidden size={16} />
             <select
-              aria-label="Ветка"
+              aria-label={commonText.branch}
               disabled={!branches.length}
               value={selected}
               onChange={(event) => setBranch(event.target.value)}
             >
-              <option value="">Все ветки</option>
+              <option value="">{qualityText.allBranches}</option>
               {branches.map((name) => (
                 <option key={name}>{name}</option>
               ))}
             </select>
           </label>
           <select
-            aria-label="Количество последних запусков"
+            aria-label={qualityText.numberOfRecentLaunches}
             value={limit}
             onChange={(event) => setLimit(Number(event.target.value))}
           >
             {[5, 10, 20].map((n) => (
               <option key={n} value={n}>
-                Последние {n}
+                {qualityText.last} {n}
               </option>
             ))}
           </select>
           <button
             type="button"
             className="board-refresh"
-            aria-label="Обновить данные дашборда"
-            title="Обновить данные"
+            aria-label={commonText.refreshDashboardData}
+            title={qualityText.refreshData}
             disabled={loading}
             onClick={trend.retry}
           >
@@ -91,23 +95,23 @@ export function ProjectQuality({ projectId }: { projectId: string }) {
       </div>
       {loading ? (
         <div className="dashboard-reference-data-state" role="status">
-          Загружаем показатели проекта…
+          {qualityText.loadingProjectMetrics}
         </div>
       ) : trend.status === "error" || trend.status === "denied" ? (
         <div className="dashboard-reference-data-state is-error" role="alert">
           <strong>
             {trend.status === "denied"
-              ? "Для просмотра динамики проекта нужны права на аналитику."
-              : "Не удалось загрузить показатели проекта"}
+              ? qualityText.youNeedAnalyticsPermissionsView
+              : qualityText.couldntLoadProjectMetrics}
           </strong>
           <a href={getHashFromRoute({ mode: "dashboard", dashboardTab: "widgets" })}>
-            Открыть мои виджеты
+            {qualityText.openMyWidgets}
           </a>
         </div>
       ) : !last ? (
         <div className="dashboard-reference-data-state" role="status">
-          <strong>Нет запусков с результатами</strong>
-          <a href={getHashFromRoute({ mode: "launch" })}>К списку запусков</a>
+          <strong>{qualityText.noLaunchesWithResults}</strong>
+          <a href={getHashFromRoute({ mode: "launch" })}>{qualityText.viewLaunches}</a>
         </div>
       ) : null}
       <Summary view={view} />
@@ -128,32 +132,39 @@ function rateCard({ slice, config }: QualityView) {
     value: formatted(counts && total ? (counts.passed / total) * 100 : null, "rate"),
     note: counts
       ? formatCount(counts.passed) +
-        " из " +
+        (" " + commonText.of + " ") +
         formatCount(total) +
-        (executed ? " выполненных" : " результатов")
-      : "Нет разбивки по статусам"
+        (executed ? " " + qualityText.testsExecuted : " " + commonText.resultMany)
+      : qualityText.noStatusBreakdown
   };
 }
 function issuesCard({ slice: { counts }, config }: QualityView) {
   const kind = config.value("kind");
-  if (!counts) return { value: "—", note: "Нет разбивки по статусам" };
+  if (!counts) return { value: "—", note: qualityText.noStatusBreakdown };
   if (kind === "failed" || kind === "broken")
     return {
       value: formatCount(counts[kind]),
-      note: kind === "failed" ? "Только проваленные" : "Только сломанные"
+      note: kind === "failed" ? qualityText.failedOnly : qualityText.brokenOnly
     };
   return {
     value: formatCount(counts.failed + counts.broken),
-    note: "Провалено " + formatCount(counts.failed) + " · сломано " + formatCount(counts.broken)
+    note:
+      commonText.failedCount +
+      " " +
+      formatCount(counts.failed) +
+      (" " + qualityText.brokenSuffix + " ") +
+      formatCount(counts.broken)
   };
 }
 function affectedCard({ slice: { launches, withIssues }, config }: QualityView) {
   const percent = config.value("display") === "percent";
-  if (withIssues === null) return { value: "—", note: "Нет разбивки по статусам" };
-  const fraction = withIssues + " из " + launches.length;
+  if (withIssues === null) return { value: "—", note: qualityText.noStatusBreakdown };
+  const fraction = withIssues + (" " + commonText.of + " ") + launches.length;
   return {
     value: percent ? formatted((withIssues / launches.length) * 100, "rate") : fraction,
-    note: percent ? fraction + " запусков" : "Без сбоев " + (launches.length - withIssues)
+    note: percent
+      ? fraction + (" " + commonText.launchMany)
+      : qualityText.withoutFailures + " " + (launches.length - withIssues)
   };
 }
 function durationCard({ slice: { launches }, config }: QualityView) {
@@ -166,7 +177,7 @@ function durationCard({ slice: { launches }, config }: QualityView) {
     : launches.at(-1);
   return {
     value: formatted(point?.metrics.p95DurationMs ?? null, "duration"),
-    note: maximum ? "Максимум за период" : "Последний запуск",
+    note: maximum ? qualityText.highestInPeriod : qualityText.latestLaunch,
     link: point && { title: point.name, href: qualityLaunchHref(point.id, config.thql) }
   };
 }
@@ -183,7 +194,7 @@ function Summary({ view }: Pick<ReturnType<typeof useQualityWidgets>, "view">) {
     { ...duration, ...durationCard(duration), Icon: Timer, tone: "purple" }
   ];
   return (
-    <section className="boards-cards" aria-label="Показатели проекта">
+    <section className="boards-cards" aria-label={qualityText.projectMetrics}>
       {cards.map((card) => (
         <article className={"board-panel board-stat " + card.tone} key={card.tone}>
           <div className="quality-stat-title">
@@ -244,7 +255,7 @@ function Distribution({ config, notice, slice: { counts, count: total } }: Quali
           >
             <div>
               <strong className="quality-number">{formatCount(total)}</strong>
-              <span>Всего</span>
+              <span>{commonText.total}</span>
             </div>
           </div>
           {counts ? (
@@ -262,12 +273,12 @@ function Distribution({ config, notice, slice: { counts, count: total } }: Quali
               ))}
             </ul>
           ) : (
-            <span>Разбивка недоступна</span>
+            <span>{qualityText.breakdownUnavailable}</span>
           )}
         </div>
       )}
       <a className="quality-link" href={getHashFromRoute({ mode: "analytics" })}>
-        Все результаты проекта <ArrowUpRight size={15} aria-hidden />
+        {qualityText.allProjectResults} <ArrowUpRight size={15} aria-hidden />
       </a>
     </section>
   );
@@ -305,14 +316,10 @@ function LaunchQueue({ config, notice, slice: { launches } }: QualityView) {
               setExpanded(false);
             }}
           />
-          Только со сбоями
+          {qualityText.withFailuresOnly}
         </label>
       </div>
-      {!recent.length && (
-        <p role="status">
-          {notice ?? "В выбранных запусках нет проваленных или сломанных тестов."}
-        </p>
-      )}
+      {!recent.length && <p role="status">{notice ?? qualityText.noFailedOrBrokenTests}</p>}
       {recent.slice(0, expanded ? undefined : rows).map((point) => {
         const counts = getCounts(point);
         const issues = pointValue(point, "issues");
@@ -349,7 +356,7 @@ function LaunchQueue({ config, notice, slice: { launches } }: QualityView) {
                 <small>
                   {formatTrendDate(point.createdAt)} ·{" "}
                   {config.shown("branch") && point.branch ? point.branch + " · " : ""}
-                  Результатов {formatCount(point.metrics.count)}
+                  {commonText.resultsCount} {formatCount(point.metrics.count)}
                 </small>
               </span>
             </a>
@@ -379,14 +386,14 @@ function LaunchQueue({ config, notice, slice: { launches } }: QualityView) {
               <a
                 className="quality-issue-link"
                 href={qualityLaunchHref(point.id, config.thql, true)}
-                aria-label={"Открыть сбои · " + point.name}
+                aria-label={qualityText.viewFailures + " " + point.name}
               >
-                Сбои · {issues}
+                {qualityText.failureCount} {issues}
                 <ArrowUpRight size={14} aria-hidden />
               </a>
             ) : (
               <a className="quality-link" href={launchHref(point.id)}>
-                Обзор <ArrowUpRight size={14} aria-hidden />
+                {commonText.overview} <ArrowUpRight size={14} aria-hidden />
               </a>
             )}
           </div>
@@ -394,7 +401,7 @@ function LaunchQueue({ config, notice, slice: { launches } }: QualityView) {
       })}
       {recent.length > rows && (
         <button type="button" className="quality-more" onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Свернуть" : "Показать все (" + recent.length + ")"}
+          {expanded ? commonText.collapse : qualityText.showAll + recent.length + ")"}
         </button>
       )}
     </section>

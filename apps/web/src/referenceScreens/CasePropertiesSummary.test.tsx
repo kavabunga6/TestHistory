@@ -2,7 +2,7 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import type { CaseProperties } from "../m1WorkspaceTypes.js";
 import { CasePropertiesSummary } from "./CasePropertiesSummary.js";
 import { casePropertyLabels } from "./casePropertyOptions.js";

@@ -10,6 +10,10 @@ import { dirname, join, resolve } from "node:path";
 
 type StoredObject = ArtifactObject & { updatedAt: string };
 
+// A provider may finish a timed-out PUT after DELETE first reports it missing.
+// Store an absolute deadline so restarting the process cannot extend the wait.
+export const interruptedWriteWindowMs = 15 * 60_000;
+
 export function createMemoryArtifactObjectStore(): ArtifactObjectStorePort {
   const objects = new Map<ArtifactStorageKey, StoredObject>();
   return {
@@ -75,6 +79,7 @@ export function createFileArtifactObjectStore(rootPath: string): ArtifactObjectS
     async headObject(key) {
       const paths = await objectPaths(root, key);
       const metadata = await readMetadata(paths.metadata, key);
+      if (!metadata || !(await isRegularFile(paths.body, metadata.storedBytes))) return undefined;
       return metadata;
     },
     async deleteObjects(keys) {
@@ -140,13 +145,13 @@ async function atomicWrite(path: string, body: Buffer) {
   }
 }
 
-async function isRegularFile(path: string) {
+async function isRegularFile(path: string, expectedBytes?: number) {
   try {
     const info = await lstat(path);
     if (info.isSymbolicLink()) {
       throw new Error("Artifact object path must not be a symbolic link");
     }
-    return info.isFile();
+    return info.isFile() && (expectedBytes === undefined || info.size === expectedBytes);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return false;

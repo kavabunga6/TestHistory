@@ -1,207 +1,162 @@
 import type { ArtifactDescriptor } from "@testhistory/artifacts";
 import type {
-  PersistentLaunch,
-  PersistentLaunchResult,
-  PersistentTestCase,
-  PersistentTestCaseHistoryVersion,
   Launch as DomainLaunch,
-  TestHistoryPersistence
+  TestHistoryPersistence,
+  TestHistoryRepositories
 } from "@testhistory/domain";
 import {
   createPostgresPersistence,
   type PostgresPersistenceConfig
 } from "./persistence/postgres.js";
-import { createAppStore, type AppStore, type Launch, type TestCaseRecord } from "./store.js";
-import { toUploadJob, toUploadSession } from "./storeMappers.js";
+import type { StartupProjection } from "./persistence/postgresStartup.js";
+import { createFileArtifactObjectStore } from "./artifactObjectStore.js";
+import { createS3ArtifactObjectStoreFromEnv } from "./s3ArtifactObjectStore.js";
+import { createAppStore, type AppStore } from "./store.js";
+import { countJob, isManifestOnlyJob, pendingJob, pendingSession } from "./launchSummary.js";
+export { hydrateTestCase } from "./storeMappers.js";
+import {
+  hydrateLaunch,
+  hydrateResult,
+  hydrateTestCase,
+  toApiLaunch,
+  toUploadChunk,
+  toUploadJob,
+  toUploadSession,
+  toUploadSessionFile
+} from "./storeMappers.js";
 
-export async function createPostgresAppStore(config: PostgresPersistenceConfig): Promise<AppStore> {
+export async function createPostgresAppStore(
+  config: PostgresPersistenceConfig,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<AppStore> {
   const persistence = await createPostgresPersistence(config);
-  return hydratePostgresAppStore(persistence);
+  try {
+    return await hydratePostgresAppStore(persistence, env);
+  } catch (error) {
+    await persistence.close?.();
+    throw error;
+  }
 }
 
 export async function hydratePostgresAppStore(
-  persistence: TestHistoryPersistence
+  persistence: TestHistoryPersistence & { readStartup?(sink: StartupProjection): Promise<void> },
+  env: NodeJS.ProcessEnv = process.env
 ): Promise<AppStore> {
   const store = createAppStore();
-  const projects = await persistence.repositories.projects.list();
-
-  for (const project of projects.items) {
-    store.projects.set(project.id, project);
-    const [launches, testCases] = await Promise.all([
-      persistence.repositories.launches.listByProject(project.id),
-      persistence.repositories.testCases.listByProject(project.id)
-    ]);
-    for (const persistentLaunch of launches.items) {
-      const [results, jobs, sessions] = await Promise.all([
-        persistence.repositories.launchResults.listByLaunch(persistentLaunch.id),
-        persistence.repositories.uploadJobs.listByLaunch(persistentLaunch.id),
-        persistence.repositories.uploadSessions.listByLaunch(persistentLaunch.id)
-      ]);
-      const launch = hydrateLaunch(persistentLaunch, results.items);
-      store.launches.set(launch.id, launch as unknown as DomainLaunch);
-      for (const job of jobs.items) {
-        store.uploadJobs.set(job.id, toUploadJob(job));
-      }
-      for (const session of sessions.items) {
-        store.uploadSessions.set(session.id, toUploadSession(session));
-      }
-    }
-    for (const testCase of testCases.items) {
-      const history = await persistence.repositories.testCaseHistory.listByTestCase(testCase.id);
-      store.testCases.set(testCase.id, hydrateTestCase(testCase, history.items));
-    }
-    const [muteEvents, dispositionEvents, securityEvents] = await Promise.all([
-      persistence.repositories.defectMuteAudit.listByProject(project.id),
-      persistence.repositories.defectDispositions.listByProject(project.id),
-      persistence.repositories.securityAudit.listByProject(project.id)
-    ]);
-    store.defectMuteAuditEvents.push(...muteEvents.items);
-    store.defectDispositionEvents.push(...dispositionEvents.items);
-    store.securityAuditEvents.push(...securityEvents.items);
-    const [testPlans, automationJobs, integrationDeliveries] = await Promise.all([
-      persistence.repositories.testPlans.listByProject(project.id),
-      persistence.repositories.automationJobs.listByProject(project.id),
-      persistence.repositories.integrationDeliveries.listByProject(project.id)
-    ]);
-    for (const plan of testPlans.items) {
-      store.testPlans.set(plan.id, plan);
-    }
-    for (const job of automationJobs.items) {
-      store.automationJobs.set(job.id, job);
-    }
-    for (const delivery of integrationDeliveries.items) {
-      store.integrationDeliveries.set(delivery.id, delivery);
-    }
+  if (persistence.readStartup) {
+    // Audits, plans, CI jobs, deliveries and cleanup rules use repositories on demand.
+    await persistence.readStartup(startupProjection(store));
+  } else {
+    await hydrateRepositoryStore(store, persistence.repositories);
   }
-
-  const [artifacts, cleanupRules] = await Promise.all([
-    persistence.repositories.artifacts.list(),
-    persistence.repositories.cleanupRules.listActive()
-  ]);
-  for (const artifact of artifacts.items) {
-    store.artifacts.set(artifact.id, artifact as unknown as ArtifactDescriptor);
+  for (const launch of store.launches.values()) {
+    const pipeline = toApiLaunch(launch).closePipeline;
+    if (!pipeline?.pendingUploads.length) continue;
+    pipeline.pendingUploads = pipeline.pendingUploads.flatMap((entry) => {
+      const session = store.uploadSessions.get(entry.id);
+      if (session?.launchId === launch.id) return pendingSession(session);
+      const job = store.uploadJobs.get(entry.id);
+      if (job?.launchId !== launch.id) return entry;
+      return isManifestOnlyJob(job) ? [] : pendingJob(job);
+    });
   }
-  for (const rule of cleanupRules) {
-    store.cleanupRules.set(rule.id, rule);
-  }
-
   return {
     ...store,
     driver: "postgres",
+    // PostgreSQL persists object keys. A fresh API process must resolve
+    // those keys against the same backing store as the process that wrote them.
+    artifactObjects:
+      createS3ArtifactObjectStoreFromEnv(env) ??
+      createFileArtifactObjectStore(
+        env.TESTHISTORY_ARTIFACT_DIR?.trim() || ".testhistory/postgres.objects"
+      ),
     repositories: persistence.repositories,
     health: persistence.health,
     transaction: persistence.transaction,
-    closePersistence: () => {
-      void persistence.close?.();
-    }
+    closePersistence: () => persistence.close?.()
   };
 }
 
-function hydrateLaunch(persistent: PersistentLaunch, results: PersistentLaunchResult[]): Launch {
-  const launch: Launch = {
-    id: persistent.id,
-    projectId: persistent.projectId,
-    name: persistent.name,
-    status: persistent.status,
-    createdAt: persistent.createdAt,
-    results: results.map(hydrateResult),
-    ...(persistent.branch !== undefined ? { branch: persistent.branch } : {}),
-    ...(persistent.commitSha !== undefined ? { commitSha: persistent.commitSha } : {}),
-    ...(persistent.buildNumber !== undefined ? { buildNumber: persistent.buildNumber } : {}),
-    ...(persistent.closedAt !== undefined ? { closedAt: persistent.closedAt } : {}),
-    ...(persistent.archivedAt !== undefined ? { archivedAt: persistent.archivedAt } : {}),
-    ...(persistent.failedAt !== undefined ? { failedAt: persistent.failedAt } : {})
-  };
-  if (persistent.closePipeline !== undefined) {
-    launch.closePipeline = {
-      ...persistent.closePipeline,
-      pendingUploads: persistent.closePipeline.pendingUploadIds.map((id) => ({
-        id,
-        kind: "job",
-        status: "unknown"
-      })),
-      summary: {
-        totalResults: results.length,
-        counters: { failed: 0, broken: 0, passed: 0, skipped: 0, unknown: 0 },
-        uploadJobs: {
-          total: 0,
-          queued: 0,
-          processing: 0,
-          completed: 0,
-          completedWithErrors: 0,
-          failed: 0,
-          receivedFiles: 0,
-          importedResults: 0,
-          duplicateResults: 0,
-          storedArtifacts: 0
-        },
-        processedTestCases: persistent.closePipeline.processedTestCases
-      }
-    };
-  }
-  return launch;
+function parent<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Missing parent in PostgreSQL startup snapshot");
+  return value;
 }
 
-function hydrateResult(result: PersistentLaunchResult): Launch["results"][number] {
-  const normalized = { ...result } as Record<string, unknown>;
-  for (const key of [
-    "id",
-    "launchId",
-    "projectId",
-    "resultUuid",
-    "source",
-    "createdAt",
-    "updatedAt",
-    "deletedAt",
-    "version"
-  ]) {
-    delete normalized[key];
-  }
-  return normalized as Launch["results"][number];
-}
-
-export function hydrateTestCase(
-  testCase: PersistentTestCase,
-  history: PersistentTestCaseHistoryVersion[]
-): TestCaseRecord {
+function startupProjection(store: AppStore): StartupProjection {
   return {
-    id: testCase.id,
-    projectId: testCase.projectId,
-    ...(testCase.manual ? { manual: true } : {}),
-    ...(testCase.automationId !== undefined ? { automationId: testCase.automationId } : {}),
-    ...(testCase.automationIds ? { automationIds: testCase.automationIds } : {}),
-    ...(testCase.editedFields !== undefined ? { editedFields: testCase.editedFields } : {}),
-    ...(testCase.previousWorkflowStatus !== undefined
-      ? { previousWorkflowStatus: testCase.previousWorkflowStatus }
-      : {}),
-    ...(testCase.precondition !== undefined ? { precondition: testCase.precondition } : {}),
-    ...(testCase.manualSteps !== undefined ? { manualSteps: testCase.manualSteps } : {}),
-    ...(testCase.caseProperties !== undefined ? { caseProperties: testCase.caseProperties } : {}),
-    ...(testCase.testRailImport ? { testRailImport: testCase.testRailImport } : {}),
-    ...(testCase.caseFiles !== undefined ? { caseFiles: testCase.caseFiles } : {}),
-    name: testCase.name,
-    workflowStatus: testCase.workflowStatus,
-    tags: testCase.tags,
-    customFields: testCase.customFields,
-    members: testCase.members,
-    links: testCase.links,
-    issues: testCase.issues,
-    testKeys: testCase.testKeys,
-    relations: testCase.relations,
-    historyVersions: history.map((version) => ({
-      launchId: version.launchId,
-      resultUuid: version.resultUuid,
-      status: version.status,
-      seenAt: version.seenAt,
-      ...(version.historyId !== undefined ? { historyId: version.historyId } : {})
-    })),
-    createdAt: testCase.createdAt,
-    updatedAt: testCase.updatedAt,
-    ...(testCase.allureId !== undefined ? { allureId: testCase.allureId } : {}),
-    ...(testCase.fullName !== undefined ? { fullName: testCase.fullName } : {}),
-    ...(testCase.layer !== undefined ? { layer: testCase.layer } : {}),
-    ...(testCase.description !== undefined ? { description: testCase.description } : {}),
-    ...(testCase.scenario !== undefined ? { scenario: testCase.scenario } : {}),
-    ...(testCase.expectedResult !== undefined ? { expectedResult: testCase.expectedResult } : {})
+    project: (project) => store.projects.set(project.id, project),
+    launch: (launch) => store.launches.set(launch.id, hydrateLaunch(launch) as DomainLaunch),
+    result(launchId, result) {
+      const launch = toApiLaunch(parent(store.launches.get(launchId)));
+      launch.results.push(result);
+      if (launch.closePipeline) {
+        const summary = launch.closePipeline.summary;
+        summary.totalResults++;
+        summary.counters[result.status]++;
+      }
+    },
+    job(job) {
+      const value = toUploadJob(job);
+      store.uploadJobs.set(job.id, value);
+      const pipeline = toApiLaunch(store.launches.get(job.launchId))?.closePipeline;
+      if (pipeline) countJob(pipeline.summary.uploadJobs, value);
+    },
+    session: (session) => store.uploadSessions.set(session.id, toUploadSession(session)),
+    file(sessionId, file) {
+      parent(store.uploadSessions.get(sessionId)).files.set(file.path, toUploadSessionFile(file));
+    },
+    chunk(sessionId, path, chunk) {
+      const file = parent(store.uploadSessions.get(sessionId)?.files.get(path));
+      file.chunks.set(chunk.index, toUploadChunk(chunk));
+    },
+    testCase: (testCase) => store.testCases.set(testCase.id, hydrateTestCase(testCase, [])),
+    caseFile(caseId, file) {
+      const testCase = parent(store.testCases.get(caseId));
+      (testCase.caseFiles ??= []).push(file);
+    },
+    history: (caseId, version) => parent(store.testCases.get(caseId)).historyVersions.push(version),
+    artifact: (artifact) =>
+      store.artifacts.set(artifact.id, artifact as unknown as ArtifactDescriptor)
   };
+}
+
+// Memory/file adapters used by import and compatibility tests have only the
+// repository interface. The PostgreSQL factory always supplies readStartup.
+async function hydrateRepositoryStore(store: AppStore, repositories: TestHistoryRepositories) {
+  const sink = startupProjection(store);
+  const projects = await repositories.projects.list();
+  for (const project of projects.items) {
+    sink.project(project);
+    const launches = await repositories.launches.listByProject(project.id);
+    for (const launch of launches.items) {
+      sink.launch(launch);
+      const results = await repositories.launchResults.listByLaunch(launch.id);
+      for (const result of results.items) sink.result(launch.id, hydrateResult(result));
+      const jobs = await repositories.uploadJobs.listByLaunch(launch.id);
+      for (const job of jobs.items) sink.job(job);
+      const sessions = await repositories.uploadSessions.listByLaunch(launch.id);
+      for (const session of sessions.items) sink.session(session);
+    }
+    const cases = await repositories.testCases.listByProject(project.id);
+    for (const testCase of cases.items) {
+      const history = await repositories.testCaseHistory.listByTestCase(testCase.id);
+      store.testCases.set(testCase.id, hydrateTestCase(testCase, history.items));
+    }
+    const mute = await repositories.defectMuteAudit.listByProject(project.id);
+    for (const event of mute.items) store.defectMuteAuditEvents.push(event);
+    const disposition = await repositories.defectDispositions.listByProject(project.id);
+    for (const event of disposition.items) store.defectDispositionEvents.push(event);
+    const security = await repositories.securityAudit.listByProject(project.id);
+    for (const event of security.items) store.securityAuditEvents.push(event);
+    const plans = await repositories.testPlans.listByProject(project.id);
+    for (const plan of plans.items) store.testPlans.set(plan.id, plan);
+    const jobs = await repositories.automationJobs.listByProject(project.id);
+    for (const job of jobs.items) store.automationJobs.set(job.id, job);
+    const deliveries = await repositories.integrationDeliveries.listByProject(project.id);
+    for (const delivery of deliveries.items) store.integrationDeliveries.set(delivery.id, delivery);
+  }
+  const artifacts = await repositories.artifacts.list();
+  artifacts.items.forEach(sink.artifact);
+  const rules = await repositories.cleanupRules.listActive();
+  for (const rule of rules) store.cleanupRules.set(rule.id, rule);
 }

@@ -1,0 +1,518 @@
+.launches-reference-step-tree {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  list-style: none;
+}
+
+.launches-reference-step-tree ol {
+  margin: 0;
+  padding-left: 0;
+  border-left: 0;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.launches-reference-step-tree li {
+  min-width: 0;
+}
+
+.launches-reference-step-tree details {
+  min-width: 0;
+}
+
+.launches-reference-step-tree summary {
+  width: 100%;
+  display: block;
+  cursor: pointer;
+  list-style: none;
+}
+
+.launches-reference-step-tree summary:focus-visible {
+  outline: 0;
+}
+
+.launches-reference-step-tree summary:focus-visible .launches-reference-step-row {
+  outline: 2px solid rgb(37 99 235 / 30%);
+  outline-offset: -2px;
+}
+
+.launches-reference-step-row {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 16px 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  border-bottom: 1px solid #e8ebef;
+  padding: 7px 16px 7px calc(16px + var(--launches-step-indent, 0px));
+  background: #ffffff;
+  color: #172033;
+  font-size: 14px;
+  line-height: 1.35;
+  transition: background-color 0.15s ease;
+}
+
+.launches-reference-step-row.is-failed {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.launches-reference-step-row.is-broken {
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.launches-reference-step-row:hover,
+.launches-reference-step-row.is-failed:hover,
+.launches-reference-step-row.is-broken:hover {
+  background: #f1f5f9;
+}
+
+.launches-reference-step-disclosure {
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #273142;
+}
+
+.launches-reference-step-disclosure.is-placeholder {
+  visibility: hidden;
+}
+
+.launches-reference-step-disclosure svg {
+  transition: transform 0.15s ease;
+}
+
+.launches-reference-step-tree details[open] > summary .launches-reference-step-disclosure svg {
+  transform: rotate(90deg);
+}
+
+.launches-reference-step-status {
+  display: inline-grid;
+  place-items: center;
+}
+
+.launches-reference-step-row strong {
+  min-width: 0;
+  color: #172033;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.launches-reference-step-row em {
+  min-width: 50px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  color: #687485;
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.launches-reference-step-row.is-failed em {
+  color: #687485;
+}
+
+.launches-reference-step-row.is-broken em {
+  color: #687485;
+}
+
+.launches-reference-attachments {
+  display: grid;
+  gap: 10px;
+}
+
+.launches-reference-attachments.compact {
+  gap: 0;
+  margin: 0;
+  padding-left: 0;
+  border-top: 0;
+  border-left: 0;
+}
+
+.launches-reference-attachments.compact .launches-reference-attachment {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  border-bottom: 1px solid #e8ebef;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.launches-reference-attachments.compact .launches-reference-attachment > summary {
+  min-height: 44px;
+  padding: 6px 16px 6px calc(48px + var(--launches-step-indent, 0px));
+}
+
+.launches-reference-attachments.compact .launches-reference-attachment > summary:hover {
+  background: #f1f5f9;
+}
+
+.launches-reference-attachment {
+  min-width: 0;
+  border: 1px solid #e3e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.launches-reference-attachment[open] {
+  border-color: #d5deeb;
+}
+
+.launches-reference-attachment > summary,
+.launches-reference-attachment > .launches-reference-attachment-heading {
+  min-width: 0;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: transparent;
+  color: #2c3548;
+  cursor: pointer;
+  list-style: none;
+}
+
+.launches-reference-attachment > summary:hover {
+  background: #f7f9fc;
+}
+
+.launches-reference-attachment > .launches-reference-attachment-heading {
+  cursor: default;
+}
+
+.launches-reference-attachment-unavailable {
+  min-width: 0;
+  color: #758194;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.launches-reference-attachment-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #eef2f8;
+  color: #5a6678;
+}
+
+.launches-reference-attachment-name {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.launches-reference-attachment-name strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #1d2939;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launches-reference-attachment-name small {
+  color: #6b7585;
+  font-size: 12px;
+}
+
+.launches-reference-attachment-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.launches-reference-attachment-tools > svg {
+  color: #98a2b3;
+  transition: transform 0.15s ease;
+}
+
+.launches-reference-attachment[open] .launches-reference-attachment-tools > svg {
+  transform: rotate(180deg);
+}
+
+.launches-reference-attachment-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.launches-reference-attachment-actions > button {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #d6deea;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #475569;
+}
+
+.launches-reference-attachment-actions > button svg {
+  display: block;
+}
+
+.launches-reference-attachment-actions > button:hover {
+  border-color: #9bb8f2;
+  background: #eef4ff;
+  color: #1d4ed8;
+}
+
+.launches-reference-attachments small,
+.launches-reference-muted {
+  color: #6b7585;
+  font-size: 12px;
+}
+
+.launches-reference-attachment-body {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #edf1f5;
+  padding: 12px;
+  background: #fbfcfe;
+}
+
+/* Text previews fill the full block width; media stays proportional. */
+.launches-reference-attachment-body .attachment-inline-preview {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+.launches-reference-attachment-body .attachment-inline-preview-state {
+  margin: 0;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.launches-reference-attachment-body .attachment-inline-preview:has(img),
+.launches-reference-attachment-body .attachment-inline-preview:has(video) {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.launches-reference-attachment-body .attachment-inline-preview pre {
+  width: 100%;
+  max-width: 100%;
+  max-height: 320px;
+}
+
+.launches-reference-attachment-body .attachment-inline-preview img,
+.launches-reference-attachment-body .attachment-inline-preview video {
+  max-width: 100%;
+  max-height: 440px;
+  height: auto;
+}
+
+.launches-reference-attachment-body pre {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  border-radius: 6px;
+  padding: 12px;
+  background: #101828;
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.launches-reference-attachment-body p {
+  margin: 0;
+  color: #536074;
+  font-size: 12px;
+}
+
+.launches-reference-attachment-preview {
+  display: grid;
+  gap: 8px;
+  color: #657083;
+  font-size: 13px;
+}
+
+.launches-reference-attachment-preview img,
+.launches-reference-attachment-preview video {
+  max-width: min(100%, 520px);
+  max-height: 360px;
+  border: 1px solid #dde5ef;
+  border-radius: 6px;
+  background: #f8fafc;
+  object-fit: contain;
+}
+
+.launches-reference-attachment-body dl,
+.launches-reference-attributes dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.launches-reference-attachment-body dl div,
+.launches-reference-attributes dl div {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(110px, 0.32fr) minmax(0, 1fr);
+  gap: 8px;
+  color: #536074;
+  font-size: 12px;
+}
+
+.launches-reference-attachment-body dt,
+.launches-reference-attachment-body dd,
+.launches-reference-attributes dt,
+.launches-reference-attributes dd {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launches-reference-attachment-body button:not(.attachment-inline-preview) {
+  width: fit-content;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #cdd5df;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: #ffffff;
+  color: #303642;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.launches-reference-attributes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  grid-auto-rows: minmax(112px, auto);
+  gap: 16px;
+}
+
+.launches-reference-fields-group {
+  min-width: 0;
+  min-height: 112px;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #dfe6ef;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.launches-reference-fields-group h5 {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  border-bottom: 1px solid #e8edf3;
+  padding: 0 16px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.launches-reference-attributes .launches-reference-fields-group dl {
+  gap: 0;
+}
+
+.launches-reference-attributes .launches-reference-fields-group dl div {
+  min-height: 46px;
+  grid-template-columns: minmax(120px, 0.34fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid #edf1f5;
+  padding: 8px 16px;
+  font-size: 13px;
+}
+
+.launches-reference-attributes .launches-reference-fields-group dl div:last-child {
+  border-bottom: 0;
+}
+
+.launches-reference-attributes .launches-reference-fields-group dt {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.launches-reference-attributes .launches-reference-fields-group dd {
+  overflow: visible;
+  color: #172033;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.launches-reference-fields-values {
+  min-height: 58px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.launches-reference-fields-values span,
+.launches-reference-fields-values a {
+  max-width: 100%;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #dce4ee;
+  border-radius: 999px;
+  padding: 0 10px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launches-reference-fields-values a {
+  border-color: #c7d7f5;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.launches-reference-fields-values a:hover,
+.launches-reference-fields-values a:focus-visible {
+  border-color: #93b4ee;
+  background: #dbeafe;
+  outline: 0;
+}

@@ -19,8 +19,4 @@ export function setRequestUserPrincipal(request: FastifyRequest, principal: User
   requestPrincipals.set(request, principal);
 }
 
-export function trustedHeaderAuthEnabled(): boolean {
-  return (
-    process.env.NODE_ENV !== "production" || process.env.TESTHISTORY_TRUSTED_HEADER_AUTH === "true"
-  );
-}
+export { trustedHeaderAuthEnabled } from "./projectAccess.js";

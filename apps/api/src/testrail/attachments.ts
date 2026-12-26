@@ -4,7 +4,7 @@ import {
   maxFiles,
   maxTotalBytes,
   mime
-} from "../routes/testCaseFiles.js";
+} from "../testManagement/limits.js";
 import { attachmentId, numeric, RailError, type TestRailReader } from "./client.js";
 
 type CaseAttachment = {

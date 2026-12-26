@@ -77,6 +77,7 @@
 .sidebar-project-name small {
   font-weight: 500;
   color: #afbfdb;
+  overflow-wrap: anywhere;
 }
 .sidebar .sidebar-project-name strong {
   display: -webkit-box;
@@ -182,7 +183,7 @@
 }
 .sidebar .auth-panel__actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(max(88px, 5.75em), 100%), 1fr));
   align-items: stretch;
   gap: 6px;
 }

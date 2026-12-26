@@ -1,3 +1,4 @@
+import { caseEditorText } from "../i18n/caseEditorText.js";
 import type { CaseLibraryContent } from "@testhistory/contracts";
 import type { CaseEditorProps, CaseFormData } from "./CaseEditor.js";
 import type { CaseFileInput } from "./CaseFiles.js";
@@ -158,17 +159,17 @@ export function applyLibraryTemplate(
     ? (content.caseProperties?.template ?? fallback ?? "steps")
     : (props.template ?? "steps");
   if (template === "text" && steps.length && content.manualSteps.length) {
-    return "Переключите сценарий на шаги, чтобы добавить действия к существующему тексту.";
+    return caseEditorText.switchScenarioStepsAddActions;
   }
   steps.push(...content.manualSteps);
   const scenario = steps.map((s) => s.action).join("\n");
   if (steps.length > 500 || scenario.length > 50000)
-    return "Не помещается в сценарий. Сократите число шагов или текст.";
+    return caseEditorText.contentExceedsScenarioLimitRemove;
   const existing = new Set(rows.map(([label]) => label.trim().normalize().toLowerCase()));
   const extra = Object.entries(content.customFields ?? {}).filter(
     ([key]) => !existing.has(key.trim().normalize().toLowerCase())
   );
-  if (extra.length + rows.length > 100) return "Вместе с шаблоном получится больше 100 полей.";
+  if (extra.length + rows.length > 100) return caseEditorText.applyingTemplateWouldExceedLimit;
   const tags = [
     ...new Set(
       [...data.tags.join(",").split(","), ...(content.tags ?? [])]

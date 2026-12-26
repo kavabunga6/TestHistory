@@ -1,3 +1,4 @@
+import { locale } from "../i18n/language.js";
 import type { ProjectLaunchTrendRead } from "./useProjectLaunchTrend.js";
 import { formatCount, formatDurationMilliseconds } from "./AnalyticsReferenceModel.js";
 import { getHashFromRoute } from "../workspaceRouting.js";
@@ -7,7 +8,7 @@ export type ChartMode = "rate" | "issues" | "duration";
 export const statuses = ["passed", "failed", "broken", "skipped", "unknown"] as const;
 export type Status = (typeof statuses)[number];
 export const issueQuery = 'status in ["failed", "broken"]';
-const decimal = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
 
 export function getCounts(point: LaunchPoint) {
   const { statusCounters: counts, count } = point.metrics;

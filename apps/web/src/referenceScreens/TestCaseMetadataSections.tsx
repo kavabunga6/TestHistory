@@ -1,8 +1,10 @@
+import { caseText } from "../i18n/caseText.js";
+import { commonText } from "../i18n/commonText.js";
 import type { TestResult } from "../m1Workspace.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
 import { CasePropertiesSummary } from "./CasePropertiesSummary.js";
 import { getResultDefectReferences } from "./ResultDefectReferences.js";
-import { isExternalUrl } from "./TestCaseDetailReferenceUtils.js";
+import { isExternalUrl } from "../resultFormatters.js";
 
 export function TestCaseMetadataSections({
   compact = false,
@@ -28,9 +30,9 @@ export function TestCaseMetadataSections({
         expanded={compact}
       />
       {!compact || result.tags.length > 0 ? (
-        <div className="tc-detail-reference-rail-card" role="group" aria-label="Теги">
+        <div className="tc-detail-reference-rail-card" role="group" aria-label={commonText.tags}>
           <RailSection
-            title="Теги"
+            title={commonText.tags}
             values={result.tags}
             variant="chips"
             onSelectValue={onFilterByTag}
@@ -38,23 +40,35 @@ export function TestCaseMetadataSections({
         </div>
       ) : null}
       {!compact || result.customFields.length > 0 ? (
-        <div className="tc-detail-reference-rail-card" role="group" aria-label="Кастомные поля">
+        <div
+          className="tc-detail-reference-rail-card"
+          role="group"
+          aria-label={caseText.customFields}
+        >
           <CustomFieldsRail result={result} />
         </div>
       ) : null}
       {!compact || result.testKeys.length > 0 ? (
-        <div className="tc-detail-reference-rail-card" role="group" aria-label="Ключи теста">
-          <RailSection title="Ключи теста" values={result.testKeys} variant="chips" />
+        <div
+          className="tc-detail-reference-rail-card"
+          role="group"
+          aria-label={commonText.testKeys}
+        >
+          <RailSection title={commonText.testKeys} values={result.testKeys} variant="chips" />
         </div>
       ) : null}
       {!compact || links.length > 0 ? (
-        <div className="tc-detail-reference-rail-card" role="group" aria-label="Ссылки">
-          <RailSection title="Ссылки" values={links} />
+        <div className="tc-detail-reference-rail-card" role="group" aria-label={commonText.links}>
+          <RailSection title={commonText.links} values={links} />
         </div>
       ) : null}
       {!compact || references.length > 0 ? (
-        <div className="tc-detail-reference-rail-card" role="group" aria-label="Дефекты и задачи">
-          <RailSection title="Дефекты и задачи" values={references} variant="chips" />
+        <div
+          className="tc-detail-reference-rail-card"
+          role="group"
+          aria-label={caseText.defectsAndIssues}
+        >
+          <RailSection title={caseText.defectsAndIssues} values={references} variant="chips" />
         </div>
       ) : null}
     </>
@@ -124,7 +138,7 @@ function CustomFieldsRail({ result }: { result: TestResult }) {
     <section
       className={`tc-detail-reference-rail-section rail-section--fields ${hasFields ? "" : "is-empty"}`}
     >
-      <h3>Кастомные поля</h3>
+      <h3>{caseText.customFields}</h3>
       {hasFields ? (
         <dl className="tc-detail-reference-field-list">
           {fields.map((field) => (

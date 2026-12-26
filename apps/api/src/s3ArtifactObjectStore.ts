@@ -15,6 +15,7 @@ import {
 } from "@aws-sdk/client-s3";
 
 const DELETE_BATCH_SIZE = 1_000;
+const STORAGE_REQUEST_TIMEOUT_MS = 60_000;
 
 export type S3ArtifactObjectStoreConfig = {
   bucket: string;
@@ -103,7 +104,8 @@ export function createS3ArtifactObjectStore(
           ContentLength: object.storedBytes,
           ...(object.contentType !== undefined ? { ContentType: object.contentType } : {}),
           Metadata: encodeMetadata(object)
-        })
+        }),
+        { abortSignal: AbortSignal.timeout(STORAGE_REQUEST_TIMEOUT_MS) }
       );
       return {
         key: object.key,
@@ -117,7 +119,8 @@ export function createS3ArtifactObjectStore(
       const normalizedKey = assertStorageKey(key);
       try {
         const response = await client.send(
-          new GetObjectCommand({ Bucket: bucket, Key: objectKey(prefix, normalizedKey) })
+          new GetObjectCommand({ Bucket: bucket, Key: objectKey(prefix, normalizedKey) }),
+          { abortSignal: AbortSignal.timeout(STORAGE_REQUEST_TIMEOUT_MS) }
         );
         if (response.Body === undefined) {
           throw new Error("S3 returned an artifact object without a body");
@@ -140,9 +143,11 @@ export function createS3ArtifactObjectStore(
       const normalizedKey = assertStorageKey(key);
       try {
         const response = await client.send(
-          new HeadObjectCommand({ Bucket: bucket, Key: objectKey(prefix, normalizedKey) })
+          new HeadObjectCommand({ Bucket: bucket, Key: objectKey(prefix, normalizedKey) }),
+          { abortSignal: AbortSignal.timeout(STORAGE_REQUEST_TIMEOUT_MS) }
         );
-        return decodeMetadata(normalizedKey, response.Metadata, response.LastModified);
+        const metadata = decodeMetadata(normalizedKey, response.Metadata, response.LastModified);
+        return { ...metadata, storedBytes: response.ContentLength ?? metadata.storedBytes };
       } catch (error) {
         if (isNotFound(error)) {
           return undefined;
@@ -169,13 +174,19 @@ export function createS3ArtifactObjectStore(
               Quiet: false,
               Objects: batch.map((key) => ({ Key: objectKey(prefix, key) }))
             }
-          })
+          }),
+          { abortSignal: AbortSignal.timeout(STORAGE_REQUEST_TIMEOUT_MS) }
         );
         const failed = new Set(
           (response.Errors ?? []).map((item) => stripPrefix(prefix, item.Key ?? ""))
         );
         if (failed.size > 0) {
           throw new Error(`S3 failed to delete ${failed.size} artifact object(s)`);
+        }
+        // Quiet is false, so an incomplete response cannot confirm the batch.
+        const confirmed = new Set((response.Deleted ?? []).map((item) => item.Key));
+        if (batch.some((key) => !confirmed.has(objectKey(prefix, key)))) {
+          throw new Error("S3 did not confirm deletion of every artifact object");
         }
         deleted.push(...batch);
       }

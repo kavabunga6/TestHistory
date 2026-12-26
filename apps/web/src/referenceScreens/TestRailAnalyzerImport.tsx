@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { importReportText } from "../i18n/importReportText.js";
+import { locale } from "../i18n/language.js";
+import { testRailText } from "../i18n/testRailText.js";
 import { useState } from "react";
 import type {
   TestRailAuthoringImportReport as AuthoringReport,
@@ -18,136 +22,136 @@ export type ImportIssue = Omit<TestRailJobIssue, "stage" | "batch"> & {
 };
 
 export const stageNames: Record<TestRailJobStage, string> = {
-  cases: "Кейсы, папки, шаги и вложения",
-  authoring: "Пользовательские поля, шаблоны и общие шаги",
-  runs: "Планы, прогоны и история результатов",
-  details: "Майлстоуны, пользователи и вложения результатов",
-  extras:
-    "Наборы, конфигурации, справочники, поля результатов, история правок и дополнительные вложения"
+  cases: importReportText.testCasesFoldersStepsAttachments,
+  authoring: importReportText.customFieldsTemplatesSharedSteps,
+  runs: importReportText.plansTestRunsResultHistory,
+  details: importReportText.milestonesUsersResultAttachments,
+  extras: importReportText.suitesConfigurationsReferenceDataResult
 };
 
 const caseCounts = {
-  processed: "Проверено кейсов",
-  created: "Создано",
-  updated: "Обновлено",
-  unchanged: "Без изменений",
-  conflicts: "Конфликты",
-  failed: "Ошибки",
-  skipped: "Пропущено",
-  files: "Вложения"
+  processed: importReportText.testCasesChecked,
+  created: testRailText.created,
+  updated: testRailText.updated,
+  unchanged: testRailText.unchanged,
+  conflicts: importReportText.conflicts,
+  failed: commonText.errors,
+  skipped: commonText.skippedCount,
+  files: commonText.attachments
 };
 export function groups(
-  report: GroupedReport | TestRailExtrasReport
+  report: GroupedReport | TestRailExtrasReport,
+  caseLabel = commonText.cases
 ): Record<string, TestRailImportCounts> {
   if ("suites" in report)
     return {
-      Наборы: report.suites,
-      "Базовые версии": report.baselines,
-      Разделы: report.sections,
-      "Группы прогонов": report.planEntries,
-      Конфигурации: report.configurations,
-      "Типы кейсов": report.caseTypes,
-      Приоритеты: report.priorities,
-      Статусы: report.statuses,
-      "Поля результатов": report.resultFields,
-      "Значения полей результатов": report.resultValues,
-      "Свойства кейсов": report.caseMetadata,
-      "Свойства прогонов": report.runMetadata,
-      "История правок кейсов": report.changes,
-      "Дополнительные вложения": report.files
+      [commonText.suites]: report.suites,
+      [commonText.baselines]: report.baselines,
+      [commonText.sections]: report.sections,
+      [commonText.testRunGroups]: report.planEntries,
+      [commonText.configurations]: report.configurations,
+      [commonText.testCaseTypes]: report.caseTypes,
+      [commonText.priorities]: report.priorities,
+      [commonText.statuses]: report.statuses,
+      [commonText.resultFields]: report.resultFields,
+      [commonText.resultFieldValues]: report.resultValues,
+      [commonText.testCaseProperties]: report.caseMetadata,
+      [importReportText.testRunProperties]: report.runMetadata,
+      [commonText.testCaseRevisionHistory]: report.changes,
+      [commonText.additionalAttachments]: report.files
     };
   if ("sharedSteps" in report)
     return {
-      Поля: report.fields,
-      Шаблоны: report.templates,
-      "Общие шаги": report.sharedSteps,
-      Кейсы: report.cases
+      [commonText.fields]: report.fields,
+      [commonText.templates]: report.templates,
+      [testRailText.sharedSteps]: report.sharedSteps,
+      [caseLabel]: report.cases
     };
   return "milestones" in report
     ? {
-        Майлстоуны: report.milestones,
-        Пользователи: report.users,
-        "Вложения результатов": report.files
+        [commonText.milestones]: report.milestones,
+        [commonText.users]: report.users,
+        [importReportText.resultAttachments]: report.files
       }
-    : { "Тест-планы": report.plans, Прогоны: report.runs, "Записи результатов": report.results };
+    : {
+        [commonText.testPlans]: report.plans,
+        [commonText.runs]: report.runs,
+        [testRailText.resultRecords]: report.results
+      };
 }
 export const issues: Record<string, string> = {
-  paused: "Задание приостановлено по запросу пользователя.",
-  interrupted: "Задание прервано. Данные подключения для него не сохранены.",
-  recovered: "Сервер автоматически продолжил задание с сохранённой позиции.",
-  access_revoked: "Доступ к проекту изменился. Для продолжения проверьте права на импорт.",
-  connection_unavailable:
-    "Не удалось расшифровать или проверить сохранённые данные подключения к TestRail.",
-  source_changed: "Состав проекта в TestRail изменился. Запустите новый предпросмотр.",
-  invalid_history: "Не удалось разобрать историю изменений кейса.",
-  invalid_suite: "Проверьте настройки набора в TestRail.",
-  invalid_configuration: "Проверьте конфигурации в TestRail.",
-  missing_suite: "Связанный набор не найден.",
-  missing_configuration: "Связанная конфигурация не найдена.",
-  "http-401": "Проверьте логин и ключ API в TestRail.",
-  local_changes: "Есть локальные изменения.",
-  invalid_case: "Проверьте поля кейса в TestRail.",
-  invalid_field: "Проверьте настройки поля в TestRail.",
-  catalog_changed: "Справочник изменился в ходе импорта. Повторите импорт с начала.",
-  authoring_unavailable:
-    "Эта версия TestRail или права доступа не позволяют прочитать справочники полей, шаблонов и общих шагов. Остальные данные обрабатываются отдельно.",
-  invalid_field_value: "Проверьте значение поля в TestRail.",
-  unsupported_field: "Тип поля не поддерживается.",
-  invalid_template: "Проверьте шаблон в TestRail.",
-  invalid_shared_step: "Проверьте общий шаг в TestRail.",
-  missing_template: "Шаблон кейса не найден.",
-  missing_field: "Поле кейса не найдено в справочнике.",
-  missing_shared_step: "Общий шаг не найден.",
-  scenario_changed: "Сценарий изменился. Сначала повторите импорт кейсов.",
-  ambiguous_step: "Не удалось однозначно определить место общего шага в сценарии.",
-  field_limit: "Превышено ограничение на количество полей.",
-  unsupported_steps: "Общие шаги недоступны. Проверьте версию TestRail и права доступа.",
-  invalid_section: "Не найден раздел кейса.",
-  shared_step_unavailable: "Не удалось получить общий шаг.",
-  save_failed: "Не удалось сохранить данные. Повторите импорт.",
-  deleted: "Кейс удалён в TestRail.",
-  duplicate: "Повторный ID в источнике.",
-  project_mismatch: "Запись относится к другому проекту.",
-  missing_case: "Кейс ещё не импортирован из этого проекта TestRail.",
-  no_linked_cases: "Нет связанных кейсов для переноса.",
-  source_removed: "В источнике отсутствуют ранее импортированные данные.",
-  unsupported_status: "Для статуса TestRail нет соответствующей оценки.",
-  custom_status: "Статус TestRail сохранён. Локальная оценка «Пропущен».",
-  active_filter: "Эта версия TestRail Server не позволяет отдельно проверить открытые прогоны.",
-  invalid_run: "Проверьте состав и данные прогона.",
-  invalid_result: "Проверьте данные результата в TestRail.",
-  invalid_plan: "Проверьте состав и данные тест-плана.",
-  invalid_user: "Проверьте данные пользователя в TestRail.",
-  invalid_milestone: "Проверьте данные и вложенность майлстоунов в TestRail.",
-  missing_milestone: "Связанный майлстоун не найден.",
-  missing_result: "Не удалось однозначно определить результат для вложения.",
-  attachments_skipped: "Остальные вложения теста пропущены из-за ошибки загрузки одного из файлов.",
-  unsupported_users:
-    "Справочник пользователей недоступен. Проверьте версию TestRail и права доступа.",
-  unsupported_attachments:
-    "Вложения результатов недоступны. Проверьте версию TestRail и права доступа.",
-  "attachment-conflict": "Вложение уже связано с другой записью.",
-  import_limit: "Превышено ограничение объёма импорта.",
-  "invalid-folder": "Проверьте названия и структуру разделов.",
-  "folder-too-long": "Путь к папке длиннее 200 символов.",
-  "invalid-step": "Проверьте заполнение шагов сценария.",
-  "missing-shared-step": "Не удалось раскрыть общий шаг.",
-  "scenario-too-long": "Сценарий превышает лимит шагов или длины текста.",
-  "invalid-attachment": "Проверьте данные вложения.",
-  "missing-attachment": "Вложение из шага отсутствует в списке файлов.",
-  "attachment-size": "Размер вложения не совпадает с заявленным или превышает 5 МиБ.",
-  "attachment-limit": "Допускается до 10 вложений, не более 5 МиБ на файл и 10 МиБ суммарно.",
-  "request-limit": "Превышен лимит обращений к TestRail.",
-  "row-limit": "Превышен лимит записей TestRail.",
-  "oversized-page": "Ответ TestRail слишком большой.",
-  "invalid-response": "Проверьте формат ответа TestRail.",
-  "http-403": "Нет доступа к данным в TestRail.",
-  "http-404": "Запись не найдена в TestRail.",
-  "http-429": "TestRail ограничил частоту запросов. Повторите позже.",
-  pagination: "Нарушена последовательность страниц TestRail.",
-  deadline: "Истекло время обработки. Повторите позже.",
-  timeout: "Истекло время ожидания ответа TestRail.",
-  connection: "Проверьте подключение к API TestRail."
+  paused: importReportText.userPausedJob,
+  interrupted: importReportText.jobWasInterruptedConnectionDetails,
+  recovered: importReportText.serverAutomaticallyResumedJobFrom,
+  access_revoked: importReportText.projectAccessChangedCheckImport,
+  connection_unavailable: importReportText.couldntDecryptOrVerifySaved,
+  source_changed: importReportText.contentsTestrailProjectHaveChanged,
+  invalid_history: importReportText.couldntParseTestCaseRevision,
+  invalid_suite: importReportText.checkSuiteSettingsTestrail,
+  invalid_configuration: importReportText.checkConfigurationsTestrail,
+  missing_suite: importReportText.linkedSuiteNotFound,
+  missing_configuration: importReportText.linkedConfigurationNotFound,
+  "http-401": importReportText.checkTestrailUsernameApiKey,
+  local_changes: importReportText.thereAreLocalChanges,
+  invalid_case: importReportText.checkTestCaseFieldsTestrail,
+  invalid_field: importReportText.checkFieldSettingsTestrail,
+  catalog_changed: importReportText.referenceDataChangedDuringImport,
+  authoring_unavailable: importReportText.testrailVersionOrPermissionsPrevent,
+  invalid_field_value: importReportText.checkFieldValueTestrail,
+  unsupported_field: importReportText.fieldTypeIsntSupported,
+  invalid_template: importReportText.checkTemplateTestrail,
+  invalid_shared_step: importReportText.checkSharedStepTestrail,
+  missing_template: importReportText.testCaseTemplateNotFound,
+  missing_field: importReportText.testCaseFieldNotFound,
+  missing_shared_step: importReportText.sharedStepNotFound,
+  scenario_changed: importReportText.scenarioChangedReimportTestCases,
+  ambiguous_step: importReportText.couldntDetermineExactlyWhereShared,
+  field_limit: importReportText.fieldCountLimitExceeded,
+  unsupported_steps: importReportText.sharedStepsAreUnavailableCheck,
+  invalid_section: importReportText.testCaseSectionNotFound,
+  shared_step_unavailable: importReportText.couldntRetrieveSharedStep,
+  save_failed: importReportText.couldntSaveDataRetryImport,
+  deleted: importReportText.testCaseWasDeletedTestrail,
+  duplicate: importReportText.duplicateIdSource,
+  project_mismatch: importReportText.recordBelongsDifferentProject,
+  missing_case: importReportText.testCaseHasntBeenImported,
+  no_linked_cases: importReportText.noLinkedTestCasesMigrate,
+  source_removed: importReportText.previouslyImportedDataMissingFrom,
+  unsupported_status: importReportText.noVerdictMatchesTestrailStatus,
+  custom_status: importReportText.testrailStatusSavedLocalVerdict,
+  active_filter: importReportText.versionTestrailServerDoesntSupport,
+  invalid_run: importReportText.checkTestsOtherDetailsTest,
+  invalid_result: importReportText.checkResultDetailsTestrail,
+  invalid_plan: importReportText.checkContentsDetailsTestPlan,
+  invalid_user: importReportText.checkUserDetailsTestrail,
+  invalid_milestone: importReportText.checkMilestoneDetailsHierarchyTestrail,
+  missing_milestone: importReportText.linkedMilestoneNotFound,
+  missing_result: importReportText.couldntDetermineWhichResultAttachment,
+  attachments_skipped: importReportText.oneFileFailedDownloadSo,
+  unsupported_users: importReportText.userDirectoryUnavailableCheckTestrail,
+  unsupported_attachments: importReportText.resultAttachmentsAreUnavailableCheck,
+  "attachment-conflict": importReportText.attachmentAlreadyLinkedAnotherRecord,
+  import_limit: importReportText.importSizeLimitExceeded,
+  "invalid-folder": importReportText.checkSectionNamesHierarchy,
+  "folder-too-long": importReportText.folderPathExceeds200Characters,
+  "invalid-step": importReportText.checkScenarioStepsAreFilled,
+  "missing-shared-step": importReportText.couldntExpandSharedStep,
+  "scenario-too-long": importReportText.scenarioExceedsStepCountOr,
+  "invalid-attachment": importReportText.checkTheAttachmentDetails,
+  "missing-attachment": importReportText.stepAttachmentMissingFromFile,
+  "attachment-size": importReportText.attachmentSizeDiffersFromReported,
+  "attachment-limit": importReportText.addUp10AttachmentsLimit,
+  "request-limit": importReportText.testrailRequestLimitExceeded,
+  "row-limit": importReportText.testrailRecordLimitExceeded,
+  "oversized-page": importReportText.testrailResponseTooLarge,
+  "invalid-response": importReportText.checkFormatTestrailResponse,
+  "http-403": importReportText.youDontHaveAccessData,
+  "http-404": importReportText.recordNotFoundTestrail,
+  "http-429": importReportText.testrailsRequestRateLimitWas,
+  pagination: importReportText.testrailReturnedPagesOutSequence,
+  deadline: importReportText.processingTimedOutTryAgain,
+  timeout: importReportText.timedOutWaitingResponseFrom,
+  connection: importReportText.checkConnectionTestrailApi
 };
 
 export function GroupedCounts({ report }: { report: GroupedReport }) {
@@ -157,14 +161,16 @@ export function GroupedCounts({ report }: { report: GroupedReport }) {
   const counts: Record<string, number> = {
     ...(details
       ? {
-          [preview ? "Привязать планов" : "Привязано планов"]: report.linkedPlans,
-          [preview ? "Привязать прогонов" : "Привязано прогонов"]: report.linkedRuns,
-          "Без связи": report.unlinked
+          [preview ? importReportText.plansToLink : importReportText.plansLinked]:
+            report.linkedPlans,
+          [preview ? importReportText.testRunsToLink : importReportText.testRunsLinked]:
+            report.linkedRuns,
+          [importReportText.unlinked]: report.unlinked
         }
-      : { "Кейсы без связи": report.missingCases }),
-    Конфликты: report.conflicts,
-    Ошибки: report.failed,
-    Пропущено: report.skipped
+      : { [importReportText.unlinkedTestCases]: report.missingCases }),
+    [importReportText.conflicts]: report.conflicts,
+    [commonText.errors]: report.failed,
+    [commonText.skippedCount]: report.skipped
   };
   return (
     <>
@@ -174,16 +180,16 @@ export function GroupedCounts({ report }: { report: GroupedReport }) {
             <strong>{title}</strong>
             <dl aria-label={title}>
               <div>
-                <dt>{preview ? "К созданию" : "Создано"}</dt>
-                <dd>{changes.created.toLocaleString("ru-RU")}</dd>
+                <dt>{preview ? importReportText.toCreate : testRailText.created}</dt>
+                <dd>{changes.created.toLocaleString(locale)}</dd>
               </div>
               <div>
-                <dt>{preview ? "К обновлению" : "Обновлено"}</dt>
-                <dd>{changes.updated.toLocaleString("ru-RU")}</dd>
+                <dt>{preview ? importReportText.toUpdate : testRailText.updated}</dt>
+                <dd>{changes.updated.toLocaleString(locale)}</dd>
               </div>
               <div>
-                <dt>Без изменений</dt>
-                <dd>{changes.unchanged.toLocaleString("ru-RU")}</dd>
+                <dt>{testRailText.unchanged}</dt>
+                <dd>{changes.unchanged.toLocaleString(locale)}</dd>
               </div>
             </dl>
           </div>
@@ -193,20 +199,15 @@ export function GroupedCounts({ report }: { report: GroupedReport }) {
         {Object.entries(counts).map(([label, count]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{count.toLocaleString("ru-RU")}</dd>
+            <dd>{count.toLocaleString(locale)}</dd>
           </div>
         ))}
       </dl>
-      {details && report.unlinked > 0 && (
-        <p>
-          Проверьте, все ли планы, прогоны и результаты перенесены из этого проекта TestRail.
-          Повторите импорт после восстановления недостающих связей.
-        </p>
-      )}
+      {details && report.unlinked > 0 && <p>{importReportText.makeSureAllPlansTest}</p>}
       {!details && report.missingCases > 0 && (
         <p>
-          {!authoring && "Проверки без связи с кейсом пропускаются. "}Импортируйте недостающие кейсы
-          из этого же проекта TestRail и повторите перенос.
+          {!authoring && importReportText.testsWithoutLinkedTestCase + " "}
+          {importReportText.importMissingTestCasesFrom}
         </p>
       )}
     </>
@@ -216,19 +217,19 @@ export function GroupedCounts({ report }: { report: GroupedReport }) {
 export function CaseCounts({ report }: { report: CaseReport }) {
   const preview = report.mode === "preview";
   const labels = preview
-    ? { ...caseCounts, created: "К созданию", updated: "К обновлению" }
+    ? { ...caseCounts, created: importReportText.toCreate, updated: importReportText.toUpdate }
     : caseCounts;
   return (
     <dl>
       {(Object.keys(labels) as (keyof typeof caseCounts)[]).map((key) => (
         <div key={key}>
           <dt>{labels[key]}</dt>
-          <dd>{report[key].toLocaleString("ru-RU")}</dd>
+          <dd>{report[key].toLocaleString(locale)}</dd>
         </div>
       ))}
       <div>
-        <dt>{preview ? "Папки к изменению" : "Изменено папок"}</dt>
-        <dd>{(report.folders ?? 0).toLocaleString("ru-RU")}</dd>
+        <dt>{preview ? testRailText.foldersToUpdate : testRailText.foldersUpdated}</dt>
+        <dd>{(report.folders ?? 0).toLocaleString(locale)}</dd>
       </div>
     </dl>
   );
@@ -250,30 +251,29 @@ function issueLabel({
   groupId
 }: ImportIssue) {
   const parts = [];
-  if (suiteId) parts.push("Набор #" + suiteId);
-  if (sectionId) parts.push("Раздел #" + sectionId);
-  if (groupId) parts.push("Конфигурации #" + groupId);
-  if (fieldId) parts.push("Поле #" + fieldId);
-  if (templateId) parts.push("Шаблон #" + templateId);
-  if (sharedStepId) parts.push("Общий шаг #" + sharedStepId);
-  if (userId) parts.push("Пользователь #" + userId);
-  if (milestoneId) parts.push("Майлстоун #" + milestoneId);
-  if (planId) parts.push("План #" + planId);
-  if (runId) parts.push("Прогон #" + runId);
+  if (suiteId) parts.push(importReportText.suite + suiteId);
+  if (sectionId) parts.push(importReportText.section + sectionId);
+  if (groupId) parts.push(importReportText.configurationGroup + groupId);
+  if (fieldId) parts.push(importReportText.field + fieldId);
+  if (templateId) parts.push(importReportText.template + templateId);
+  if (sharedStepId) parts.push(importReportText.sharedStep + sharedStepId);
+  if (userId) parts.push(importReportText.user + userId);
+  if (milestoneId) parts.push(importReportText.milestone + milestoneId);
+  if (planId) parts.push(importReportText.plan + planId);
+  if (runId) parts.push(importReportText.testRun + runId);
   if (caseId) parts.push("C" + caseId);
   if (testId) parts.push("T" + testId);
-  if (resultId) parts.push("Результат #" + resultId);
+  if (resultId) parts.push(commonText.resultNumber + resultId);
   return parts.length ? <strong>{parts.join(" · ")} · </strong> : null;
 }
 
 export function issueMessage(reason: string, details: boolean) {
   if (details && reason === "attachment-size")
-    return "Размер вложения не совпадает с заявленным или превышает 2 МиБ.";
-  if (details && reason === "attachment-limit")
-    return "Превышено ограничение на число или объём вложений результата.";
+    return importReportText.attachmentSizeDiffersFromReportedLabel;
+  if (details && reason === "attachment-limit") return importReportText.numberOrTotalSizeResult;
   return Object.hasOwn(issues, reason)
     ? issues[reason]
-    : "Не удалось обработать данные. Проверьте доступ к TestRail и повторите попытку.";
+    : importReportText.couldntProcessDataCheckAccess;
 }
 
 const pageSize = 25;
@@ -294,7 +294,9 @@ export function IssueList({
       <ul
         className="rail-issues"
         aria-labelledby={toggleId}
-        aria-label={stage && !toggleId ? "Замечания · " + stageNames[stage] : undefined}
+        aria-label={
+          stage && !toggleId ? importReportText.warnings + " " + stageNames[stage] : undefined
+        }
         tabIndex={items.length > 1 ? 0 : undefined}
       >
         {items.slice(0, limit).map((issue, i) => (
@@ -303,7 +305,11 @@ export function IssueList({
             {issueMessage(issue.reason, (stage ?? issue.stage) === "details")}
             <p>
               {!stage && issue.stage && <>{stageNames[issue.stage]} · </>}
-              {issue.batch !== undefined && <>Пакет {issue.batch} · </>}
+              {issue.batch !== undefined && (
+                <>
+                  {importReportText.batch} {issue.batch} ·{" "}
+                </>
+              )}
               <code>{issue.reason}</code>
             </p>
           </li>
@@ -315,7 +321,7 @@ export function IssueList({
           className={toggleId ? "rail-scope-toggle" : "project-settings__button"}
           onClick={() => setLimit((current) => current + pageSize)}
         >
-          Показать ещё {Math.min(pageSize, items.length - limit)}
+          {commonText.showMore} {Math.min(pageSize, items.length - limit)}
         </button>
       )}
     </>

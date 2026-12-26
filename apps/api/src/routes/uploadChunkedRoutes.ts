@@ -1,14 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
 import type { FastifyInstance } from "fastify";
-import {
-  type AppStore,
-  type Launch,
-  type UploadSession,
-  type UploadSessionFile
-} from "../store.js";
-import { toPersistentUploadJob, toPersistentUploadSession } from "../storeMappers.js";
-import { authorizeProjectMutation } from "./project-auth.js";
+import type { AppStore, UploadSession, UploadSessionFile } from "../store.js";
 
 import { ensureLaunchAcceptsUploads } from "./uploadCore.js";
 import {
@@ -17,26 +10,15 @@ import {
   serializeUploadJob,
   serializeUploadSession
 } from "./uploadSerialization.js";
-import { enqueueChunkedSessionJob } from "./uploadAllureCtl.js";
-import { authorizeArchiveStatusRead } from "./uploadArchiveAuth.js";
+import { completeUpload, writeChunk, type ChunkRequest } from "./uploadChunkCommands.js";
+import { resolveUploadAccess, runRequestedUploadSession } from "./uploadSessionAccess.js";
+import { findUploadJob, insertUploadSession } from "./uploadSessionStore.js";
 import {
-  decodeChunk,
-  expireSessionIfNeeded,
-  getIncompleteFiles,
   normalizeChunkedUploadFiles,
-  normalizeOptionalChunkedPath,
-  persistUploadChunk,
-  deleteUploadChunk,
-  refreshUploadSessionCounters,
-  resolveSessionFile,
+  sum,
   validateChunkedUploadFiles
-} from "./uploadChunked.js";
-import { sha256, sum } from "./uploadCore.js";
-import {
-  uploadWriteRoles,
-  type ChunkEncoding,
-  type ChunkedUploadFileInput
-} from "./uploadTypes.js";
+} from "./uploadChunkValidation.js";
+import type { ChunkedUploadFileInput } from "./uploadTypes.js";
 
 export async function registerUploadChunkedRoutes(app: FastifyInstance, store: AppStore) {
   app.get<{ Params: { uploadId: string } }>(
@@ -58,34 +40,24 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
       }
     },
     async (request, reply) => {
-      const session = store.uploadSessions.get(request.params.uploadId);
-      if (session !== undefined) {
-        const launch = store.launches.get(session.launchId) as Launch | undefined;
-        if (launch === undefined) {
-          return reply.code(404).send({ message: "Launch not found" });
-        }
-        const denial = authorizeArchiveStatusRead(store, request, launch.projectId);
-        if (denial !== undefined) {
-          return reply.code(403).send(denial);
-        }
-        expireSessionIfNeeded(session, store.artifactObjects);
-        return buildSessionIngestionStatus(store, session);
-      }
-
-      const job = store.uploadJobs.get(request.params.uploadId);
+      const { uploadId } = request.params;
+      const job = store.uploadSessions.has(uploadId)
+        ? undefined
+        : await findUploadJob(store, uploadId);
       if (job !== undefined) {
-        const launch = store.launches.get(job.launchId) as Launch | undefined;
-        if (launch === undefined) {
-          return reply.code(404).send({ message: "Launch not found" });
-        }
-        const denial = authorizeArchiveStatusRead(store, request, launch.projectId);
-        if (denial !== undefined) {
-          return reply.code(403).send(denial);
-        }
+        const access = resolveUploadAccess(store, request, job.launchId, "read");
+        if (!access.launch) return reply.code(access.code).send(access.body);
         return buildJobIngestionStatus(store, job);
       }
 
-      return reply.code(404).send({ message: "Upload status not found" });
+      const current = await runRequestedUploadSession(
+        store,
+        request,
+        undefined,
+        "Upload status not found"
+      );
+      if ("code" in current) return reply.code(current.code).send(current.body);
+      return buildSessionIngestionStatus(store, current.session);
     }
   );
 
@@ -130,24 +102,9 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
       }
     },
     async (request, reply) => {
-      const launch = store.launches.get(request.params.launchId) as Launch | undefined;
-      if (!launch) {
-        return reply.code(404).send({ message: "Launch not found" });
-      }
-      const project = store.projects.get(launch.projectId);
-      if (project === undefined) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-      const authDenial = authorizeProjectMutation(
-        request,
-        project,
-        "uploads:write",
-        uploadWriteRoles,
-        "Actor role is not allowed to upload launch results"
-      );
-      if (authDenial !== undefined) {
-        return reply.code(403).send(authDenial);
-      }
+      const access = resolveUploadAccess(store, request, request.params.launchId, "write");
+      if (!access.launch) return reply.code(access.code).send(access.body);
+      const { launch } = access;
       const uploadStateError = ensureLaunchAcceptsUploads(launch);
       if (uploadStateError !== undefined) {
         return reply.code(409).send(uploadStateError);
@@ -192,9 +149,8 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
           Date.parse(now) + policy.uploadSessionTtlMinutes * 60 * 1000
         ).toISOString()
       };
-      store.uploadSessions.set(session.id, session);
-      if (store.driver === "postgres") {
-        await store.repositories.uploadSessions.save(toPersistentUploadSession(session));
+      if (!(await insertUploadSession(store, session))) {
+        return reply.code(409).send({ message: "Launch no longer accepts uploads" });
       }
 
       return reply.code(201).send(serializeUploadSession(session));
@@ -203,7 +159,7 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
 
   app.put<{
     Params: { uploadId: string; index: string };
-    Body: { content: string; path?: string; contentEncoding?: ChunkEncoding; sha256?: string };
+    Body: ChunkRequest;
   }>(
     "/api/v1/uploads/:uploadId/chunks/:index",
     {
@@ -230,95 +186,20 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
       }
     },
     async (request, reply) => {
-      const session = store.uploadSessions.get(request.params.uploadId);
-      if (!session) {
-        return reply.code(404).send({ message: "Upload session not found" });
-      }
+      const change = await runRequestedUploadSession(
+        store,
+        request,
+        writeChunk(store, Number(request.params.index), request.body)
+      );
+      if ("code" in change) return reply.code(change.code).send(change.body);
+      const { session, error } = change;
+      if (error) return reply.code(error.code).send(error.body);
       if (session.status !== "open") {
-        return reply.code(409).send({ message: `Upload session is ${session.status}` });
-      }
-      const launch = store.launches.get(session.launchId) as Launch | undefined;
-      if (!launch) {
-        return reply.code(404).send({ message: "Launch not found" });
-      }
-      const uploadStateError = ensureLaunchAcceptsUploads(launch);
-      if (uploadStateError !== undefined) {
-        return reply.code(409).send(uploadStateError);
-      }
-      if (expireSessionIfNeeded(session, store.artifactObjects)) {
-        return reply
-          .code(409)
-          .send({ message: "Upload session is expired", session: serializeUploadSession(session) });
-      }
-
-      const chunkIndex = Number(request.params.index);
-      const requestedPath = normalizeOptionalChunkedPath(request.body.path);
-      if (requestedPath === false) {
-        return reply.code(400).send({ message: "Chunk path must be a safe relative path" });
-      }
-      const fileState = resolveSessionFile(session, requestedPath);
-      if (fileState === undefined) {
-        return reply.code(400).send({ message: "Chunk path does not match this upload session" });
-      }
-      if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= fileState.totalChunks) {
-        return reply.code(400).send({ message: "Chunk index is out of range" });
-      }
-
-      const policy = defaultArtifactPolicy();
-      const decoded = decodeChunk(request.body.content, request.body.contentEncoding ?? "utf8");
-      if (decoded.byteLength > policy.chunkBytes) {
-        return reply
-          .code(413)
-          .send({ message: `Chunk exceeds max chunk size of ${policy.chunkBytes} bytes` });
-      }
-      if (request.body.sha256 !== undefined && sha256(decoded) !== request.body.sha256) {
-        return reply.code(400).send({ message: "Chunk checksum mismatch" });
-      }
-
-      const existing = fileState.chunks.get(chunkIndex);
-      if (existing !== undefined) {
-        if (existing.sha256 !== sha256(decoded) || existing.bytes !== decoded.byteLength) {
-          return reply.code(409).send({ message: "Chunk already received with different content" });
-        }
-        return serializeUploadSession(session);
-      }
-
-      const nextFileBytes = fileState.receivedBytes + decoded.byteLength;
-      if (fileState.totalBytes !== undefined && nextFileBytes > fileState.totalBytes) {
-        return reply
-          .code(413)
-          .send({ message: `Received bytes exceed declared total for ${fileState.path}` });
-      }
-      if (session.receivedBytes + decoded.byteLength > policy.maxUploadSessionBytes) {
-        return reply.code(413).send({
-          message: `Upload session exceeds max size of ${policy.maxUploadSessionBytes} bytes`
+        return reply.code(409).send({
+          message: `Upload session is ${session.status}`,
+          session: serializeUploadSession(session)
         });
       }
-
-      const chunkPayload = await persistUploadChunk(store, session, fileState, chunkIndex, decoded);
-      const concurrentExisting = fileState.chunks.get(chunkIndex);
-      if (concurrentExisting !== undefined) {
-        await deleteUploadChunk(chunkPayload, store.artifactObjects);
-        if (
-          concurrentExisting.sha256 !== chunkPayload.sha256 ||
-          concurrentExisting.bytes !== chunkPayload.bytes
-        ) {
-          return reply.code(409).send({ message: "Chunk already received with different content" });
-        }
-        refreshUploadSessionCounters(session);
-        session.updatedAt = new Date().toISOString();
-        if (store.driver === "postgres") {
-          await store.repositories.uploadSessions.save(toPersistentUploadSession(session));
-        }
-        return serializeUploadSession(session);
-      }
-      fileState.chunks.set(chunkIndex, chunkPayload);
-      refreshUploadSessionCounters(session);
-      session.updatedAt = new Date().toISOString();
-      if (store.driver === "postgres") {
-        await store.repositories.uploadSessions.save(toPersistentUploadSession(session));
-      }
-
       return serializeUploadSession(session);
     }
   );
@@ -336,12 +217,9 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
       }
     },
     async (request, reply) => {
-      const session = store.uploadSessions.get(request.params.uploadId);
-      if (!session) {
-        return reply.code(404).send({ message: "Upload session not found" });
-      }
-      expireSessionIfNeeded(session, store.artifactObjects);
-      return serializeUploadSession(session);
+      const change = await runRequestedUploadSession(store, request);
+      if ("code" in change) return reply.code(change.code).send(change.body);
+      return serializeUploadSession(change.session);
     }
   );
 
@@ -358,45 +236,19 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
       }
     },
     async (request, reply) => {
-      const session = store.uploadSessions.get(request.params.uploadId);
-      if (!session) {
-        return reply.code(404).send({ message: "Upload session not found" });
-      }
-      if (session.status !== "open") {
-        return reply.code(409).send({ message: `Upload session is ${session.status}` });
-      }
-      if (expireSessionIfNeeded(session, store.artifactObjects)) {
-        return reply
-          .code(409)
-          .send({ message: "Upload session is expired", session: serializeUploadSession(session) });
-      }
-      const incomplete = getIncompleteFiles(session);
-      if (incomplete.length > 0) {
-        return reply.code(409).send({
-          message: "Upload session is incomplete",
-          missing: incomplete,
+      const change = await runRequestedUploadSession(store, request, completeUpload(store));
+      if ("code" in change) return reply.code(change.code).send(change.body);
+      const { session, job, error } = change;
+      if (error) {
+        return reply.code(error.code).send({
+          ...error.body,
           session: serializeUploadSession(session)
         });
       }
-      const launch = store.launches.get(session.launchId) as Launch | undefined;
-      if (!launch) {
-        return reply.code(404).send({ message: "Launch not found" });
-      }
-      const uploadStateError = ensureLaunchAcceptsUploads(launch);
-      if (uploadStateError !== undefined) {
-        return reply.code(409).send(uploadStateError);
-      }
-
-      session.status = "completed";
-      session.updatedAt = new Date().toISOString();
-      session.closedAt = new Date().toISOString();
-      const job = enqueueChunkedSessionJob(store, session);
-      session.completedJobId = job.id;
-      session.updatedAt = new Date().toISOString();
-      if (store.driver === "postgres") {
-        await store.transaction(async (repositories) => {
-          await repositories.uploadSessions.save(toPersistentUploadSession(session));
-          await repositories.uploadJobs.save(toPersistentUploadJob(job));
+      if (!job) {
+        return reply.code(409).send({
+          message: `Upload session is ${session.status}`,
+          session: serializeUploadSession(session)
         });
       }
 

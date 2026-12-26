@@ -1,19 +1,20 @@
+import { statusText } from "../i18n/statusText.js";
+import { commonText } from "../i18n/commonText.js";
+import { resultText } from "../i18n/resultText.js";
+import type { LaunchListItem } from "../m1Workspace.js";
+import { formatStatus } from "../resultStatus.js";
+import { isResultQuarantined } from "../resultQuarantine.js";
 import { AlertCircle, ArrowDown, ArrowUpRight, ChevronRight, LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { ScenarioStep, TestResult } from "../m1Workspace.js";
 import { resolveIssueTrackerLink } from "../projectSettings.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
-import {
-  formatHistoryDate,
-  formatSeverity,
-  formatStatus,
-  isExternalUrl
-} from "./LaunchesReferenceFormatters.js";
+import { formatHistoryDate, isExternalUrl } from "../resultFormatters.js";
+import { formatSeverity } from "./LaunchesReferenceFormatters.js";
 import {
   getDefectValues,
   getQuarantineSummary,
-  isResultQuarantined,
   parseResultReportTab,
   type ResultReportTab
 } from "./LaunchesReferenceModel.js";
@@ -37,6 +38,7 @@ import "./LaunchesResultReport.css";
 import "./LaunchesResultReportPolish.css";
 import "./LaunchesResultDiagnostics.css";
 export function ResultReport({
+  launch,
   integrationProviders = [],
   onFilterByTag,
   onSelectResult,
@@ -47,6 +49,7 @@ export function ResultReport({
   routeTab,
   result
 }: {
+  launch?: LaunchListItem | undefined;
   integrationProviders?: IntegrationLinkProvider[] | undefined;
   onFilterByTag?: ((tag: string) => void) | undefined;
   onSelectResult: OpenHistoricalResult | undefined;
@@ -63,8 +66,8 @@ export function ResultReport({
   const testCaseId = result.testCaseId?.trim();
   const isQuarantined = isResultQuarantined(result);
   const quarantineActionHint = isQuarantined
-    ? "Вернуть только этот результат из карантина. Он снова будет учитываться в аналитике."
-    : "Поместить только этот результат в карантин. Он перестанет учитываться в аналитике.";
+    ? resultText.removeOnlyResultFromQuarantine
+    : resultText.quarantineOnlyResultWillBe;
   useEffect(() => {
     setActiveResultTab(parseResultReportTab(routeTab));
   }, [result.id, routeTab]);
@@ -77,7 +80,7 @@ export function ResultReport({
   return (
     <section
       className="launches-reference-result-report"
-      aria-label={`Отчет результата ${result.name}`}
+      aria-label={resultText.reportForResult(result.name)}
     >
       <div className="launches-reference-result-title">
         <div className="launches-reference-result-heading">
@@ -101,7 +104,7 @@ export function ResultReport({
                 onClick={() => onToggleMuteResult(result.id)}
               >
                 <LockKeyhole size={15} />
-                <span>{isQuarantined ? "Вернуть" : "В карантин"}</span>
+                <span>{isQuarantined ? commonText.restore : commonText.quarantineResult}</span>
               </button>
             ) : null}
           </div>
@@ -115,15 +118,15 @@ export function ResultReport({
                 <button
                   className="launches-reference-result-case-link"
                   type="button"
-                  title={`Открыть тест-кейс ${testCaseId}`}
+                  title={resultText.openTestCase(testCaseId)}
                   onClick={() => onOpenTestCase(testCaseId)}
                 >
-                  Тест-кейс: <strong>{testCaseId}</strong>
+                  {resultText.testCase} <strong>{testCaseId}</strong>
                   <ArrowUpRight aria-hidden="true" size={14} />
                 </button>
               ) : (
                 <span className="launches-reference-result-case-id" title={testCaseId}>
-                  Тест-кейс: {testCaseId}
+                  {resultText.testCase} {testCaseId}
                 </span>
               )
             ) : null}
@@ -142,22 +145,28 @@ export function ResultReport({
                 onOpenTab?.("fields");
               }}
             >
-              Данные и связи <ChevronRight aria-hidden="true" size={14} />
+              {resultText.detailsAndLinks} <ChevronRight aria-hidden="true" size={14} />
             </button>
           </div>
           <div
             className="launches-reference-result-context"
-            aria-label="Ключевые данные результата"
+            aria-label={resultText.keyResultDetails}
           >
-            <span>Слой: {result.layer}</span>
-            <span>Серьезность: {formatSeverity(result.severity)}</span>
+            <span>
+              {resultText.layer} {result.layer}
+            </span>
+            <span>
+              {resultText.severityLabel} {formatSeverity(result.severity)}
+            </span>
             {result.tags.slice(0, 2).map((tag) => (
-              <span key={tag} title={`Тег: ${tag}`}>
+              <span key={tag} title={resultText.tag(tag)}>
                 {tag}
               </span>
             ))}
             {result.tags.length > 2 ? (
-              <span title={result.tags.slice(2).join(", ")}>+{result.tags.length - 2} тега</span>
+              <span title={result.tags.slice(2).join(", ")}>
+                +{result.tags.length - 2} {resultText.more}
+              </span>
             ) : null}
           </div>
         </div>
@@ -185,7 +194,9 @@ export function ResultReport({
         <ResultHistoryTab result={result} onSelectResult={onSelectResult} />
       ) : null}
       {activeResultTab === "retries" ? <ResultRetriesTab result={result} /> : null}
-      {activeResultTab === "attachments" ? <ResultAttachmentsTab result={result} /> : null}
+      {activeResultTab === "attachments" ? (
+        <ResultAttachmentsTab result={result} launch={launch} />
+      ) : null}
       {activeResultTab === "quarantine" ? <ResultQuarantineTab result={result} /> : null}
       {activeResultTab === "defects" ? (
         <ResultDefectsTab
@@ -237,30 +248,34 @@ function ResultOverviewTab({
         ) : null}
         {hasFailedStep ? (
           <button className="launches-reference-jump-failure" onClick={jumpToFailure} type="button">
-            <ArrowDown aria-hidden="true" size={15} />К шагу с ошибкой
+            <ArrowDown aria-hidden="true" size={15} />
+            {resultText.goStepError}
           </button>
         ) : null}
         <ScenarioSection result={result} />
       </div>
       <aside className="launches-reference-result-rail">
         <RailSection
-          title="Данные результата"
-          values={[`Слой: ${result.layer}`, `Серьезность: ${formatSeverity(result.severity)}`]}
+          title={resultText.resultDetails}
+          values={[
+            resultText.layerWithValue(result.layer),
+            resultText.severityWithValue(formatSeverity(result.severity))
+          ]}
         />
         <section>
           <HistoryRail result={result} onSelectResult={onSelectResult} />
         </section>
-        <RailSection title="Теги" values={result.tags} onSelectValue={onFilterByTag} />
+        <RailSection title={commonText.tags} values={result.tags} onSelectValue={onFilterByTag} />
         <RailSection
-          title="Параметры"
+          title={commonText.parameters}
           values={(result.parameters ?? []).map(
             (parameter) => `${parameter.name}: ${parameter.masked ? "[redacted]" : parameter.value}`
           )}
         />
-        <RailSection title="Ключи теста" values={result.testKeys} />
-        <RailSection title="Ссылки" values={result.linkDetails ?? result.links} />
+        <RailSection title={commonText.testKeys} values={result.testKeys} />
+        <RailSection title={commonText.links} values={result.linkDetails ?? result.links} />
         <RailSection
-          title="Дефекты"
+          title={commonText.defects}
           values={getDefectValues(result).map((value) => {
             const url = result.issues.includes(value)
               ? resolveIssueTrackerLink(integrationProviders, value)
@@ -269,7 +284,7 @@ function ResultOverviewTab({
           })}
         />
         <RailSection
-          title="Карантин"
+          title={statusText.quarantine.label}
           values={
             isResultQuarantined(result) && quarantineSummary.length > 0 ? [quarantineSummary] : []
           }
@@ -342,9 +357,9 @@ export function ResultDefectsTab({
   return (
     <div className="launches-reference-result-tab-panel">
       <section>
-        <h4>Дефекты и задачи из баг-трекера</h4>
+        <h4>{commonText.defectsIssuesFromIssueTracker}</h4>
         {activeDefects.length === 0 ? (
-          <p className="launches-reference-muted">Дефекты не связаны с этим результатом.</p>
+          <p className="launches-reference-muted">{resultText.noDefectsAreLinkedResult}</p>
         ) : (
           <div className="launches-reference-defects">
             {activeDefects.map((defect) => (
@@ -368,17 +383,19 @@ export function ResultDefectsTab({
                     <strong>{defect.id}</strong>
                   )}
                   <span>
-                    {defect.kind === "internal" ? "Внутренний дефект" : "Задача из баг-трекера"}
+                    {defect.kind === "internal"
+                      ? commonText.internalDefect
+                      : commonText.issueFromIssueTracker}
                   </span>
                 </div>
                 {defect.kind === "internal" && onUnlinkResultDefect !== undefined ? (
                   <button
                     className="launches-reference-defect-unlink"
                     type="button"
-                    title="Отвязать внутренний дефект от этого результата"
+                    title={resultText.unlinkInternalDefectFromResult}
                     onClick={() => onUnlinkResultDefect(result.id, defect.id)}
                   >
-                    Отвязать
+                    {commonText.unlink}
                   </button>
                 ) : null}
               </article>
@@ -387,10 +404,10 @@ export function ResultDefectsTab({
         )}
         {archivedDefects.length > 0 ? (
           <div className="launches-reference-defect-history">
-            <h5>История отвязок</h5>
+            <h5>{resultText.unlinkHistory}</h5>
             {archivedDefects.map((defect) => (
               <span key={`${defect.id}-${defect.removedAt}`}>
-                {defect.id} · отвязан {formatHistoryDate(defect.removedAt)}
+                {defect.id} {resultText.unlinked} {formatHistoryDate(defect.removedAt)}
               </span>
             ))}
           </div>

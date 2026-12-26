@@ -1,3 +1,4 @@
+import { workspaceText } from "./i18n/workspaceText.js";
 import type { ApiState, Capabilities } from "./apiTypes.js";
 import {
   loadArchiveDiagnosticReplayFixtureState,
@@ -11,24 +12,31 @@ import {
   loadDefectMuteProjectionState,
   loadDefectMuteReplayInvariantState
 } from "./apiDefectMuteState.js";
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import { PermissionDeniedHttpError } from "./apiPermissions.js";
 import { loadSecurityAuditExportLifecycleInvariantState } from "./apiSecurityAuditState.js";
 import { toUserErrorMessage } from "./userFacingErrors.js";
 
-export async function loadApiState(projectId?: string): Promise<ApiState> {
+export async function loadApiState(
+  projectId?: string,
+  { signal, diagnostics = true }: { signal?: AbortSignal; diagnostics?: boolean } = {}
+): Promise<ApiState> {
+  const reader = new WorkspaceReader(signal);
   try {
-    const capabilities = await getJson<Capabilities>("/api/v1/capabilities");
-    const archiveDiagnosticReplayFixtures =
-      await loadArchiveDiagnosticReplayFixtureState(projectId);
-    const archiveUploadStatus = await loadArchiveUploadStatusState(projectId);
-    const defectMuteProjection = await loadDefectMuteProjectionState(projectId);
-    const defectMuteReplayInvariants = await loadDefectMuteReplayInvariantState(projectId);
-    const attachmentPreviewRetention = await loadAttachmentPreviewRetentionState(projectId);
+    const capabilities = await reader.get<Capabilities>("/api/v1/capabilities");
+    if (!diagnostics) return { capabilities, loading: false };
+    const archiveDiagnosticReplayFixtures = await loadArchiveDiagnosticReplayFixtureState(
+      projectId,
+      reader
+    );
+    const archiveUploadStatus = await loadArchiveUploadStatusState(projectId, reader);
+    const defectMuteProjection = await loadDefectMuteProjectionState(projectId, reader);
+    const defectMuteReplayInvariants = await loadDefectMuteReplayInvariantState(projectId, reader);
+    const attachmentPreviewRetention = await loadAttachmentPreviewRetentionState(projectId, reader);
     const attachmentPreviewRetentionSchedule =
-      await loadAttachmentPreviewRetentionDryRunScheduleState(projectId);
+      await loadAttachmentPreviewRetentionDryRunScheduleState(projectId, reader);
     const securityAuditExportLifecycleInvariants =
-      await loadSecurityAuditExportLifecycleInvariantState(projectId);
+      await loadSecurityAuditExportLifecycleInvariantState(projectId, reader);
 
     return {
       archiveDiagnosticReplayFixtures,
@@ -42,6 +50,7 @@ export async function loadApiState(projectId?: string): Promise<ApiState> {
       loading: false
     };
   } catch (error) {
+    signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         loading: false,
@@ -51,7 +60,7 @@ export async function loadApiState(projectId?: string): Promise<ApiState> {
 
     return {
       loading: false,
-      error: toUserErrorMessage(error, "Не удалось загрузить данные.")
+      error: toUserErrorMessage(error, workspaceText.cannotLoadData)
     };
   }
 }

@@ -1,4 +1,6 @@
-﻿export type ProjectRole = "owner" | "maintainer" | "editor" | "viewer" | "ci";
+import { commonText } from "./i18n/commonText.js";
+import { settingsText } from "./i18n/settingsText.js";
+export type ProjectRole = "owner" | "maintainer" | "editor" | "viewer" | "ci";
 
 export type ProjectMemberStatus = "active" | "invited" | "disabled";
 
@@ -98,7 +100,18 @@ export type CustomFieldMapping = {
   required: boolean;
 };
 
+export type ProjectAccessChange =
+  | { section: "memberships"; members: ProjectMember[] }
+  | {
+      section: "visibility";
+      visibility: ProjectSettings["project"]["visibility"];
+      visibilityPolicies: VisibilityPolicy[];
+    }
+  | { section: "integrationProviders"; integrationProviders: IntegrationLinkProvider[] }
+  | { section: "customFieldMappings"; customFieldMappings: CustomFieldMapping[] };
+
 export type ProjectSettings = {
+  sectionVersions?: Partial<Record<ProjectAccessChange["section"], number>>;
   project: {
     id: string;
     key: string;
@@ -116,6 +129,7 @@ export type ProjectSettings = {
 };
 
 export type ProjectArtifactRetention = {
+  version?: number;
   attachmentRetentionDays: number;
   cleanupGraceDays: number;
   compressRetainedTextArtifacts: boolean;
@@ -135,25 +149,25 @@ export type ProjectSettingsAccess = {
 
 export const roleLabels: Record<ProjectRole, string> = {
   ci: "CI",
-  editor: "Редактор",
-  maintainer: "Мейнтейнер",
-  owner: "Владелец",
-  viewer: "Наблюдатель"
+  editor: commonText.editor,
+  maintainer: settingsText.maintainer,
+  owner: commonText.owner,
+  viewer: commonText.viewer
 };
 
 export const tokenScopeLabels: Record<ApiTokenScope, string> = {
-  "uploads:read": "Загрузки: чтение",
-  "uploads:write": "Загрузки: запись",
-  "artifacts:read": "Артефакты: чтение",
-  "defects:read": "Дефекты: чтение",
-  "defects:write": "Дефекты: запись",
-  "exports:read": "Экспорт: чтение",
-  "launches:read": "Запуски: чтение",
-  "launches:write": "Запуски: запись",
-  "quarantine:write": "Карантин: запись",
-  "results:read": "Результаты: чтение",
-  "results:write": "Результаты: запись",
-  "security:audit:read": "Аудит: чтение",
-  "settings:read": "Настройки: чтение",
-  "settings:write": "Настройки: запись"
+  "uploads:read": settingsText.uploadsRead,
+  "uploads:write": settingsText.uploadsWrite,
+  "artifacts:read": settingsText.artifactsRead,
+  "defects:read": settingsText.defectsRead,
+  "defects:write": settingsText.defectsWrite,
+  "exports:read": settingsText.exportsRead,
+  "launches:read": settingsText.launchesRead,
+  "launches:write": settingsText.launchesWrite,
+  "quarantine:write": settingsText.quarantineWrite,
+  "results:read": settingsText.resultsRead,
+  "results:write": settingsText.resultsWrite,
+  "security:audit:read": settingsText.auditLogRead,
+  "settings:read": settingsText.settingsRead,
+  "settings:write": settingsText.settingsWrite
 };

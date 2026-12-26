@@ -1,17 +1,13 @@
+import { commonText } from "../i18n/commonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { launchOverviewText } from "../i18n/launchOverviewText.js";
+import { locale } from "../i18n/language.js";
 import type { LaunchDurationChartReadModel } from "@testhistory/contracts";
 import { useEffect, useState } from "react";
-import type { LaunchListItem, ResultStatus, TestResult } from "../m1Workspace.js";
-import { formatDurationSeconds } from "./LaunchesReferenceFormatters.js";
-import {
-  analyticsStatusOrder,
-  collectTimelineRows,
-  getPartialStateMessage,
-  type LaunchesReferencePartialState
-} from "./LaunchesReferenceModel.js";
+import type { LaunchListItem, ResultStatus } from "../m1Workspace.js";
+import { formatDurationSeconds } from "../unitFormatters.js";
+import { analyticsStatusOrder } from "./LaunchesReferenceModel.js";
 import { loadLaunchDurationChart } from "./LaunchDurationChartData.js";
-import { ReferenceRouteState } from "./LaunchesReferenceRouteState.js";
-import { formatResultDuration } from "./LaunchesResultDuration.js";
-import { StatusIcon } from "./LaunchesStatusIcon.js";
 
 export function ChartsTab({ launch }: { launch: LaunchListItem }) {
   const [chart, setChart] = useState<LaunchDurationChartReadModel | undefined>();
@@ -60,8 +56,8 @@ export function DurationChartContent({
   const yAxisTicks = buildDurationAxisTicks(axisMaxCount);
   const averageDuration =
     chart?.averageDurationMs === null || chart === undefined
-      ? "нет данных"
-      : formatResultDuration(formatDurationSeconds(chart.averageDurationMs / 1_000));
+      ? commonText.noDataLowercase
+      : formatDurationSeconds(chart.averageDurationMs / 1_000, "padded");
   const measured = chart?.measuredResults ?? 0;
   const dominantBucket = buckets.reduce<(typeof buckets)[number] | undefined>(
     (selected, bucket) =>
@@ -72,21 +68,24 @@ export function DurationChartContent({
   const slowerThanTenSeconds = buckets.slice(3).reduce((sum, bucket) => sum + bucket.count, 0);
   const scope =
     chart === undefined
-      ? "Данные по всему запуску"
+      ? launchOverviewText.dataEntireLaunch
       : chart.measuredResults === chart.totalResults
-        ? `Весь запуск: ${chart.totalResults} результатов`
-        : `Весь запуск: длительность указана для ${chart.measuredResults} из ${chart.totalResults} результатов`;
+        ? launchOverviewText.entireLaunchResults(chart.totalResults)
+        : launchOverviewText.entireLaunchDurationRecordedResults(
+            chart.measuredResults,
+            chart.totalResults
+          );
 
   return (
     <div className="launches-reference-chart-page">
       <section className="launches-reference-card launches-reference-chart-card">
         <header className="launches-reference-chart-card-head">
           <div className="launches-reference-chart-card-title">
-            <h2>Распределение по продолжительности</h2>
+            <h2>{launchOverviewText.durationDistribution}</h2>
             <p>{scope}</p>
           </div>
           <span>
-            Средняя по запуску <strong>{averageDuration}</strong>
+            {launchOverviewText.launchAverage} <strong>{averageDuration}</strong>
           </span>
         </header>
         {chart !== undefined && chart.measuredResults > 0 ? (
@@ -99,11 +98,15 @@ export function DurationChartContent({
               </div>
               <div
                 className="launches-reference-chart"
-                aria-label="Распределение по продолжительности"
+                aria-label={launchOverviewText.durationDistribution}
               >
                 {buckets.map((bucket) => (
                   <div
-                    aria-label={`${formatDurationBucket(bucket.label)}: ${bucket.count} из ${measured}`}
+                    aria-label={launchOverviewText.of(
+                      formatDurationBucket(bucket.label),
+                      bucket.count,
+                      measured
+                    )}
                     className="launches-reference-chart-column"
                     key={bucket.label}
                     role="group"
@@ -126,52 +129,58 @@ export function DurationChartContent({
               </div>
             </div>
             <p className="launches-reference-chart-scroll-hint">
-              Прокрутите график вправо для остальных интервалов →
+              {launchOverviewText.scrollChartRightSeeRemaining}
             </p>
           </>
         ) : (
           <div className="launches-reference-centered">
             {error ? (
               <span>
-                Не удалось загрузить график.{" "}
+                {launchOverviewText.couldntLoadTheChart}{" "}
                 {onRetry !== undefined ? (
                   <button
                     className="launches-reference-chart-retry"
                     type="button"
                     onClick={onRetry}
                   >
-                    Повторить
+                    {commonText.retry}
                   </button>
                 ) : null}
               </span>
             ) : chart === undefined ? (
-              "Загружаем данные всего запуска…"
+              launchOverviewText.loadingDataEntireLaunch
             ) : (
-              "Нет данных о продолжительности результатов"
+              launchOverviewText.noResultDurationsAvailable
             )}
           </div>
         )}
         {chart !== undefined && chart.measuredResults > 0 ? (
           <div
             className="launches-reference-chart-insights"
-            aria-label="Ключевые показатели длительности"
+            aria-label={launchOverviewText.keyDurationMetrics}
           >
             <div>
-              <small>Основной интервал</small>
+              <small>{launchOverviewText.mostCommonRange}</small>
               <strong>{formatDurationBucket(dominantBucket?.label ?? "")}</strong>
               <span>
-                {dominantBucket?.count ?? 0} из {measured} измеренных
+                {dominantBucket?.count ?? 0} {commonText.of} {measured}{" "}
+                {launchOverviewText.measured}
               </span>
             </div>
             <div>
-              <small>Быстрее 1 с</small>
-              <strong>{fasterThanSecond.toLocaleString("ru-RU")}</strong>
-              <span>{formatMeasuredPercent(fasterThanSecond, measured)} измеренных</span>
+              <small>{launchOverviewText.under1S}</small>
+              <strong>{fasterThanSecond.toLocaleString(locale)}</strong>
+              <span>
+                {formatMeasuredPercent(fasterThanSecond, measured)} {launchOverviewText.measured}
+              </span>
             </div>
             <div>
-              <small>От 10 с</small>
-              <strong>{slowerThanTenSeconds.toLocaleString("ru-RU")}</strong>
-              <span>{formatMeasuredPercent(slowerThanTenSeconds, measured)} измеренных</span>
+              <small>{launchOverviewText.value10SOrLonger}</small>
+              <strong>{slowerThanTenSeconds.toLocaleString(locale)}</strong>
+              <span>
+                {formatMeasuredPercent(slowerThanTenSeconds, measured)}{" "}
+                {launchOverviewText.measured}
+              </span>
             </div>
           </div>
         ) : null}
@@ -188,14 +197,14 @@ function formatDurationBucket(label: string) {
   return (
     (
       {
-        "<100ms": "<100 мс",
-        "100ms-1s": "100 мс–1 с",
-        "1s-10s": "1–10 с",
-        "10s-1m": "10 с–1 мин",
-        "1m-5m": "1–5 мин",
-        "5m-30m": "5–30 мин",
-        "30m-1h": "30 мин–1 ч",
-        "1h+": ">1 ч"
+        "<100ms": launchOverviewText.value100Ms,
+        "100ms-1s": launchOverviewText.value100Ms1S,
+        "1s-10s": launchOverviewText.value110S,
+        "10s-1m": launchOverviewText.value10S1Min,
+        "1m-5m": launchOverviewText.value15Min,
+        "5m-30m": launchOverviewText.value530Min,
+        "30m-1h": launchOverviewText.value30Min1H,
+        "1h+": launchOverviewText.value1H
       } as Record<string, string>
     )[label] ?? label
   );
@@ -222,71 +231,6 @@ function buildDurationAxisTicks(maxCount: number) {
   return ticks;
 }
 
-export function TimelineTab({
-  loading,
-  onSelectResult,
-  partial,
-  results,
-  selectedResultId
-}: {
-  loading: boolean;
-  onSelectResult: (id: string) => void;
-  partial?: LaunchesReferencePartialState | undefined;
-  results: TestResult[];
-  selectedResultId: string | undefined;
-}) {
-  const rows = collectTimelineRows(results).slice(0, 24);
-  const partialMessage = getPartialStateMessage(
-    partial,
-    "Временная шкала построена по загруженным результатам. Поздние точки могут появиться после догрузки."
-  );
-
-  return (
-    <div className="launches-reference-timeline-page">
-      <section className="launches-reference-card">
-        <h2>Временная шкала</h2>
-        {loading ? (
-          <ReferenceRouteState
-            compact
-            kind="loading"
-            title="Загружаем временную шкалу"
-            text="Показываем доступные события, пока результаты маршрута догружаются."
-          />
-        ) : null}
-        {partialMessage !== undefined ? (
-          <ReferenceRouteState
-            compact
-            kind="partial"
-            title="Шкала построена частично"
-            text={partialMessage}
-          />
-        ) : null}
-        {rows.length === 0 ? (
-          <div className="launches-reference-centered">
-            {loading ? "События еще загружаются" : "Нет данных"}
-          </div>
-        ) : (
-          <div className="launches-reference-timeline">
-            {rows.map((row, index) => (
-              <button
-                className={selectedResultId === row.result.id ? "selected" : ""}
-                key={`${row.launchId}-${row.resultUuid}-${index}`}
-                type="button"
-                onClick={() => onSelectResult(row.result.id)}
-              >
-                <StatusIcon status={row.status} />
-                <strong>{row.result.name}</strong>
-                <span>{row.startedAt}</span>
-                <em>{formatResultDuration(row.duration)}</em>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
 export function LaunchProgressBar({
   counters,
   total,
@@ -298,27 +242,32 @@ export function LaunchProgressBar({
 }) {
   const visibleStatuses = analyticsStatusOrder.filter((status) => counters[status] > 0);
   const legendLabels: Record<ResultStatus, string> = {
-    broken: "Сломаны",
-    failed: "Провалены",
-    muted: "В карантине",
-    passed: "Успешные",
-    skipped: "Пропущены",
-    unknown: "Неизвестны"
+    broken: launchOverviewText.broken,
+    failed: launchOverviewText.failed,
+    muted: commonText.quarantined,
+    passed: launchCommonText.passed,
+    skipped: launchOverviewText.skipped,
+    unknown: launchOverviewText.unknown
   };
 
   return (
     <div className="launches-reference-progress-wrap">
       {total > 0 && (
         <div className="launches-reference-progress-summary">
-          <strong>{Math.round((counters.passed / total) * 100)}% успешно</strong>
-          <span>Результатов {total.toLocaleString("ru-RU")}</span>
+          <strong>
+            {Math.round((counters.passed / total) * 100)}
+            {launchOverviewText.passed}
+          </strong>
+          <span>
+            {commonText.resultsCount} {total.toLocaleString(locale)}
+          </span>
         </div>
       )}
       <div className="launches-reference-progress">
         {visibleStatuses.map((status) => {
           const value = counters[status];
-          const count = value.toLocaleString("ru-RU");
-          const hint = `${legendLabels[status]}: ${count}${onStatusClick ? ". Открыть отфильтрованные результаты" : ""}`;
+          const count = value.toLocaleString(locale);
+          const hint = `${legendLabels[status]}: ${count}${onStatusClick ? launchOverviewText.openFilteredResults : ""}`;
           const segmentProps = {
             className: `is-${status}`,
             style: { flexBasis: 0, flexGrow: value },
@@ -330,7 +279,7 @@ export function LaunchProgressBar({
               {...segmentProps}
               key={status}
               type="button"
-              aria-label={`Показать результаты: ${legendLabels[status]} ${count}`}
+              aria-label={launchOverviewText.showResults(legendLabels[status], count)}
               onClick={() => onStatusClick(status)}
             >
               <span className="launches-reference-progress-count">{count}</span>
@@ -342,7 +291,9 @@ export function LaunchProgressBar({
           );
         })}
         {total === 0 ? (
-          <span className="launches-reference-progress-empty">Результатов пока нет</span>
+          <span className="launches-reference-progress-empty">
+            {launchOverviewText.noResultsYet}
+          </span>
         ) : null}
       </div>
     </div>

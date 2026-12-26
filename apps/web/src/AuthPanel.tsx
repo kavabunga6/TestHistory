@@ -1,8 +1,11 @@
+import { accountText } from "./i18n/accountText.js";
+import { commonText } from "./i18n/commonText.js";
 import { Eye, EyeOff, KeyRound, LogIn, UserPlus } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { loginUser, registerUser, storeSessionToken } from "./auth.js";
 import { UserFacingRequestError, toUserErrorMessage } from "./userFacingErrors.js";
 import "./AuthPanel.css";
+import { LanguagePicker } from "./LanguagePicker.js";
 
 type AuthMode = "login" | "register";
 type AuthMessage = {
@@ -43,7 +46,7 @@ export function AuthPanel() {
       dispatchAuthStateChanged();
       setMessage({
         kind: "success",
-        text: mode === "register" ? "Пользователь создан" : "Вход выполнен"
+        text: mode === "register" ? accountText.userCreated : accountText.signedIn
       });
     } catch (error) {
       setMessage({
@@ -87,15 +90,13 @@ export function AuthPanel() {
         </span>
         <div>
           <h1 id="auth-login-title">TestHistory</h1>
-          <p>
-            {mode === "register" ? "Создайте учётную запись" : "Войдите в рабочее пространство"}
-          </p>
+          <p>{mode === "register" ? accountText.createAnAccount : accountText.signWorkspace}</p>
         </div>
       </header>
       <div
         className="auth-login__switch"
         role="tablist"
-        aria-label="Режим авторизации"
+        aria-label={accountText.authenticationMode}
         onKeyDown={onTabKeyDown}
       >
         <button
@@ -110,7 +111,7 @@ export function AuthPanel() {
           onClick={() => selectMode("login")}
         >
           <LogIn size={16} aria-hidden="true" />
-          <span>Вход</span>
+          <span>{accountText.signInTab}</span>
         </button>
         <button
           className={`auth-login__tab${mode === "register" ? " auth-login__tab--active" : ""}`}
@@ -124,7 +125,7 @@ export function AuthPanel() {
           onClick={() => selectMode("register")}
         >
           <UserPlus size={16} aria-hidden="true" />
-          <span>Регистрация</span>
+          <span>{accountText.signUp}</span>
         </button>
       </div>
       <form
@@ -140,7 +141,7 @@ export function AuthPanel() {
       >
         {mode === "register" ? (
           <label className="auth-login__field" htmlFor="auth-name">
-            <span>Имя</span>
+            <span>{commonText.name}</span>
             <input
               id="auth-name"
               name="name"
@@ -152,7 +153,7 @@ export function AuthPanel() {
           </label>
         ) : null}
         <label className="auth-login__field" htmlFor="auth-email">
-          <span>Email или логин</span>
+          <span>{accountText.emailOrUsername}</span>
           <input
             id="auth-email"
             name="username"
@@ -163,7 +164,7 @@ export function AuthPanel() {
           />
         </label>
         <div className="auth-login__field">
-          <label htmlFor="auth-password">Пароль</label>
+          <label htmlFor="auth-password">{accountText.password}</label>
           <div className="auth-login__password-control">
             <input
               id="auth-password"
@@ -175,7 +176,7 @@ export function AuthPanel() {
               onChange={(event) => setForm({ ...form, password: event.target.value })}
             />
             <button
-              aria-label={passwordVisible ? "Скрыть пароль" : "Показать пароль"}
+              aria-label={passwordVisible ? accountText.hidePassword : accountText.showPassword}
               aria-pressed={passwordVisible}
               className="auth-login__password-toggle"
               type="button"
@@ -188,7 +189,11 @@ export function AuthPanel() {
         <button className="auth-login__submit" type="submit" disabled={submitting}>
           <KeyRound size={16} aria-hidden="true" />
           <span>
-            {submitting ? "Подождите…" : mode === "register" ? "Создать пользователя" : "Войти"}
+            {submitting
+              ? accountText.pleaseWait
+              : mode === "register"
+                ? accountText.createUser
+                : accountText.signIn}
           </span>
         </button>
         {message !== undefined ? (
@@ -202,6 +207,7 @@ export function AuthPanel() {
           </p>
         ) : null}
       </form>
+      <LanguagePicker disabled={submitting} />
     </section>
   );
 }
@@ -213,28 +219,28 @@ function dispatchAuthStateChanged(): void {
 function authErrorMessage(error: unknown, mode: AuthMode): string {
   if (error instanceof UserFacingRequestError && error.kind === "http") {
     if (mode === "login" && error.status === 401) {
-      return "Не удалось войти. Проверьте данные для входа. Если они верны, обратитесь к администратору.";
+      return accountText.invalidCredentials;
     }
     if (mode === "register" && error.status === 409) {
-      return "Учётная запись уже существует. Войдите или укажите другой email.";
+      return accountText.accountAlreadyExistsSignOr;
     }
     if (mode === "register" && error.status === 403) {
-      return "Регистрация недоступна. Обратитесь к администратору.";
+      return accountText.registrationUnavailableContactAdministrator;
     }
     if (mode === "register" && error.status === 400) {
-      return "Проверьте имя, email и пароль и попробуйте снова.";
+      return accountText.checkNameEmailPasswordTry;
     }
     if (error.status !== undefined && error.status >= 500) {
       return mode === "login"
-        ? "Не удалось выполнить вход. Попробуйте позже."
-        : "Не удалось создать учётную запись. Попробуйте позже.";
+        ? accountText.couldntSignTryAgainLater
+        : accountText.couldntCreateAccountTryAgain;
     }
   }
 
   return toUserErrorMessage(
     error,
     mode === "login"
-      ? "Не удалось выполнить вход. Попробуйте ещё раз."
-      : "Не удалось создать учётную запись. Попробуйте ещё раз."
+      ? accountText.couldntSignTryAgain
+      : accountText.couldntCreateAccountTryAgainLabel
   );
 }

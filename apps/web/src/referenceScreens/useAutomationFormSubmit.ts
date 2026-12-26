@@ -1,3 +1,4 @@
+import { automationText } from "../i18n/automationText.js";
 import { useRef, useState } from "react";
 import { toUserErrorMessage } from "../userFacingErrors.js";
 
@@ -16,7 +17,7 @@ export function useAutomationFormSubmit() {
     try {
       await action();
     } catch (nextError) {
-      setError(toUserErrorMessage(nextError, "Не удалось сохранить изменения. Повторите попытку."));
+      setError(toUserErrorMessage(nextError, automationText.cannotSaveChangesTryAgain));
     } finally {
       pending.current = false;
       setBusy(false);

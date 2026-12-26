@@ -1,3 +1,6 @@
+import { commonText } from "../i18n/commonText.js";
+import { dashboardText } from "../i18n/dashboardText.js";
+import { locale } from "../i18n/language.js";
 import type { LaunchDashboardAggregateReadModel } from "@testhistory/contracts";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 
@@ -50,13 +53,13 @@ export function DashboardLaunchSummary({
   );
 
   return (
-    <section aria-label="Сводка выбранного запуска" className="dashboard-launch-summary">
+    <section aria-label={dashboardText.selectedLaunchSummary} className="dashboard-launch-summary">
       <div className="dashboard-launch-summary__heading">
         <div className="dashboard-launch-summary__identity">
           <span className="dashboard-launch-summary__eyebrow">{config.title}</span>
           <div className="dashboard-launch-summary__title-row">
             <h2 title={launch?.name}>
-              <a href={launchRoute}>{launch?.name ?? "Выбранный запуск"}</a>
+              <a href={launchRoute}>{launch?.name ?? commonText.selectedLaunch}</a>
             </h2>
             {launch?.state ? (
               <span className="dashboard-launch-summary__state">
@@ -68,22 +71,22 @@ export function DashboardLaunchSummary({
         <div className="dashboard-launch-summary__actions">
           {config.settings}
           <a href={launchRoute}>
-            Открыть запуск <ArrowUpRight aria-hidden="true" size={15} />
+            {commonText.openLaunch} <ArrowUpRight aria-hidden="true" size={15} />
           </a>
-          <button aria-label="Обновить данные дашборда" onClick={onRefresh} type="button">
+          <button aria-label={commonText.refreshDashboardData} onClick={onRefresh} type="button">
             <RefreshCw aria-hidden="true" size={15} />
-            Обновить
+            {commonText.refresh}
           </button>
         </div>
       </div>
 
       {total === undefined ? (
-        <p role="alert">Не удалось рассчитать сводку. Измените запрос виджета.</p>
+        <p role="alert">{dashboardText.couldntCalculateSummaryEditWidget}</p>
       ) : (
         <div className="dashboard-launch-summary__metrics">
           <a className="dashboard-launch-summary__metric is-total" href={resultsRoute}>
-            <strong>{total.toLocaleString("ru-RU")}</strong>
-            <span>Результаты</span>
+            <strong>{total.toLocaleString(locale)}</strong>
+            <span>{commonText.results}</span>
           </a>
           {visibleStatuses.map(({ status, label }) => {
             const count = counts?.[status] ?? 0;
@@ -99,9 +102,9 @@ export function DashboardLaunchSummary({
                   launchQuery: query
                 })}
                 key={status}
-                title={`Показать результаты: ${label.toLowerCase()}`}
+                title={dashboardText.showResults(label.toLowerCase())}
               >
-                <strong>{count.toLocaleString("ru-RU")}</strong>
+                <strong>{count.toLocaleString(locale)}</strong>
                 <span>{label}</span>
               </a>
             );
@@ -111,7 +114,11 @@ export function DashboardLaunchSummary({
 
       {hasCompleteCounts && mode === "full" ? (
         <div
-          aria-label={`Распределение статусов: ${visibleStatuses.map(({ status, label }) => `${label.toLowerCase()} — ${counts?.[status] ?? 0}`).join(", ")}`}
+          aria-label={dashboardText.statusBreakdownFor(
+            visibleStatuses
+              .map(({ status, label }) => `${label.toLowerCase()} — ${counts?.[status] ?? 0}`)
+              .join(", ")
+          )}
           className="dashboard-launch-summary__distribution"
           role="img"
         >

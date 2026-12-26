@@ -1,0 +1,266 @@
+.project-settings__scope-list {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.project-settings__scope-list .project-settings__badge {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-settings__token-validity {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+.project-settings__token-validity small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.project-settings__secret {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid #e5eaf2;
+  padding: 12px 18px;
+  background: #f0fdf4;
+  color: #14532d;
+}
+
+.project-settings__secret code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  padding: 5px 8px;
+  background: #dcfce7;
+  color: #14532d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-settings__policy-empty {
+  padding: 16px var(--management-padding);
+  margin: 0;
+  color: var(--management-muted);
+}
+.project-settings__form-row label {
+  max-width: 520px;
+}
+.project-settings__policy-list {
+  display: grid;
+}
+
+.project-settings__policy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 22%);
+  min-height: 76px;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid #edf1f6;
+  padding: 14px 18px;
+}
+
+.project-settings__policy:last-child {
+  border-bottom: 0;
+}
+
+.project-settings__policy div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.project-settings__policy span {
+  color: #617084;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.project-settings__dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 48%);
+}
+
+.project-settings__dialog {
+  width: min(620px, 100%);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
+  border: 1px solid var(--project-line);
+  border-radius: 16px;
+  background: var(--project-surface);
+  box-shadow: 0 18px 48px rgb(15 23 42 / 18%);
+}
+
+.project-settings__dialog--wide {
+  width: min(980px, 100%);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.project-settings__dialog header,
+.project-settings__dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: calc(56px + var(--th-font-title-delta) + var(--th-font-body-delta));
+  border-bottom: 1px solid #e8edf3;
+  padding: 12px 16px;
+}
+
+.project-settings__dialog header {
+  background: #ffffff;
+}
+
+.project-settings__dialog footer {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid #e8edf3;
+  border-bottom: 0;
+  background: #f8fafc;
+}
+
+.project-settings__dialog h2 {
+  margin: 0;
+  color: var(--project-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.project-settings__dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 16px 0;
+  background: #ffffff;
+}
+
+.project-settings__dialog-body > label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 20px;
+  color: #26364d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.project-settings__dialog-validation {
+  margin: 0;
+  border: 1px solid #f3c9ae;
+  border-radius: 10px;
+  padding: 9px 11px;
+  background: #fff8f1;
+  color: #9a4b11;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.project-settings__dialog input[aria-invalid="true"] {
+  border-color: #ce503e;
+}
+
+.project-settings__dialog label {
+  color: #26364d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.project-settings__dialog input,
+.project-settings__dialog select {
+  width: 100%;
+  min-height: calc(38px + var(--th-font-body-delta));
+}
+
+.project-settings__dialog input:focus,
+.project-settings__dialog select:focus {
+  border-color: var(--project-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  outline: 0;
+}
+
+.project-settings__dialog small {
+  color: var(--project-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.project-settings__dialog:focus-visible {
+  outline: 3px solid rgb(37 99 235 / 20%);
+  outline-offset: 2px;
+}
+
+.project-settings__scope-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 20px;
+}
+
+.project-settings__scope-group {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 7px 8px 8px;
+}
+
+.project-settings__scope-group legend {
+  padding: 0 4px;
+  color: #33445c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.project-settings__scope-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.project-settings__scope-actions label {
+  display: flex;
+  min-width: 0;
+  min-height: 38px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.project-settings__scope-actions input {
+  width: 16px;
+  min-height: 16px;
+  flex: 0 0 16px;
+}
+
+.project-settings__scope-actions span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

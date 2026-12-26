@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ManualResult, RailFile } from "@testhistory/domain";
-import { invalidFileName } from "../routes/testCaseFiles.js";
+import { invalidFileName } from "../testManagement/limits.js";
 import { attachmentId, numeric, RailError, type Row, type TestRailReader } from "./client.js";
 
 type Scope = {

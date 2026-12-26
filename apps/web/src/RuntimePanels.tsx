@@ -1,4 +1,6 @@
-﻿import {
+import { commonText } from "./i18n/commonText.js";
+import { jobsText } from "./i18n/jobsText.js";
+import {
   Activity,
   AlertTriangle,
   Boxes,
@@ -22,17 +24,17 @@ import type {
 import { ReadOnlyAction } from "./workspaceCommon.js";
 export function RuntimeOperationsPanel({ model }: { model: RuntimeUiModel }) {
   return (
-    <section className="runtime-panel" aria-label="Операционная модель обработчиков">
+    <section className="runtime-panel" aria-label={jobsText.workerOperations}>
       <div className="section-heading">
         <div>
-          <span className="eyebrow">Обработка</span>
-          <h2>Жизненный цикл запусков и готовность очередей</h2>
+          <span className="eyebrow">{jobsText.processing}</span>
+          <h2>{jobsText.launchLifecycleQueueReadiness}</h2>
         </div>
-        <span className="ready-pill">Диагностика только для чтения</span>
+        <span className="ready-pill">{jobsText.readOnlyDiagnostics}</span>
       </div>
 
-      <RuntimeTimeline title="Жизненный цикл запуска" steps={model.lifecycle} />
-      <RuntimeTimeline title="Загрузка и обработка результатов" steps={model.pipeline} compact />
+      <RuntimeTimeline title={jobsText.launchLifecycle} steps={model.lifecycle} />
+      <RuntimeTimeline title={jobsText.resultUploadAndProcessing} steps={model.pipeline} compact />
 
       <div className="runtime-grid">
         <ArtifactCleanupReadiness model={model} />
@@ -55,7 +57,9 @@ function RuntimeTimeline({
     <section className={`runtime-timeline ${compact ? "compact" : ""}`}>
       <div className="runtime-subheading">
         <h3>{title}</h3>
-        <span>{steps.length} состояний в модели</span>
+        <span>
+          {steps.length} {jobsText.statesInTheModel}
+        </span>
       </div>
       <div className="runtime-steps">
         {steps.map((step) => (
@@ -80,15 +84,15 @@ function ArtifactCleanupReadiness({ model }: { model: RuntimeUiModel }) {
       <div className="runtime-card-title">
         <Paperclip size={18} />
         <div>
-          <span>Очистка артефактов</span>
+          <span>{jobsText.artifactCleanup}</span>
           <strong>{model.cleanup.label}</strong>
         </div>
         <RuntimeStateBadge state={model.cleanup.state} />
       </div>
       <div className="readiness-grid">
-        <RuntimeFact label="Хранение" value={model.cleanup.retention} />
-        <RuntimeFact label="Индекс" value={model.cleanup.storage} />
-        <RuntimeFact label="Очередь" value={model.cleanup.queue} />
+        <RuntimeFact label={commonText.retention} value={model.cleanup.retention} />
+        <RuntimeFact label={jobsText.index} value={model.cleanup.storage} />
+        <RuntimeFact label={jobsText.queue} value={model.cleanup.queue} />
       </div>
     </article>
   );
@@ -100,10 +104,10 @@ function QueueWorkerStatus({ model }: { model: RuntimeUiModel }) {
       <div className="runtime-card-title">
         <Boxes size={18} />
         <div>
-          <span>Очереди и воркеры</span>
-          <strong>Готовность по API</strong>
+          <span>{jobsText.queuesAndWorkers}</span>
+          <strong>{jobsText.apiReadiness}</strong>
         </div>
-        <span className="ready-pill">Ограниченная диагностика</span>
+        <span className="ready-pill">{jobsText.limitedDiagnostics}</span>
       </div>
 
       <div className="worker-list">
@@ -116,7 +120,9 @@ function QueueWorkerStatus({ model }: { model: RuntimeUiModel }) {
             </span>
             <em>
               {worker.value}
-              {worker.wip ? <span className="ready-pill">только чтение</span> : null}
+              {worker.wip ? (
+                <span className="ready-pill">{commonText.readOnlyLowercase}</span>
+              ) : null}
             </em>
           </div>
         ))}
@@ -132,7 +138,7 @@ function QueueWorkerStatus({ model }: { model: RuntimeUiModel }) {
           >
             <span>{queue.name}</span>
             <small>{formatQueueScope(queue.scope)}</small>
-            {queue.wip ? <span className="ready-pill">только чтение</span> : null}
+            {queue.wip ? <span className="ready-pill">{commonText.readOnlyLowercase}</span> : null}
           </div>
         ))}
       </div>
@@ -144,7 +150,7 @@ export function ArchiveIntakeStatusPanel({
   context,
   model
 }: {
-  context: "Запуски" | "Задачи";
+  context: string;
   model: ArchiveIntakeUiModel;
 }) {
   const visibleWorkerDiagnostics = model.workerDiagnostics.slice(0, model.workerDiagnosticLimit);
@@ -152,11 +158,14 @@ export function ArchiveIntakeStatusPanel({
   return (
     <section
       className={`archive-status-panel ${model.state}`}
-      aria-label={`${context} archive intake status`}
+      aria-label={jobsText.archiveIntakeStatus(context)}
     >
       <div className="archive-status-heading">
         <div>
-          <span className="eyebrow">{context}: загрузка архивов</span>
+          <span className="eyebrow">
+            {context}
+            {jobsText.archiveUpload}
+          </span>
           <h2>{model.label}</h2>
           <p>{model.copy}</p>
         </div>
@@ -165,16 +174,16 @@ export function ArchiveIntakeStatusPanel({
         </span>
       </div>
 
-      <div className="archive-read-meta" aria-label={`${context} archive read metadata`}>
-        <RuntimeFact label="Проект" value={model.readMetadata.project} />
-        <RuntimeFact label="Автор" value={model.readMetadata.actor} />
-        <RuntimeFact label="Доступ" value={model.readMetadata.access} />
-        <RuntimeFact label="Запуск" value={model.readMetadata.launch} />
-        <RuntimeFact label="Режим чтения" value={model.readMetadata.readOnly} />
-        <RuntimeFact label="Границы" value={model.readMetadata.bounded} />
+      <div className="archive-read-meta" aria-label={jobsText.archiveReadMetadata(context)}>
+        <RuntimeFact label={commonText.project} value={model.readMetadata.project} />
+        <RuntimeFact label={commonText.author} value={model.readMetadata.actor} />
+        <RuntimeFact label={commonText.access} value={model.readMetadata.access} />
+        <RuntimeFact label={commonText.launch} value={model.readMetadata.launch} />
+        <RuntimeFact label={commonText.readMode} value={model.readMetadata.readOnly} />
+        <RuntimeFact label={jobsText.boundaries} value={model.readMetadata.bounded} />
       </div>
 
-      <div className="archive-diagnostics" aria-label={`${context} archive diagnostics`}>
+      <div className="archive-diagnostics" aria-label={jobsText.archiveDiagnostics(context)}>
         {model.diagnostics.map((diagnostic) => (
           <article className={diagnostic.state} key={diagnostic.id}>
             <RuntimeStateIcon state={diagnostic.state} />
@@ -188,7 +197,7 @@ export function ArchiveIntakeStatusPanel({
       </div>
 
       {model.archiveJobs.length > 0 ? (
-        <div className="archive-job-list" aria-label={`${context} archive upload status reads`}>
+        <div className="archive-job-list" aria-label={jobsText.archiveUploadStatuses(context)}>
           {model.archiveJobs.map((job) => (
             <article className={`archive-job-row ${job.state}`} key={job.id}>
               <RuntimeStateIcon state={job.state} />
@@ -201,7 +210,9 @@ export function ArchiveIntakeStatusPanel({
               <em>{job.entries}</em>
               <em>{job.progress}</em>
               <small>{job.worker}</small>
-              <small>{job.diagnostics} диагностик</small>
+              <small>
+                {job.diagnostics} {jobsText.diagnostics}
+              </small>
             </article>
           ))}
         </div>
@@ -209,9 +220,10 @@ export function ArchiveIntakeStatusPanel({
 
       <div className="archive-worker-card">
         <div className="runtime-subheading">
-          <h3>Ограниченная диагностика воркеров</h3>
+          <h3>{jobsText.limitedWorkerDiagnostics}</h3>
           <span>
-            Показано {visibleWorkerDiagnostics.length} из {model.workerDiagnostics.length}
+            {commonText.showing} {visibleWorkerDiagnostics.length} {commonText.of}{" "}
+            {model.workerDiagnostics.length}
           </span>
         </div>
         <div className="archive-worker-list">
@@ -228,7 +240,9 @@ export function ArchiveIntakeStatusPanel({
               </span>
               <em>
                 {worker.value}
-                {worker.wip ? <span className="ready-pill">только чтение</span> : null}
+                {worker.wip ? (
+                  <span className="ready-pill">{commonText.readOnlyLowercase}</span>
+                ) : null}
               </em>
             </article>
           ))}
@@ -237,10 +251,13 @@ export function ArchiveIntakeStatusPanel({
 
       <ArchiveDiagnosticReplayFixtureEvidencePanel evidence={model.fixtureEvidence} />
 
-      <div className="archive-actions" aria-label={`${context}: действия архива`}>
-        <ReadOnlyAction icon={<UploadCloud size={16} />} label="Загрузка через API" />
-        <ReadOnlyAction icon={<FileJson size={16} />} label="Повтор через очередь воркера" />
-        <ReadOnlyAction icon={<MoreHorizontal size={16} />} label="Диагностика без мутаций" />
+      <div className="archive-actions" aria-label={jobsText.archiveActions(context)}>
+        <ReadOnlyAction icon={<UploadCloud size={16} />} label={jobsText.uploadViaApi} />
+        <ReadOnlyAction icon={<FileJson size={16} />} label={jobsText.retryViaWorkerQueue} />
+        <ReadOnlyAction
+          icon={<MoreHorizontal size={16} />}
+          label={jobsText.diagnosticsWithoutChanges}
+        />
       </div>
     </section>
   );
@@ -248,12 +265,12 @@ export function ArchiveIntakeStatusPanel({
 
 function formatArchivePanelState(state: ArchiveIntakeUiModel["state"]): string {
   const labels: Record<ArchiveIntakeUiModel["state"], string> = {
-    denied: "доступ закрыт",
-    empty: "пусто",
-    error: "ошибка",
-    loading: "загрузка",
-    partial: "частично",
-    ready: "готово"
+    denied: commonText.accessDenied,
+    empty: commonText.empty,
+    error: commonText.errorLowercase,
+    loading: commonText.loading,
+    partial: commonText.partial,
+    ready: commonText.readyLowercase
   };
 
   return labels[state];
@@ -270,11 +287,11 @@ function ArchiveDiagnosticReplayFixtureEvidencePanel({
   return (
     <section
       className={`archive-fixture-evidence ${evidence.state}`}
-      aria-label="Доказательства синтетических фикстур replay"
+      aria-label={jobsText.syntheticReplayFixtureEvidence}
     >
       <div className="archive-fixture-heading">
         <div>
-          <span className="eyebrow">Диагностический replay архива</span>
+          <span className="eyebrow">{jobsText.diagnosticArchiveReplay}</span>
           <h3>{evidence.label}</h3>
           <p>{evidence.copy}</p>
         </div>
@@ -285,18 +302,18 @@ function ArchiveDiagnosticReplayFixtureEvidencePanel({
 
       <ArchiveDiagnosticReplayFixtureStateNotice evidence={evidence} />
 
-      <div className="archive-fixture-summary" aria-label="Сводка фикстур архива">
-        <RuntimeFact label="Фикстуры" value={evidence.summary.fixtures} />
-        <RuntimeFact label="Дайджест" value={evidence.summary.digests} />
-        <RuntimeFact label="Файлы" value={evidence.summary.entries} />
-        <RuntimeFact label="Попытки" value={evidence.summary.attempts} />
-        <RuntimeFact label="Режим" value={evidence.summary.readOnly} />
-        <RuntimeFact label="Исходные данные" value={evidence.summary.payload} />
-        <RuntimeFact label="Границы" value={evidence.summary.bounds} />
+      <div className="archive-fixture-summary" aria-label={jobsText.archiveFixtureSummary}>
+        <RuntimeFact label={jobsText.fixtures} value={evidence.summary.fixtures} />
+        <RuntimeFact label={jobsText.digest} value={evidence.summary.digests} />
+        <RuntimeFact label={commonText.files} value={evidence.summary.entries} />
+        <RuntimeFact label={commonText.attempts} value={evidence.summary.attempts} />
+        <RuntimeFact label={jobsText.mode} value={evidence.summary.readOnly} />
+        <RuntimeFact label={commonText.rawData} value={evidence.summary.payload} />
+        <RuntimeFact label={jobsText.boundaries} value={evidence.summary.bounds} />
       </div>
 
       {visibleCards.length > 0 ? (
-        <div className="archive-fixture-list" aria-label="Сводки фикстур архива">
+        <div className="archive-fixture-list" aria-label={jobsText.archiveFixtureSummaries}>
           {visibleCards.map((fixture) => (
             <article className={`archive-fixture-card ${fixture.state}`} key={fixture.id}>
               <RuntimeStateIcon state={fixture.state} />
@@ -316,9 +333,9 @@ function ArchiveDiagnosticReplayFixtureEvidencePanel({
       )}
 
       {canRenderFixturePage ? (
-        <div className="archive-actions compact" aria-label="Действия фикстур архива">
-          <ReadOnlyAction icon={<FileJson size={16} />} label="Детали фикстуры на странице" />
-          <ReadOnlyAction icon={<FileText size={16} />} label="Сводка отредактирована" />
+        <div className="archive-actions compact" aria-label={jobsText.archiveFixtureActions}>
+          <ReadOnlyAction icon={<FileJson size={16} />} label={jobsText.fixtureDetailsOnPage} />
+          <ReadOnlyAction icon={<FileText size={16} />} label={jobsText.summaryRedacted} />
         </div>
       ) : null}
     </section>
@@ -332,11 +349,11 @@ function ArchiveDiagnosticReplayFixtureStateNotice({
 }) {
   if (evidence.state === "ready") {
     return (
-      <section className="surface-state ready" aria-label="Фикстура готова">
+      <section className="surface-state ready" aria-label={jobsText.fixtureReady}>
         <CheckCircle2 size={17} />
         <span>
-          <strong>Фикстура готова к чтению</strong>
-          <small>Показаны только отредактированные счетчики, дайджест и названия сценариев.</small>
+          <strong>{jobsText.fixtureReadyToRead}</strong>
+          <small>{jobsText.onlyRedactedCountsDigestScenario}</small>
         </span>
       </section>
     );
@@ -344,11 +361,11 @@ function ArchiveDiagnosticReplayFixtureStateNotice({
 
   if (evidence.state === "partial") {
     return (
-      <section className="surface-state partial" aria-label="Фикстура загружена частично">
+      <section className="surface-state partial" aria-label={jobsText.fixturePartiallyLoaded}>
         <AlertTriangle size={17} />
         <span>
-          <strong>Страница фикстур доступна частично</strong>
-          <small>Видимые строки ограничены лимитом страницы материализованной модели чтения.</small>
+          <strong>{jobsText.fixturePagePartiallyAvailable}</strong>
+          <small>{jobsText.readModelLimitsVisibleRows}</small>
         </span>
       </section>
     );
@@ -356,14 +373,11 @@ function ArchiveDiagnosticReplayFixtureStateNotice({
 
   if (evidence.state === "empty") {
     return (
-      <section className="surface-state ready" aria-label="Фикстура пуста">
+      <section className="surface-state ready" aria-label={jobsText.emptyFixture}>
         <CheckCircle2 size={17} />
         <span>
-          <strong>Нет материализованных сводок фикстур</strong>
-          <small>
-            Диагностика загрузки архива доступна, но синтетическая фикстура replay не найдена в этом
-            скоупе.
-          </small>
+          <strong>{jobsText.noMaterializedFixtureSummaries}</strong>
+          <small>{jobsText.archiveUploadDiagnosticsAreAvailable}</small>
         </span>
       </section>
     );
@@ -371,11 +385,11 @@ function ArchiveDiagnosticReplayFixtureStateNotice({
 
   if (evidence.state === "denied") {
     return (
-      <section className="surface-state denied" aria-label="Доступ к фикстуре закрыт">
+      <section className="surface-state denied" aria-label={commonText.fixtureAccessDenied}>
         <ShieldCheck size={17} />
         <span>
-          <strong>Доступ к материализованной фикстуре закрыт</strong>
-          <small>Строки фикстуры, дайджест, данные участника и проекта не отображаются.</small>
+          <strong>{jobsText.accessMaterializedFixtureDenied}</strong>
+          <small>{jobsText.fixtureRowsDigestMemberProject}</small>
         </span>
       </section>
     );
@@ -383,24 +397,22 @@ function ArchiveDiagnosticReplayFixtureStateNotice({
 
   if (evidence.state === "error") {
     return (
-      <section className="surface-state offline" aria-label="Фикстура недоступна">
+      <section className="surface-state offline" aria-label={jobsText.fixtureUnavailable}>
         <AlertTriangle size={17} />
         <span>
-          <strong>Чтение материализованной фикстуры недоступно</strong>
-          <small>Доказательства replay архива скрыты, пока модель чтения недоступна.</small>
+          <strong>{jobsText.cannotReadMaterializedFixture}</strong>
+          <small>{jobsText.archiveReplayEvidenceHiddenUntil}</small>
         </span>
       </section>
     );
   }
 
   return (
-    <section className="surface-state loading" aria-label="Фикстура загружается">
+    <section className="surface-state loading" aria-label={jobsText.loadingFixture}>
       <Clock3 size={17} />
       <span>
-        <strong>Загружаем материализованные сводки фикстур</strong>
-        <small>
-          Строки и действия фикстур скрыты, пока не придет ограниченная страница чтения.
-        </small>
+        <strong>{jobsText.loadingMaterializedFixtureSummaries}</strong>
+        <small>{jobsText.fixtureRowsActionsAreHidden}</small>
       </span>
     </section>
   );
@@ -413,21 +425,21 @@ function ArchiveDiagnosticReplayFixtureEmptyState({
 }) {
   const title =
     evidence.state === "empty"
-      ? "Нет сводок фикстур в скоупе"
+      ? jobsText.noFixtureSummariesScope
       : evidence.state === "denied"
-        ? "Сводки фикстур скрыты"
+        ? jobsText.fixtureSummariesHidden
         : evidence.state === "error"
-          ? "Сводки фикстур недоступны"
-          : "Сводки фикстур ожидаются";
+          ? jobsText.fixtureSummariesUnavailable
+          : jobsText.waitingForFixtureSummaries;
 
   const copy =
     evidence.state === "empty"
-      ? "Чтение диагностического replay архива завершилось без строк синтетических фикстур."
+      ? jobsText.diagnosticArchiveReplayReturnedNo
       : evidence.state === "denied"
-        ? "Доказательства фикстур по правам не отображаются для этого участника или проекта."
+        ? jobsText.memberOrProjectDoesNot
         : evidence.state === "error"
-          ? "UI скрывает архивные файлы и материализованные строки, пока чтение не станет успешным."
-          : "Исходные архивные файлы скрыты, пока не ответит контракт чтения фикстур.";
+          ? jobsText.archiveFilesMaterializedRowsAre
+          : jobsText.sourceArchiveFilesAreHidden;
 
   return (
     <div className="archive-fixture-empty">
@@ -465,10 +477,10 @@ function RuntimeFact({ label, value }: { label: string; value: string }) {
 
 function RuntimeStateBadge({ state }: { state: RuntimeUiState }) {
   const labels: Record<RuntimeUiState, string> = {
-    blocked: "заблокировано",
-    ready: "готово",
-    running: "в работе",
-    waiting: "ожидает"
+    blocked: commonText.blocked,
+    ready: commonText.readyLowercase,
+    running: jobsText.inProgress,
+    waiting: jobsText.pending
   };
 
   return <span className={`runtime-state ${state}`}>{labels[state]}</span>;
@@ -476,9 +488,9 @@ function RuntimeStateBadge({ state }: { state: RuntimeUiState }) {
 
 function formatQueueScope(scope: RuntimeUiModel["queues"][number]["scope"]) {
   const labels: Record<RuntimeUiModel["queues"][number]["scope"], string> = {
-    cleanup: "очистка",
-    ingestion: "загрузка",
-    processing: "обработка"
+    cleanup: commonText.cleanup,
+    ingestion: commonText.loading,
+    processing: jobsText.processingLowercase
   };
 
   return labels[scope] ?? scope;

@@ -48,10 +48,29 @@ dependency is introduced.
 
 ### Multi-replica PostgreSQL coherence
 
-PostgreSQL startup now migrates and hydrates projects, launches/results, uploads, artifacts, test
-cases/history, cleanup and audit state, defect dispositions, Test Plans, CI Jobs, and integration
-deliveries. Core mutations write through to repositories and production startup accepts
+After migrations, PostgreSQL startup reads projects, launches, results, uploads, artifacts, test
+cases and compact history in one read-only repeatable-read transaction. Forward-only cursors
+return at most 256 rows at a time. Routes read security events, defect mutes and dispositions
+by project through repositories on demand. Test plans, CI jobs, integration deliveries, cleanup
+rules and full attempt details also load on demand. Production accepts
 `TESTHISTORY_DATABASE_URL`/`DATABASE_URL` without a file snapshot.
+
+A synthetic PGlite 0.6.3 check used three active projects, 300 launches, 3,000 cases, 6,000
+results and matching history entries, plus 300 jobs and sessions with two chunks each. The
+ordered projections and per-project security audit reads matched the previous loader.
+Medians of three warm runs on Node 24.15 excluded migrations, fixture creation and the
+subsequent audit reads.
+
+| Startup measurement                       | Previous loader | Cursor loader |
+| ----------------------------------------- | --------------: | ------------: |
+| SQL commands                              |           4,527 |            99 |
+| Elapsed time                              |        2,790 ms |        509 ms |
+| Peak JS heap growth sampled after queries |       84.22 MiB |     63.21 MiB |
+| JS heap retained after garbage collection |       13.03 MiB |      9.19 MiB |
+
+These are local measurements with an in-process database. They exclude PostgreSQL server
+memory and network latency. The page size limits rows per fetch. Large individual JSON values
+and the retained projection still require memory proportional to the data.
 
 The runtime still maintains a per-process read model after hydration. A single API replica is the
 supported durable topology. Horizontal API scaling requires repository-first reads or explicit cache

@@ -81,16 +81,20 @@ export async function loginUser(input: {
   return authJson<AuthSessionResponse>("login", { method: "POST", data: input });
 }
 
-export async function loadCurrentUser(token = getStoredSessionToken()): Promise<CurrentUser> {
-  const payload = await accountRequest<CurrentUserResponse>("me", { token });
+export async function loadCurrentUser(
+  token = getStoredSessionToken(),
+  signal?: AbortSignal
+): Promise<CurrentUser> {
+  const payload = await accountRequest<CurrentUserResponse>("me", { token, signal });
   return payload.user;
 }
 
 export async function loadPersonalTokens(
-  token = getStoredSessionToken()
+  token = getStoredSessionToken(),
+  signal?: AbortSignal
 ): Promise<PersonalApiToken[]> {
   if (token === undefined) return [];
-  const payload = await accountRequest<{ items: PersonalApiToken[] }>("tokens", { token });
+  const payload = await accountRequest<{ items: PersonalApiToken[] }>("tokens", { token, signal });
   return payload.items;
 }
 
@@ -143,6 +147,7 @@ export function endSessions(id?: string) {
 }
 
 type AuthOptions = {
+  signal?: AbortSignal | undefined;
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   data?: object;
   token?: string | undefined;
@@ -154,8 +159,12 @@ async function accountRequest<T>(path: string, options: AuthOptions = {}) {
   return authJson<T>(path, { ...options, token });
 }
 
-async function authJson<T>(path: string, { method = "GET", data, token }: AuthOptions): Promise<T> {
+async function authJson<T>(
+  path: string,
+  { method = "GET", data, token, signal }: AuthOptions
+): Promise<T> {
   const session = getStoredSessionToken();
+  const timeout = AbortSignal.timeout(20000);
   const response = await fetchForUi("/api/v1/auth/" + path, {
     method,
     headers: {
@@ -163,7 +172,7 @@ async function authJson<T>(path: string, { method = "GET", data, token }: AuthOp
       ...(data && { "content-type": "application/json" })
     },
     ...(data && { body: JSON.stringify(data) }),
-    signal: AbortSignal.timeout(20000)
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout
   });
   requireOkForUi(response);
   const result = await readJsonForUi<T>(response);

@@ -84,22 +84,22 @@ describe("THQL search panel filter ordering", () => {
     expect(overflowFilters.map((filter) => filter.id)).toEqual(["filter-7", "filter-8"]);
   });
 
-  it("allows every filter scope only to global admins", () => {
+  it("uses active session and project ownership instead of cached roles or demo identities", () => {
     installMemoryLocalStorage({ "testhistory.userRole": "admin" });
-
-    expect(getAllowedThqlFilterScopes("admin")).toEqual(["personal", "project", "global"]);
-  });
-
-  it("keeps regular users limited to personal filters unless they own project settings", () => {
-    installMemoryLocalStorage({ "testhistory.userRole": "user" });
-
-    expect(getAllowedThqlFilterScopes("user")).toEqual(["personal"]);
-  });
-
-  it("allows project owners to manage project filters without global filter access", () => {
-    installMemoryLocalStorage({ "testhistory.userRole": "user" });
-
-    expect(getAllowedThqlFilterScopes("anna.qa@example.test")).toEqual(["personal", "project"]);
+    expect(getAllowedThqlFilterScopes(undefined, "ws")).toEqual(["personal"]);
+    for (const role of ["admin", "user"] as const) {
+      for (const status of ["active", "disabled"] as const) {
+        const user = { role, status, email: "anna.qa@example.test", name: "Anna", id: "1" };
+        for (const ownedProjectId of ["ws", "other", undefined]) {
+          const scopes = getAllowedThqlFilterScopes({ user, ownedProjectId }, "ws");
+          expect(scopes.includes("global")).toBe(role === "admin" && status === "active");
+          expect(scopes.includes("project")).toBe(
+            status === "active" && (role === "admin" || ownedProjectId === "ws")
+          );
+          expect(scopes[0]).toBe("personal");
+        }
+      }
+    }
   });
 
   it("clears the query and active filter when an active chip is clicked again", async () => {

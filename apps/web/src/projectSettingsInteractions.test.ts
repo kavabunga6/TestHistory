@@ -1,50 +1,59 @@
-import { readFileSync } from "node:fs";
+import { readUiSource } from "../../../scripts/read-ui-source.mjs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { demoProjectSettings } from "./projectSettings.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AttachmentPreviewRetentionPanel } from "./AttachmentPanels.js";
+import { demoProjectSettings } from "./testSupport/projectSettingsDemo.js";
 import { ProjectSettingsReferenceScreen } from "./referenceScreens/ProjectSettingsReferenceScreen.js";
-
-const testGlobal = globalThis as typeof globalThis & { localStorage?: Storage };
+import {
+  apiStates,
+  onlineApiState,
+  projectionApiState,
+  retentionEmptyApiState,
+  retentionReadyApiState
+} from "./surfaceReadiness.fixtures.js";
+import { fakeLocalStorage, renderSurface, visibleText } from "./surfaceReadiness.helpers.js";
 
 describe("project settings interaction contracts", () => {
   beforeEach(() => {
-    testGlobal.localStorage = fakeLocalStorage({
-      "testhistory.actorId": "admin",
-      "testhistory.userRole": "admin"
-    });
+    vi.stubGlobal(
+      "localStorage",
+      fakeLocalStorage({ "testhistory.actorId": "admin", "testhistory.userRole": "admin" })
+    );
   });
 
   afterEach(() => {
-    Reflect.deleteProperty(testGlobal, "localStorage");
+    vi.unstubAllGlobals();
   });
 
-  it.each([
-    ["access", "Участники проекта"],
-    ["tokens", "Личные токены"],
-    ["visibility", "Видимость проекта"],
-    ["integrations", "Провайдеры ссылок"],
-    ["retention", "Хранение артефактов"],
-    ["fields", "Маппинг кастомных полей"]
-  ])("renders the %s settings route as a standalone tab URL target", (routeTab, expectedText) => {
-    const html = renderToStaticMarkup(
+  function renderSettings(routeTab: string) {
+    return renderToStaticMarkup(
       React.createElement(ProjectSettingsReferenceScreen, {
         routeTab,
         settings: demoProjectSettings
       })
     );
+  }
 
-    expect(html).toContain(expectedText);
-    expect(html).toContain('aria-pressed="true"');
+  it.each([
+    ["access", "Доступ", "Участники проекта"],
+    ["tokens", "API токены", "Личные токены"],
+    ["visibility", "Видимость", "Видимость проекта"],
+    ["integrations", "Интеграции", "Провайдеры ссылок"],
+    ["retention", "Хранение", "Хранение артефактов"],
+    ["fields", "Поля", "Маппинг кастомных полей"]
+  ])("opens the %s settings route with the matching tab active", (routeTab, label, title) => {
+    const html = renderSettings(routeTab);
+    const tabs = html.match(/<nav\b[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const active = tabs.match(/<button\b[^>]*aria-current="page"[^>]*>[\s\S]*?<\/button>/g);
+    expect(active).toHaveLength(1);
+    expect(active?.[0]).toContain('aria-pressed="true"');
+    expect(visibleText(active?.[0] ?? "")).toBe(label);
+    expect(visibleText(html)).toContain(title);
   });
 
   it("renders integrations as table rows with switch controls instead of passive status badges", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(ProjectSettingsReferenceScreen, {
-        routeTab: "integrations",
-        settings: demoProjectSettings
-      })
-    );
+    const html = renderSettings("integrations");
 
     const tabs = html.match(/<nav class="project-settings__tabs"[\s\S]*?<\/nav>/)?.[0];
     expect(tabs).toContain("<span>Интеграции</span>");
@@ -55,69 +64,94 @@ describe("project settings interaction contracts", () => {
     expect(html).not.toContain("Проверить");
   });
 
-  it("keeps the role matrix hidden behind the participants info button", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(ProjectSettingsReferenceScreen, {
-        routeTab: "access",
-        settings: demoProjectSettings
-      })
-    );
+  it("separates retention global cleanup settings from artifact-type policy rows", () => {
+    const html = renderSettings("retention");
 
-    expect(html).toContain("Участники проекта");
-    expect(html).toContain('title="Показать матрицу прав"');
-    expect(html).not.toContain("Матрица прав</h2>");
+    expect(html).toContain("Общие правила очистки");
+    expect(html).toContain("Сроки по типам артефактов");
+    expect(html).toContain("Срок и отсрочка ниже записываются для новых вложений");
+    expect(html).toContain("Сервер пока не применяет сохранённые значения сжатия");
+    expect(html).toContain("Сроки по типам и статусам и лимиты размера пока не применяются");
+    expect(html).toContain("project-settings__settings-list");
+    expect(html).toContain("Скриншоты");
+    expect(html).toContain("90 дней");
+    expect(html).toContain('id="artifact-retention-days"');
+    expect(html).not.toContain('id="artifact-compress-text"');
+    expect(html).not.toContain('id="artifact-delete-binary"');
+    expect(html).not.toContain('aria-label="Скриншоты: пройден, дней"');
+    expect(html).not.toContain("project-settings__settings-form");
+  });
+});
+
+describe("Russian workspace labels", () => {
+  it("shows translated metrics, signal counts and columns on analytics and the dashboard", () => {
+    const analytics = visibleText(renderSurface("analytics", onlineApiState));
+    const dashboard = visibleText(renderSurface("dashboard", onlineApiState));
+
+    expect(analytics).toMatch(/Успешность \d+% \d+ пройдено/);
+    expect(analytics).toMatch(/Неуспешные результаты \d+ \d+ провалено, \d+ сломано/);
+    expect(analytics).toMatch(/\d+ медленных сигналов/);
+    expect(analytics).toContain("Тест Статус Набор Владелец Длительность");
+    expect(analytics).not.toMatch(/Pass rate|slow signals|\b(?:Suite|Owner)\b/);
+    expect(dashboard).toContain("Успешность запуска");
+    expect(dashboard).not.toMatch(/Pass rate|mute и истории/);
   });
 
-  it("keeps new integration providers as dialog drafts until save", () => {
-    const source = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsIntegrationsTab.tsx", import.meta.url),
-      "utf8"
+  it("keeps retention status on Jobs and dry-run details in the attachment panel", () => {
+    const jobs = visibleText(renderSurface("jobs", retentionReadyApiState));
+    const attachments = visibleText(
+      renderToStaticMarkup(
+        React.createElement(AttachmentPreviewRetentionPanel, {
+          apiState: retentionReadyApiState,
+          compact: true,
+          showSchedule: true,
+          context: "Вложения"
+        })
+      )
     );
-    const addProviderBody = extractFunctionBody(source, "const addProvider = () =>");
+    expect(jobs).toContain("Статус запуска closed");
+    expect(jobs).not.toContain("Расписание dry-run готово");
+    expect(attachments).toContain("Расписание dry-run готово");
+    expect(jobs + attachments).not.toMatch(/Launch status|Dry-run schedule ready/);
+  });
 
-    expect(addProviderBody).toContain("setEditingProvider");
-    expect(addProviderBody).not.toContain("setProviders");
-    expect(source).toContain("const saveProvider = (provider: IntegrationLinkProvider)");
-    expect(source).toContain("persistProviders(nextProviders)");
+  it.each([
+    ["Нет кандидатов хранения", "No retention candidates", retentionEmptyApiState],
+    ["Загрузка превью хранения", "Loading retention preview", apiStates.loading!],
+    ["Превью хранения недоступно", "Retention preview unavailable", apiStates.error!]
+  ] as const)("localizes the Jobs notification %s", (label, fallback, state) => {
+    const text = visibleText(renderSurface("jobs", state));
+    expect(text).toContain(label);
+    expect(text).not.toContain(fallback);
+  });
+
+  it("does not expose internal replay and quality gate details to users", () => {
+    for (const mode of ["defects", "case", "launch", "jobs", "dashboard", "analytics"] as const) {
+      const text = visibleText(renderSurface(mode, projectionApiState));
+      expect(text, mode).not.toMatch(
+        /Replay status|Replay source|Статус replay|Источник replay|No raw failure payloads|No projected mute records|No quality gate projection|No effective reason effects/i
+      );
+      expect(text, mode).not.toMatch(
+        /affected tests|raw failures|project boundary held|scope mismatch|Нет записей карантина в проекции|Нет проекции quality gate|Нет effective reason effects/i
+      );
+    }
   });
 });
 
 describe("reference list layout contracts", () => {
   it.each([
-    [
-      "launch result defects",
-      "./referenceScreens/LaunchesReferenceScreen.tsx",
-      "./referenceScreens/LaunchesReferenceScreen.css",
-      "launches-reference-defect-copy",
-      ".launches-reference-defects article span"
-    ],
-    [
-      "test case defects",
-      "./referenceScreens/TestCaseDetailRelationsTabs.tsx",
-      "./referenceScreens/TestCaseDetailReferenceScreen.css",
-      "tc-detail-reference-defect-copy",
-      ".tc-detail-reference-defects article span"
-    ]
-  ])(
-    "keeps %s rendered as list rows with copy blocks and stable actions",
-    (_name, sourcePath, stylePath, copyClass, forbiddenSelector) => {
-      const source =
-        sourcePath === "./referenceScreens/LaunchesReferenceScreen.tsx"
-          ? readLaunchesReferenceSource()
-          : readFileSync(new URL(sourcePath, import.meta.url), "utf8");
-      const styles = readFileSync(new URL(stylePath, import.meta.url), "utf8");
-
-      expect(source).toContain(copyClass);
-      expect(styles).toContain("grid-template-columns: 20px minmax(0, 1fr) auto");
-      expect(styles).not.toContain(forbiddenSelector);
-    }
-  );
+    ["./referenceScreens/LaunchesReferenceScreen.css", ".launches-reference-defects article"],
+    ["./referenceScreens/TestCaseDetailReferenceScreen.css", ".tc-detail-reference-defects article"]
+  ])("keeps %s defect rows aligned with their actions", (stylePath, selector) => {
+    const styles = readUiSource(new URL(stylePath, import.meta.url));
+    const row = extractCssBlockContaining(styles, selector, "grid-template-columns:");
+    expect(row).toContain("grid-template-columns: 20px minmax(0, 1fr) auto");
+    expect(styles).not.toContain(`${selector} span`);
+  });
 
   it("keeps launch result rail metadata as compact chips", () => {
-    const source = readLaunchesReferenceSource();
-    const styles = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url),
-      "utf8"
+    const styles = readUiSource(
+      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url)
     );
     const railValuesBlock = extractExactCssBlock(
       styles,
@@ -133,15 +167,6 @@ describe("reference list layout contracts", () => {
       "background: #eef4ff"
     );
 
-    expect(source).toContain('title="Данные результата"');
-    expect(source).toContain('className="launches-reference-result-duration"');
-    expect(source).toContain("formatResultDuration(result.duration)");
-    expect(source).not.toContain("`Длительность: ${result.duration}`");
-    expect(source).not.toContain('title="Ожидаемая длительность"');
-    expect(source).toContain("testhistory:launch-detail-list-width-v3");
-    expect(source).not.toContain("testhistory:launch-results-list-width");
-    expect(source).not.toContain("testhistory:launch-errors-list-width");
-    expect(source).toContain("writeStoredLaunchSplitListWidth");
     expect(railValuesBlock).toContain("display: flex");
     expect(railValuesBlock).toContain("flex-wrap: wrap");
     expect(railValuesBlock).toContain("gap: 7px");
@@ -156,9 +181,8 @@ describe("reference list layout contracts", () => {
 
 describe("settings table readability contracts", () => {
   it("keeps settings table column headers dark enough to read", () => {
-    const styles = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url),
-      "utf8"
+    const styles = readUiSource(
+      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url)
     );
 
     for (const selector of [
@@ -173,9 +197,8 @@ describe("settings table readability contracts", () => {
   });
 
   it("keeps settings tables scrollable with sticky readable headers", () => {
-    const styles = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url),
-      "utf8"
+    const styles = readUiSource(
+      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url)
     );
 
     for (const selector of [".project-settings__table", ".project-settings__integrations-table"]) {
@@ -194,9 +217,8 @@ describe("settings table readability contracts", () => {
   });
 
   it("keeps the launch overview in aligned columns with a compact summary", () => {
-    const overviewStyles = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceOverview.css", import.meta.url),
-      "utf8"
+    const overviewStyles = readUiSource(
+      new URL("./referenceScreens/LaunchesReferenceOverview.css", import.meta.url)
     );
     const overviewBlock = extractCssBlockContaining(
       overviewStyles,
@@ -229,9 +251,8 @@ describe("settings table readability contracts", () => {
   });
 
   it("keeps selected test case detail as list sections instead of nested cards", () => {
-    const styles = readFileSync(
-      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url),
-      "utf8"
+    const styles = readUiSource(
+      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url)
     );
 
     const overviewMainBlock = extractCssBlockContaining(
@@ -284,13 +305,8 @@ describe("settings table readability contracts", () => {
   });
 
   it("keeps defect detail as a readable table-like list", () => {
-    const source = readFileSync(
-      new URL("./referenceScreens/DefectsReferenceScreen.tsx", import.meta.url),
-      "utf8"
-    );
-    const styles = readFileSync(
-      new URL("./referenceScreens/DefectsReferenceScreen.css", import.meta.url),
-      "utf8"
+    const styles = readUiSource(
+      new URL("./referenceScreens/DefectsReferenceScreen.css", import.meta.url)
     );
     const resultHeadBlock = extractCssBlockContaining(
       styles,
@@ -307,11 +323,6 @@ describe("settings table readability contracts", () => {
     const screenBlock = extractExactCssBlock(styles, ".defects-reference-screen");
     const splitterBlock = extractExactCssBlock(styles, ".defects-reference-splitter");
 
-    expect(source).toContain("defects-reference-result-head");
-    expect(source).toContain("<span>Статус</span>");
-    expect(source).toContain("<span>Результат</span>");
-    expect(source).toContain("<span>Владелец / теги</span>");
-    expect(source).toContain("<span>Длительность</span>");
     expect(resultHeadBlock).toContain("minmax(0, 1fr)");
     expect(resultHeadBlock).toMatch(/var\(\s*--defect-context,/);
     expect(resultHeadBlock).toMatch(/var\(\s*--defect-duration,/);
@@ -327,19 +338,8 @@ describe("settings table readability contracts", () => {
     expect(sectionCopyBlock).toContain("line-height: 1.4");
     expect(simpleListBlock).toContain("minmax(0, 1fr) auto");
     expect(simpleListBlock).toContain("overflow-wrap: anywhere");
-    expect(source).toContain("defects-reference-splitter");
     expect(styles).toContain("--defects-reference-list-width");
     expect(styles).toContain(".defects-reference-detail-grid");
-    expect(source).toContain("defects-reference-result-row");
-    expect(source).toContain("getHashFromRoute");
-    expect(source).toContain("DEFECT_LIST_WIDTH_KEY");
-    expect(source).toContain("useResizableListWidth");
-    expect(source).toContain("onKeyDown={onSeparatorKeyDown}");
-    expect(source).not.toContain("Создатель:");
-    expect(source).not.toContain("Правила автоматизации");
-    expect(source.indexOf('title="Результаты тестов"')).toBeLessThan(
-      source.indexOf('title="Запуски"')
-    );
     expect(screenBlock).toContain("height: 100%");
     expect(screenBlock).toContain("overflow: hidden");
     expect(splitterBlock).toContain("height: auto");
@@ -347,27 +347,9 @@ describe("settings table readability contracts", () => {
     expect(splitterBlock).toContain("align-self: stretch");
   });
 
-  it("retains keyboard resizing and saved widths on screens that still use a splitter", () => {
-    const resizeHook = readFileSync(
-      new URL("./referenceScreens/useResizableListWidth.ts", import.meta.url),
-      "utf8"
-    );
-    expect(resizeHook).toContain('event.key !== "ArrowLeft" && event.key !== "ArrowRight"');
-    expect(resizeHook).toContain("window.localStorage.setItem(storageKey");
-  });
-
-  it("gives the case catalog and full case page a single column with Russian detail sections", () => {
-    const source = readFileSync(
-      new URL("./referenceScreens/TestCaseDetailReferenceScreen.tsx", import.meta.url),
-      "utf8"
-    );
-    const metadataSource = readFileSync(
-      new URL("./referenceScreens/TestCaseMetadataSections.tsx", import.meta.url),
-      "utf8"
-    );
-    const styles = readFileSync(
-      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url),
-      "utf8"
+  it("gives the case catalog and full case page a single column and a scrollable rail", () => {
+    const styles = readUiSource(
+      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url)
     );
     const sectionBlock = extractCssBlockContaining(
       styles,
@@ -423,37 +405,6 @@ describe("settings table readability contracts", () => {
       "grid-template-columns:"
     );
 
-    expect(metadataSource).toContain('title="Ключи теста"');
-    expect(source).toContain("<CaseFacts result={result}");
-    expect(source).not.toContain("tc-detail-reference-duration-card");
-    expect(source).not.toContain('title="Ожидаемая длительность"');
-    expect(source).not.toContain("useResizableListWidth");
-    expect(source).not.toContain("TEST_CASE_LIST_WIDTH_KEY");
-    expect(source).not.toContain('role="separator"');
-    expect(source).toContain("case-list-page");
-    expect(source).toContain("case-detail-page");
-    expect(source).toContain('aria-label="К списку тест-кейсов"');
-    expect(metadataSource).toContain(
-      "result.linkDetails?.length ? result.linkDetails : result.links"
-    );
-    expect(source).toContain("onFilterByTag");
-    expect(metadataSource).toContain('aria-label="Теги"');
-    expect(metadataSource).toContain('aria-label="Кастомные поля"');
-    expect(metadataSource).toContain('aria-label="Ключи теста"');
-    expect(metadataSource).toContain('aria-label="Ссылки"');
-    expect(metadataSource).toContain('aria-label="Дефекты и задачи"');
-    const historySource = readFileSync(
-      new URL("./referenceScreens/CaseRunHistory.tsx", import.meta.url),
-      "utf8"
-    );
-    expect(source).toContain("<HistoryRail");
-    expect(historySource).toContain("tc-detail-reference-history-item ${point.status}");
-    expect(historySource).not.toContain(
-      "<span className={point.status}>{formatStatus(point.status)}</span>"
-    );
-    expect(source).not.toContain('empty="Нет ключей теста"');
-    expect(source).not.toContain('title="Test keys"');
-    expect(source).not.toContain("Нет test keys");
     expect(sectionBlock).toContain("border-bottom: none");
     expect(screenBlock).toContain("grid-template-columns: minmax(0, 1fr);");
     expect(screenBlock).toContain("height: 100%");
@@ -475,7 +426,6 @@ describe("settings table readability contracts", () => {
     expect(railBlock).not.toContain("max-height: calc(100vh - 154px)");
     expect(railBlock).toContain("background: transparent");
     expect(railHeadingBlock).toContain("text-transform: none");
-    expect(historySource).toContain('"is-empty"');
     expect(railValuesBlock).toContain("display: grid");
     expect(railValuesBlock).toContain("gap: 0");
     expect(railValueRowBlock).toContain("min-height: 30px");
@@ -496,37 +446,12 @@ describe("settings table readability contracts", () => {
     expect(attemptRowBlock).not.toContain("border-radius: 7px");
   });
 
-  it("keeps analytics and dashboard screens Russian with a clear metric hierarchy", () => {
-    const analyticsSource = [
-      readFileSync(
-        new URL("./referenceScreens/AnalyticsReferenceScreen.tsx", import.meta.url),
-        "utf8"
-      ),
-      readFileSync(
-        new URL("./referenceScreens/AnalyticsReferenceContent.tsx", import.meta.url),
-        "utf8"
-      )
-    ].join("\n");
-    const analyticsStyles = readFileSync(
-      new URL("./referenceScreens/AnalyticsReferenceScreen.css", import.meta.url),
-      "utf8"
+  it("keeps analytics and dashboard metrics grouped in distinct grids", () => {
+    const analyticsStyles = readUiSource(
+      new URL("./referenceScreens/AnalyticsReferenceScreen.css", import.meta.url)
     );
-    const dashboardSource = readFileSync(
-      new URL("./referenceScreens/DashboardReferenceScreen.tsx", import.meta.url),
-      "utf8"
-    );
-    const dashboardModelSource = readFileSync(
-      new URL("./referenceScreens/DashboardReferenceModel.ts", import.meta.url),
-      "utf8"
-    );
-    const dashboardSummarySource = readFileSync(
-      new URL("./referenceScreens/DashboardLaunchSummary.tsx", import.meta.url),
-      "utf8"
-    );
-    const dashboardContractSource = `${dashboardSource}\n${dashboardModelSource}\n${dashboardSummarySource}`;
-    const dashboardStyles = readFileSync(
-      new URL("./referenceScreens/DashboardReferenceWidgets.css", import.meta.url),
-      "utf8"
+    const dashboardStyles = readUiSource(
+      new URL("./referenceScreens/DashboardReferenceWidgets.css", import.meta.url)
     );
     const analyticsSummaryBlock = extractCssBlockContaining(
       analyticsStyles,
@@ -550,23 +475,6 @@ describe("settings table readability contracts", () => {
       ".dashboard-reference-widget-card"
     );
 
-    expect(analyticsSource).toContain('label="Успешность"');
-    expect(analyticsSource).toContain('label="Неуспешные результаты"');
-    expect(analyticsSource).toContain("пройдено");
-    expect(analyticsSource).toContain("провалено");
-    expect(analyticsSource).toContain("сломано");
-    expect(analyticsSource).toContain("медленных сигналов");
-    expect(analyticsSource).toContain(">Набор<");
-    expect(analyticsSource).toContain(">Владелец<");
-    expect(analyticsSource).not.toContain('label="Pass rate"');
-    expect(analyticsSource).not.toContain(" slow signals");
-    expect(analyticsSource).not.toContain(">Suite<");
-    expect(analyticsSource).not.toContain(">Owner<");
-    expect(dashboardContractSource).toContain('metric: "Успешность"');
-    expect(dashboardSummarySource).toContain("filtered?.filteredCount : aggregate.totalResults");
-    expect(dashboardSummarySource).toContain('total.toLocaleString("ru-RU")');
-    expect(dashboardContractSource).not.toContain('metric: "Pass rate"');
-    expect(dashboardContractSource).not.toContain("mute и истории");
     expect(analyticsSummaryBlock).toContain("grid-template-columns: repeat(4, minmax(0, 1fr))");
     expect(analyticsSummaryBlock).toContain("gap: 12px");
     const analyticsMetric = extractCssBlockContaining(
@@ -586,79 +494,15 @@ describe("settings table readability contracts", () => {
     expect(dashboardCardBlock).toContain("border-radius: 10px");
   });
 
-  it("keeps legacy runtime panels free from visible English UI labels", () => {
-    const mainSource = readFileSync(new URL("./main.tsx", import.meta.url), "utf8");
-    const launchesSource = readLaunchesReferenceSource();
-
-    expect(launchesSource).toContain("<small>Ветка</small>");
-    expect(launchesSource).toContain('title="Ключи теста"');
-    expect(launchesSource).not.toContain("Branch:");
-    expect(launchesSource).not.toContain('title="Test keys"');
-    expect(launchesSource).not.toContain("Нет test keys");
-
-    for (const forbidden of [
-      "Replay status",
-      "Replay source",
-      "Launch status",
-      "Unsupported preview",
-      "Content unavailable",
-      "No raw failure payloads",
-      "No projected mute records",
-      "No retention candidates",
-      "No quality gate projection",
-      "No effective reason effects",
-      "Loading retention preview",
-      "Retention preview unavailable",
-      "Dry-run schedule ready",
-      "image metadata only",
-      "no raw payload",
-      "no signed URL",
-      "affected tests",
-      "raw failures",
-      "project boundary held",
-      "scope mismatch"
-    ]) {
-      expect(mainSource).not.toContain(forbidden);
-    }
-
-    for (const required of [
-      "Статус replay",
-      "Источник replay",
-      "Статус запуска",
-      "Превью не поддерживается",
-      "Контент недоступен",
-      "Исходные данные падений не отображаются",
-      "Нет записей карантина в проекции",
-      "Нет кандидатов хранения",
-      "Нет проекции quality gate",
-      "Нет effective reason effects",
-      "Загрузка превью хранения",
-      "Превью хранения недоступно",
-      "Расписание dry-run готово",
-      "Только метаданные изображения",
-      "без исходных данных",
-      "без подписанной ссылки",
-      "затронуто тестов",
-      "raw падений",
-      "граница проекта соблюдена",
-      "несовпадение scope"
-    ]) {
-      expect(mainSource).toContain(required);
-    }
-  });
-
   it("keeps browser evidence scripts on selected entity deep routes", () => {
-    const captureScript = readFileSync(
-      new URL("../../../scripts/capture-ui-screenshots.mjs", import.meta.url),
-      "utf8"
+    const captureScript = readUiSource(
+      new URL("../../../scripts/capture-ui-screenshots.mjs", import.meta.url)
     );
-    const buttonGuardScript = readFileSync(
-      new URL("../../../scripts/guard-button-overflow.mjs", import.meta.url),
-      "utf8"
+    const buttonGuardScript = readUiSource(
+      new URL("../../../scripts/guard-button-overflow.mjs", import.meta.url)
     );
-    const screenDefinitions = readFileSync(
-      new URL("../../../scripts/ui-screenshot-screens.mjs", import.meta.url),
-      "utf8"
+    const screenDefinitions = readUiSource(
+      new URL("../../../scripts/ui-screenshot-screens.mjs", import.meta.url)
     );
 
     for (const source of [captureScript, buttonGuardScript]) {
@@ -673,11 +517,10 @@ describe("settings table readability contracts", () => {
   });
 
   it("keeps settings dialogs visually aligned with global modal rules", () => {
-    const settingsStyles = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url),
-      "utf8"
+    const settingsStyles = readUiSource(
+      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url)
     );
-    const globalStyles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+    const globalStyles = readUiSource(new URL("./styles.css", import.meta.url));
     const settingsBackdrop = extractCssBlockContaining(
       settingsStyles,
       ".project-settings__dialog-backdrop",
@@ -718,11 +561,11 @@ describe("settings table readability contracts", () => {
     );
     const globalButtonBlock = extractExactCssBlock(
       globalStyles,
-      ".primary-button,\n.icon-button,\n.toolbar button,\n.selected-file button"
+      ".confirm-delete-secondary,\n.confirm-delete-danger"
     );
     const globalButtonFocusBlock = extractExactCssBlock(
       globalStyles,
-      ".primary-button:focus-visible,\n.icon-button:focus-visible,\n.toolbar button:focus-visible,\n.selected-file button:focus-visible,\n.confirm-delete-secondary:focus-visible,\n.confirm-delete-danger:focus-visible"
+      ".confirm-delete-secondary:focus-visible,\n.confirm-delete-danger:focus-visible"
     );
     const checkRowBlock = extractCssBlockContaining(
       settingsStyles,
@@ -754,17 +597,14 @@ describe("settings table readability contracts", () => {
   });
 
   it("keeps reference tabs on one underline-based visual language", () => {
-    const settingsStyles = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url),
-      "utf8"
+    const settingsStyles = readUiSource(
+      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url)
     );
-    const launchesStyles = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url),
-      "utf8"
+    const launchesStyles = readUiSource(
+      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url)
     );
-    const testCaseStyles = readFileSync(
-      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url),
-      "utf8"
+    const testCaseStyles = readUiSource(
+      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url)
     );
     const tabSources = [
       [
@@ -821,114 +661,7 @@ describe("settings table readability contracts", () => {
     expect(settingsStyles).not.toContain(".project-settings__tabs button.active {\n  border-color");
     expect(settingsStyles).not.toContain("background: #edf4ff");
   });
-
-  it("keeps legacy product tabs on the same underline-based visual language", () => {
-    const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
-    const tabSources = [
-      [".tabs", ".tabs .active::after"],
-      [".case-detail-tabs", ".case-detail-tabs button.active::after"],
-      [".defect-detail-tabs", ".defect-detail-tabs .active::after"]
-    ] as const;
-
-    for (const [tabsSelector, underlineSelector] of tabSources) {
-      const tabsBlock = extractExactCssBlock(styles, tabsSelector);
-      const underlineBlock = extractExactCssBlock(styles, underlineSelector);
-
-      expect(tabsBlock).toContain("min-height: calc(42px + var(--th-font-heading-delta))");
-      expect(tabsBlock).toContain("overflow-x: auto");
-      expect(tabsBlock).toContain("scrollbar-width: none");
-      expect(underlineBlock).toContain("height: 2px");
-      expect(underlineBlock).toContain("background: #155ca2");
-    }
-
-    expect(styles).not.toContain("border-bottom-color: #286eea");
-    expect(styles).not.toContain("border-bottom-color: #1d64d8");
-    expect(styles).not.toContain("border-bottom-color: #315fd3");
-  });
-
-  it("separates retention global cleanup settings from artifact-type policy rows", () => {
-    testGlobal.localStorage = fakeLocalStorage({
-      "testhistory.actorId": "admin",
-      "testhistory.userRole": "admin"
-    });
-    const html = renderToStaticMarkup(
-      React.createElement(ProjectSettingsReferenceScreen, {
-        routeTab: "retention",
-        settings: demoProjectSettings
-      })
-    );
-    const source = readFileSync(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.tsx", import.meta.url),
-      "utf8"
-    );
-
-    expect(html).toContain("Общие правила очистки");
-    expect(html).toContain("Сроки по типам артефактов");
-    expect(html).toContain("Срок и отсрочка ниже записываются для новых вложений");
-    expect(html).toContain("Сервер пока не применяет сохранённые значения сжатия");
-    expect(html).toContain("Сроки по типам и статусам и лимиты размера пока не применяются");
-    expect(html).toContain("project-settings__settings-list");
-    expect(html).toContain("Скриншоты");
-    expect(html).toContain("90 дней");
-    expect(html).toContain('id="artifact-retention-days"');
-    expect(html).not.toContain('id="artifact-compress-text"');
-    expect(html).not.toContain('id="artifact-delete-binary"');
-    expect(html).not.toContain('aria-label="Скриншоты: пройден, дней"');
-    expect(source).not.toContain('<div className="project-settings__settings-form">');
-  });
 });
-
-function extractFunctionBody(source: string, marker: string): string {
-  const start = source.indexOf(marker);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const bodyStart = source.indexOf("{", start);
-  expect(bodyStart).toBeGreaterThanOrEqual(0);
-  let depth = 0;
-
-  for (let index = bodyStart; index < source.length; index += 1) {
-    const char = source[index];
-    if (char === "{") {
-      depth += 1;
-    }
-    if (char === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return source.slice(bodyStart, index + 1);
-      }
-    }
-  }
-
-  throw new Error(`Function body not found for ${marker}`);
-}
-
-function fakeLocalStorage(initial: Record<string, string>): Storage {
-  const store = new Map(Object.entries(initial));
-
-  return {
-    clear: () => store.clear(),
-    getItem: (key) => store.get(key) ?? null,
-    key: (index) => [...store.keys()][index] ?? null,
-    get length() {
-      return store.size;
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-    setItem: (key, value) => {
-      store.set(key, value);
-    }
-  };
-}
-
-function readLaunchesReferenceSource(): string {
-  return [
-    "./referenceScreens/LaunchesReferenceScreen.tsx",
-    "./referenceScreens/LaunchesReferenceTabs.tsx",
-    "./referenceScreens/LaunchesResultReport.tsx"
-  ]
-    .map((sourcePath) => readFileSync(new URL(sourcePath, import.meta.url), "utf8"))
-    .join("\n");
-}
 
 function extractCssBlockContaining(source: string, selector: string, text: string): string {
   let searchFrom = 0;

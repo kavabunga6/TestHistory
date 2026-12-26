@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { getLaunchTotal } from "./LaunchesReferenceModel.js";
 import { OverviewTab } from "./LaunchesReferenceOverview.js";
 import { branchHistory } from "./LaunchesReferenceOverviewData.js";

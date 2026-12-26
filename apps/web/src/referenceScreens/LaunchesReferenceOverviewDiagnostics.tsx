@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { launchOverviewText } from "../i18n/launchOverviewText.js";
+import { locale } from "../i18n/language.js";
 import {
   ArrowUpRight,
   GitCompareArrows,
@@ -9,10 +13,9 @@ import type { ReactNode } from "react";
 import type { LaunchListItem } from "../m1Workspace.js";
 import { loadLaunchDurationChart } from "./LaunchDurationChartData.js";
 import { loadLaunchErrorSummary } from "./LaunchErrorSummaryData.js";
-import { formatDurationSeconds } from "./LaunchesReferenceFormatters.js";
+import { formatDurationSeconds } from "../unitFormatters.js";
 import { getLaunchTotal } from "./LaunchesReferenceModel.js";
 import { branchHistory, useOverviewRead } from "./LaunchesReferenceOverviewData.js";
-import { formatResultDuration } from "./LaunchesResultDuration.js";
 
 export type OpenLaunchSection = (
   tab: "errors" | "charts" | "comparison",
@@ -77,59 +80,67 @@ export function OverviewDiagnostics({
   const delta = baseline ? Math.round((rate(launch) - rate(baseline)) * 10) / 10 : 0;
   const series = baseline ? [...previous, launch] : [];
   const repeated = errors.data?.groups.filter((group) => group.failed + group.broken > 1).length;
-  const count = (value: number) => value.toLocaleString("ru-RU");
+  const count = (value: number) => value.toLocaleString(locale);
 
   return (
-    <div className="launch-overview-diagnostics" role="group" aria-label="Диагностика запуска">
+    <div
+      className="launch-overview-diagnostics"
+      role="group"
+      aria-label={launchOverviewText.launchDiagnostics}
+    >
       <Metric
         icon={TriangleAlert}
-        label="Группы ошибок"
+        label={launchOverviewText.errorGroups}
         value={
           errors.loading ? "…" : errors.data ? count(errors.data.totalGroups) : problems ? "—" : "0"
         }
         note={
           errors.error
-            ? "Открыть подробный отчёт"
+            ? launchOverviewText.openDetailedReport
             : errors.data && errors.data.totalGroups === errors.data.groups.length && repeated
-              ? "Групп с повторами · " + count(repeated)
+              ? launchOverviewText.groupsWithRepeatedErrors + " " + count(repeated)
               : problems
-                ? "Проблемных результатов · " + count(problems)
-                : "Нет падений и сбоев"
+                ? launchOverviewText.resultsWithIssuesLabel + " " + count(problems)
+                : launchOverviewText.noFailedOrBrokenTests
         }
         onOpen={() => onOpen("errors")}
       />
       <Metric
         icon={Timer}
-        label="Среднее время теста"
+        label={launchOverviewText.averageTestDuration}
         value={
           duration.loading
             ? "…"
             : measured && average != null
-              ? formatResultDuration(formatDurationSeconds(average / 1000))
+              ? formatDurationSeconds(average / 1000)
               : "—"
         }
         note={
           duration.error
-            ? "Открыть графики"
+            ? launchOverviewText.openCharts
             : duration.loading
-              ? "Загрузка данных…"
+              ? launchOverviewText.loadingData
               : measured
-                ? "От 10 с · " + count(slow) + " из " + count(measured)
-                : "Нет замеров"
+                ? launchOverviewText.tenSecondsCount +
+                  " " +
+                  count(slow) +
+                  (" " + commonText.of + " ") +
+                  count(measured)
+                : launchOverviewText.noMeasurements
         }
         onOpen={() => onOpen("charts")}
       />
       <Metric
         icon={GitCompareArrows}
-        label={baseline ? "Успешность в ветке" : "Сравнение запусков"}
+        label={baseline ? launchOverviewText.branchPassRate : launchCommonText.launchComparison}
         value={
           baseline ? (
             <strong data-change={delta < 0 ? "down" : delta > 0 ? "up" : "flat"}>
               {delta > 0 ? "+" : ""}
-              {delta.toLocaleString("ru-RU")} п. п.
+              {delta.toLocaleString(locale)} {launchOverviewText.pP}
             </strong>
           ) : (
-            "Сравнить"
+            launchCommonText.compare
           )
         }
         note={
@@ -138,8 +149,10 @@ export function OverviewDiagnostics({
               "% → " +
               Math.round(rate(launch)) +
               "% · " +
-              (baseline.build ? "к сборке " + baseline.build : "к запуску " + baseline.name)
-            : "Выбрать другой запуск"
+              (baseline.build
+                ? launchOverviewText.vsBuild + " " + baseline.build
+                : launchOverviewText.vsLaunch + " " + baseline.name)
+            : launchOverviewText.selectAnotherLaunch
         }
         title={
           baseline

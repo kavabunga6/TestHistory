@@ -7,7 +7,8 @@ import {
 import type { FastifyRequest } from "fastify";
 import type { AppStore, TestCaseRecord } from "../store.js";
 import { buildHistoryPoints } from "./testCaseHistory.js";
-import { automationIds, combinedSummaries } from "./testCaseAutomations.js";
+import { automationIds } from "../testManagement/caseContent.js";
+import { combinedSummaries } from "./testCaseAutomations.js";
 import { authorizeTestCaseReadQuery, findScopedLaunches } from "./testCaseRouteSupport.js";
 
 export type TestCaseListItem = Pick<

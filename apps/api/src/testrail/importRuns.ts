@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { TestRailRunImportReport as Report } from "@testhistory/contracts";
 import type { TestPlan } from "@testhistory/domain";
-import { maxRunCases } from "../routes/testPlanningSchemas.js";
+import { maxRunCases } from "../testManagement/limits.js";
 import type { AppStore } from "../store.js";
 import {
   numeric,

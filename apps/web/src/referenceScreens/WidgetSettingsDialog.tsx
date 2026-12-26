@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { qualityText } from "../i18n/qualityText.js";
 import { useDashboardStorage } from "./useDashboardPreferences.js";
 import type { AutomationCoverageReadModel } from "@testhistory/contracts";
 import { RotateCcw, X } from "lucide-react";
@@ -12,21 +14,21 @@ import type { BoardWidget, WidgetDraft } from "./WidgetSettings.js";
 
 const sources = {
   results: {
-    title: "Результаты проекта",
-    unit: "Результатов",
+    title: qualityText.projectResults,
+    unit: commonText.resultsCount,
     fields: "status, name, testCaseId, durationMs, historyId, launchId, projectId, uuid",
-    examples: ['status in ["failed", "broken"]', "durationMs >= 10000", 'name ~= "Вход"']
+    examples: ['status in ["failed", "broken"]', "durationMs >= 10000", qualityText.nameSignIn]
   },
   cases: {
-    title: "Ручные кейсы",
-    unit: "Кейсов",
+    title: commonText.manualTestCases,
+    unit: qualityText.testCases,
     fields:
       "priority, folder, section, tag, assignee, workflowStatus, automationStatus, automationId, linked, name, id, cf",
     examples: ['priority in ["critical", "high"]', "linked = false", 'tag = "smoke"']
   },
   launch: {
-    title: "Результаты запуска",
-    unit: "Результатов",
+    title: commonText.launchResults,
+    unit: commonText.resultsCount,
     fields: "status, muted, owner, tag, suite, layer, severity, durationMs, name, testCaseId",
     examples: [
       'status in ["failed", "broken"] and muted = false',
@@ -51,8 +53,8 @@ async function preview(
           id: "settings-preview",
           title: spec.title,
           kind: "bar",
-          entity: "Результаты тестов",
-          metric: "Количество",
+          entity: commonText.testResults,
+          metric: commonText.count,
           groupBy: "status",
           thql: "from results" + (thql ? " where " + thql : "") + " group by status measure count()"
         }
@@ -129,7 +131,7 @@ export function WidgetSettingsDialog({
     const controller = new AbortController();
     request.current = controller;
     if (!save || (result?.status !== "ok" && value.thql && value.thql !== defaults.thql)) {
-      setResult({ status: "pending", text: "Проверяем запрос…" });
+      setResult({ status: "pending", text: commonText.checkingQuery });
       try {
         if (
           spec.source === "launch" &&
@@ -142,15 +144,18 @@ export function WidgetSettingsDialog({
         if (controller.signal.aborted) return;
         if (!Number.isSafeInteger(count) || count < 0)
           throw new UserFacingRequestError("invalid-response");
-        setResult({ status: "ok", text: source.unit + " по запросу · " + formatCount(count) });
+        setResult({
+          status: "ok",
+          text: source.unit + (" " + qualityText.matchingTheQuery + " ") + formatCount(count)
+        });
       } catch (error) {
         if (!controller.signal.aborted)
           setResult({
             status: "error",
             text:
               error instanceof UserFacingRequestError && error.status === 400
-                ? "Проверьте поля и синтаксис THQL. Введите условие без from и where."
-                : toUserErrorMessage(error, "Не удалось проверить запрос. Повторите попытку.")
+                ? qualityText.checkFieldsThqlSyntaxEnter
+                : toUserErrorMessage(error, qualityText.couldntValidateQueryTryAgain)
           });
         return;
       }
@@ -162,15 +167,15 @@ export function WidgetSettingsDialog({
       <header className="dashboard-reference-modal-head">
         <div>
           <span>{source.title}</span>
-          <h2 id="board-edit-title">Настроить виджет</h2>
+          <h2 id="board-edit-title">{commonText.configureWidget}</h2>
         </div>
-        <button type="button" aria-label="Закрыть настройки" onClick={onClose}>
+        <button type="button" aria-label={qualityText.closeSettings} onClick={onClose}>
           <X size={17} aria-hidden />
         </button>
       </header>
       <div className="dashboard-reference-modal-body board-edit-body">
         <label>
-          Название
+          {commonText.title}
           <input
             data-dialog-initial-focus
             value={draft.title}
@@ -180,12 +185,12 @@ export function WidgetSettingsDialog({
         </label>
         <div className="board-edit-query">
           <label>
-            Фильтр THQL
+            {qualityText.thqlFilter}
             <textarea
               placeholder={
                 spec.source === "launch" && !spec.includeMutedByDefault
-                  ? "Без условия · все результаты вне карантина"
-                  : "Без условия · все записи"
+                  ? qualityText.noConditionAllResultsOutside
+                  : qualityText.noConditionAllRecords
               }
               spellCheck={false}
               aria-describedby="board-edit-help"
@@ -201,21 +206,22 @@ export function WidgetSettingsDialog({
               disabled={pending}
               onClick={() => void submit(false)}
             >
-              Проверить запрос
+              {commonText.checkQuery}
             </button>
             {result && (
               <span role={result.status === "error" ? "alert" : "status"}>{result.text}</span>
             )}
           </div>
           <p id="board-edit-help">
-            Доступные поля · {source.fields}. Объединяйте условия через and или or.
+            {qualityText.availableFields} {source.fields}
+            {qualityText.combineConditionsOrOr}
           </p>
-          <div className="board-examples" aria-label="Примеры условий">
+          <div className="board-examples" aria-label={qualityText.exampleConditions}>
             {source.examples.map((example) => (
               <button
                 type="button"
                 key={example}
-                title="Подставить условие"
+                title={qualityText.insertCondition}
                 onClick={() => change({ thql: example })}
               >
                 {example}
@@ -247,7 +253,7 @@ export function WidgetSettingsDialog({
         ) : null}
         {spec.columns?.length ? (
           <fieldset>
-            <legend>Показывать в виджете</legend>
+            <legend>{qualityText.showInWidget}</legend>
             {spec.columns.map(({ key, label }) => (
               <label key={key}>
                 <input
@@ -264,7 +270,7 @@ export function WidgetSettingsDialog({
                 {label}
               </label>
             ))}
-            {!draft.columns.length && <span role="alert">Выберите хотя бы один элемент.</span>}
+            {!draft.columns.length && <span role="alert">{qualityText.selectLeastOneItem}</span>}
           </fieldset>
         ) : null}
       </div>
@@ -272,15 +278,15 @@ export function WidgetSettingsDialog({
         <button
           type="button"
           className="board-edit-reset"
-          aria-label="Сбросить"
-          title="Вернуть исходные настройки"
+          aria-label={qualityText.reset}
+          title={qualityText.restoreOriginalSettings}
           onClick={() => change(defaults)}
         >
           <RotateCcw size={15} aria-hidden />
-          <span>Сбросить</span>
+          <span>{qualityText.reset}</span>
         </button>
         <button type="button" className="dashboard-reference-secondary-button" onClick={onClose}>
-          Отмена
+          {commonText.cancel}
         </button>
         <button
           type="button"
@@ -288,7 +294,7 @@ export function WidgetSettingsDialog({
           disabled={!valid || pending}
           onClick={() => void submit(true)}
         >
-          Сохранить
+          {commonText.save}
         </button>
       </footer>
     </DashboardDialogShell>

@@ -4,7 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { demoProjectSettings } from "../projectSettings.js";
+import { demoProjectSettings } from "../testSupport/projectSettingsDemo.js";
 import { IntegrationsTab } from "./ProjectSettingsIntegrationsTab.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

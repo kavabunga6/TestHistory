@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
-  appendSecurityAuditEvent,
   createSecurityAuditEvent,
   legacyResult,
   type BaselineCase,
@@ -11,7 +10,8 @@ import {
 import type { AppStore } from "../store.js";
 import { actorIdHeader } from "./project-auth.js";
 import { planningProject } from "./testPlanningAccess.js";
-import { projectParams, maxRunCases } from "./testPlanningSchemas.js";
+import { maxRunCases } from "../testManagement/limits.js";
+import { projectParams } from "./testPlanningSchemas.js";
 import { resolveCaseSelector } from "./caseSelector.js";
 import { linkedResults } from "../testrail/linkedDetails.js";
 
@@ -63,10 +63,6 @@ async function create(
       version: 1
     });
   });
-  if (store.driver === "postgres") {
-    const events = appendSecurityAuditEvent(store.securityAuditEvents, event);
-    store.securityAuditEvents.splice(0, store.securityAuditEvents.length, ...events);
-  }
   return reply.code(201).send(value);
 }
 

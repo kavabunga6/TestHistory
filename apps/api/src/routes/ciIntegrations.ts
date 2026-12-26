@@ -8,7 +8,7 @@ import {
 } from "@testhistory/domain";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppStore } from "../store.js";
-import { toPersistentProject } from "../storeMappers.js";
+import { writeProjectSettings, readProjectSettings } from "./projectSettingsWrite.js";
 import { enqueueAutomationNotificationDeliveries } from "../integrationDeliveryService.js";
 import {
   decryptIntegrationSecret,
@@ -44,7 +44,7 @@ export async function registerCiIntegrationRoutes(app: FastifyInstance, store: A
     "/api/v1/projects/:projectId/integrations/ci",
     { schema: { tags: ["integrations"], params: projectParams } },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
       const denied = authorizeProjectVisibilityRead(request, project, "settings:read");
       if (denied) return reply.code(403).send(denied);
@@ -56,55 +56,52 @@ export async function registerCiIntegrationRoutes(app: FastifyInstance, store: A
   app.post<{ Params: { projectId: string }; Body: CiIntegrationBody }>(
     "/api/v1/projects/:projectId/integrations/ci",
     { schema: { tags: ["integrations"], params: projectParams, body: ciIntegrationBodySchema } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeProjectMutation(
-        request,
-        project,
-        "settings:write",
-        ["owner", "maintainer"],
-        "Actor role is not allowed to manage CI integrations"
-      );
-      if (denied) return reply.code(403).send(denied);
-      if (
-        request.body.provider === "github" &&
-        process.env.NODE_ENV === "production" &&
-        !hasIntegrationMasterKey()
-      ) {
-        return reply.code(503).send({
-          message: "GitHub webhook HMAC requires TESTHISTORY_INTEGRATION_MASTER_KEY",
-          redacted: true
-        });
-      }
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeProjectMutation(
+          request,
+          project,
+          "settings:write",
+          ["owner", "maintainer"],
+          "Actor role is not allowed to manage CI integrations"
+        );
+        if (denied) return { status: 403, body: denied };
+        if (
+          request.body.provider === "github" &&
+          process.env.NODE_ENV === "production" &&
+          !hasIntegrationMasterKey()
+        ) {
+          return {
+            status: 503,
+            body: {
+              message: "GitHub webhook HMAC requires TESTHISTORY_INTEGRATION_MASTER_KEY",
+              redacted: true
+            }
+          };
+        }
 
-      const now = new Date().toISOString();
-      const secret = `thci_${randomBytes(32).toString("base64url")}`;
-      const secretCiphertext = encryptIntegrationSecret(secret);
-      const integration: ProjectCiIntegration = {
-        id: crypto.randomUUID(),
-        name: request.body.name.trim(),
-        provider: request.body.provider,
-        enabled: true,
-        secretPrefix: secret.slice(0, 12),
-        secretHash: hashSecret(secret),
-        createdBy: actorIdHeader(request) ?? "system",
-        createdAt: now,
-        updatedAt: now,
-        ...(secretCiphertext !== undefined ? { secretCiphertext } : {})
-      };
-      const settings = getProjectAccessSettings(project, now);
-      project.accessSettings = {
-        ...settings,
-        ciIntegrations: [...(settings.ciIntegrations ?? []), integration],
-        updatedAt: now
-      };
-      store.projects.set(project.id, project);
-      if (store.driver === "postgres") {
-        await store.repositories.projects.save(toPersistentProject(project));
-      }
-      await appendStoreSecurityAuditEvents(store, [
-        createSecurityAuditEvent({
+        const now = new Date().toISOString();
+        const secret = `thci_${randomBytes(32).toString("base64url")}`;
+        const secretCiphertext = encryptIntegrationSecret(secret);
+        const integration: ProjectCiIntegration = {
+          id: crypto.randomUUID(),
+          name: request.body.name.trim(),
+          provider: request.body.provider,
+          enabled: true,
+          secretPrefix: secret.slice(0, 12),
+          secretHash: hashSecret(secret),
+          createdBy: actorIdHeader(request) ?? "system",
+          createdAt: now,
+          updatedAt: now,
+          ...(secretCiphertext !== undefined ? { secretCiphertext } : {})
+        };
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        project.accessSettings = {
+          ...settings,
+          ciIntegrations: [...(settings.ciIntegrations ?? []), integration],
+          updatedAt: now
+        };
+        const event = createSecurityAuditEvent({
           projectId: project.id,
           type: "ci-integration.created",
           outcome: "allowed",
@@ -112,15 +109,19 @@ export async function registerCiIntegrationRoutes(app: FastifyInstance, store: A
           actor: { type: "actor", actorId: actorIdHeader(request) ?? "system" },
           resource: { type: "ci-integration", id: integration.id, name: integration.name },
           request: requestContext(request)
-        })
-      ]);
-      return reply.code(201).send({
-        integration: redactCiIntegration(integration),
-        secret,
-        secretShownOnce: true,
-        webhookUrl: `/api/v1/webhooks/ci/${integration.id}`
-      });
-    }
+        });
+        return {
+          status: 201,
+          headers: { "cache-control": "no-store" },
+          body: {
+            integration: redactCiIntegration(integration),
+            secret,
+            secretShownOnce: true,
+            webhookUrl: `/api/v1/webhooks/ci/${integration.id}`
+          },
+          events: [event]
+        };
+      })
   );
 
   app.post<{ Params: { integrationId: string }; Body: unknown }>(
@@ -203,7 +204,6 @@ export async function registerCiIntegrationRoutes(app: FastifyInstance, store: A
         job.finishedAt = now;
       }
       await store.repositories.automationJobs.save(job);
-      store.automationJobs.set(job.id, job);
       await appendWebhookAudit(
         store,
         request,

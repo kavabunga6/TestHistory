@@ -2,8 +2,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { demoProjectSettings } from "../projectSettings.js";
-import { projectTokenValidity, TokensTab } from "./ProjectSettingsTokensTab.js";
+import { demoProjectSettings } from "../testSupport/projectSettingsDemo.js";
+import { projectTokenValidity, ProjectTokensPanel } from "./ProjectSettingsTokensTab.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -23,26 +23,12 @@ it("marks an expired project token as expired and disables revocation", () => {
   });
 
   const markup = renderToStaticMarkup(
-    <TokensTab
-      access={{
-        actorId: "admin",
-        canManageTokens: true,
-        canReadSettings: true,
-        canWriteSettings: true,
-        state: "write"
-      }}
-      createdSecret={undefined}
-      disabled={false}
-      onCopySecret={() => undefined}
-      onCreatePersonal={() => undefined}
-      onOpenCreate={() => undefined}
-      onPersonalTokenNameChange={() => undefined}
-      onRevoke={() => undefined}
-      onRevokePersonal={() => undefined}
-      personalTokenName=""
-      personalTokenSecret={undefined}
-      personalTokens={[]}
-      tokens={[token]}
+    <ProjectTokensPanel
+      enabled
+      settings={{ ...demoProjectSettings, apiTokens: [token] }}
+      onChanged={() => undefined}
+      onUnconfirmed={() => undefined}
+      onBusyChange={() => undefined}
     />
   );
 

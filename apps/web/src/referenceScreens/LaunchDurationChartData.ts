@@ -1,3 +1,4 @@
+import { launchText } from "../i18n/launchText.js";
 import type { LaunchDurationChartReadModel } from "@testhistory/contracts";
 import { requestJson } from "../apiHttp.js";
 
@@ -27,7 +28,7 @@ export async function loadLaunchDurationChart(
     (chart.averageDurationMs !== null &&
       (!Number.isFinite(chart.averageDurationMs) || chart.averageDurationMs < 0))
   ) {
-    throw new Error("Сервер вернул неполные данные графика запуска.");
+    throw new Error(launchText.serverReturnedIncompleteChartData);
   }
   return chart;
 }

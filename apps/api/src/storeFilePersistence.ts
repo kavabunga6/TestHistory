@@ -13,6 +13,7 @@ import { createAppStore, type AppStore } from "./store.js";
 import { createFileArtifactObjectStore } from "./artifactObjectStore.js";
 import { createMemoryDashboardPreferences } from "./inMemoryRepositories.js";
 import { createMemoryInventory } from "./memoryInventory.js";
+import { createMemoryLaunchRepositories } from "./memoryLaunchRepositories.js";
 import { createMemoryRailMigration } from "./memoryRailMigration.js";
 import { seedDefaultUsers } from "./storeUsers.js";
 
@@ -83,6 +84,7 @@ export function createFileBackedAppStore(
 
   const baseHealth = store.health;
   store.artifactObjects = createFileArtifactObjectStore(`${resolvedPath}.objects`);
+  store.repositories.uploadJobs = createMemoryLaunchRepositories(store, flush).uploadJobs;
   store.repositories.testInventory = createMemoryInventory(store);
   store.repositories.railMigration = createMemoryRailMigration(store, flush);
   return {
@@ -149,7 +151,8 @@ function loadSnapshot(store: AppStore, filePath: string) {
     if (!Array.isArray(target)) {
       continue;
     }
-    target.splice(0, target.length, ...value);
+    target.length = 0;
+    for (const event of value) target.push(event);
   }
 }
 
@@ -197,10 +200,10 @@ function persistSnapshot(filePath: string, payload: string) {
   mkdirSync(dirname(filePath), { mode: 0o700, recursive: true });
   const tempPath = `${filePath}.${process.pid}.tmp`;
   writeFileSync(tempPath, payload, { encoding: "utf8", mode: 0o600 });
-  renameSync(tempPath, filePath);
   if (process.platform !== "win32") {
-    chmodSync(filePath, 0o600);
+    chmodSync(tempPath, 0o600);
   }
+  renameSync(tempPath, filePath);
 }
 
 function assertSafeSnapshotFile(filePath: string) {

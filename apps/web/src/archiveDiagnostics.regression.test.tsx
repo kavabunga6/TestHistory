@@ -1,4 +1,4 @@
-import React from "react";
+import { readyScreens } from "./testSupport/readyScreens.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type {
@@ -6,12 +6,10 @@ import type {
   ArchiveDiagnosticReplayFixtureListRead,
   ArchiveUploadStatusListRead
 } from "./api.js";
-import { demoM1Workspace } from "./m1Workspace.js";
-import {
-  WorkspaceSurface,
-  archiveDiagnosticReplayFixtureBrowserSmokeGuidance,
-  type WorkspaceMode
-} from "./testExports.js";
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
+import { WorkspaceSurface } from "./WorkspaceSurface.js";
+import { archiveDiagnosticReplayFixtureBrowserSmokeGuidance } from "./testSupport/smokeGuidance.js";
+import { type WorkspaceMode } from "./workspaceRouting.js";
 
 const archiveCapableApiState: ApiState = {
   loading: false,
@@ -588,8 +586,8 @@ describe("archive diagnostic UI regression evidence", () => {
     );
     expect(visibleText(jobsMarkup)).toContain("Границы 7 из 40 диагностик, лимит 7");
     expect(visibleText(jobsMarkup)).toContain("Показано 3 из 7");
-    expect(visibleText(jobsMarkup)).toContain("Archive name redacted");
-    expect(visibleText(jobsMarkup)).toContain("Upload redacted");
+    expect(visibleText(jobsMarkup)).toContain("Имя архива скрыто");
+    expect(visibleText(jobsMarkup)).toContain("Загрузка скрыта");
     expect(visibleText(jobsMarkup)).toContain("synthetic-nightly.zip");
     expect(countMatches(launchMarkup, /class="archive-worker-row/g)).toBe(0);
     expect(countMatches(jobsMarkup, /class="archive-worker-row/g)).toBe(3);
@@ -609,7 +607,7 @@ describe("archive diagnostic UI regression evidence", () => {
     expect(visibleText(jobsMarkup)).not.toContain("WIP");
 
     expect(foreignMarkup).not.toContain("Прием архивов");
-    expect(foreignMarkup).not.toContain("archive upload status reads");
+    expect(foreignMarkup).not.toContain("статусы загрузки архивов");
     expect(foreignMarkup).not.toContain("synthetic-nightly.zip");
     expect(foreignMarkup).not.toContain("Ограниченная диагностика воркеров");
 
@@ -704,6 +702,7 @@ describe("archive diagnostic UI regression evidence", () => {
 function renderWorkspace(mode: WorkspaceMode, apiState: ApiState): string {
   return renderToStaticMarkup(
     <WorkspaceSurface
+      screens={readyScreens}
       apiState={apiState}
       mode={mode}
       onModeChange={() => undefined}

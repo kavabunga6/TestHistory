@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { resultText } from "../i18n/resultText.js";
 import { Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -5,7 +7,7 @@ import "./ResultIdCopy.css";
 
 export function ResultIdCopy({
   compact = false,
-  label = "ID результата",
+  label = resultText.resultId,
   resultId
 }: {
   compact?: boolean;
@@ -31,17 +33,17 @@ export function ResultIdCopy({
         {label}: {resultId}
       </code>
       <button
-        aria-label={`Скопировать ${label} ${resultId}`}
+        aria-label={resultText.copy(label, resultId)}
         onClick={() => void copyId()}
-        title={`Скопировать ${label}`}
+        title={resultText.copyWithValue(label)}
         type="button"
       >
         <Copy aria-hidden="true" size={14} />
-        {!compact && "Копировать"}
+        {!compact && commonText.copy}
       </button>
       {copyState !== "idle" ? (
         <span aria-live="polite" role="status">
-          {copyState === "copied" ? "Скопировано" : "Не удалось скопировать"}
+          {copyState === "copied" ? commonText.copied : commonText.cannotCopy}
         </span>
       ) : null}
     </div>

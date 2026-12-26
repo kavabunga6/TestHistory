@@ -1,3 +1,4 @@
+import { caseEditorText } from "../i18n/caseEditorText.js";
 export type ClipboardStep = { action: string; expected: string };
 
 // Excel and Sheets quote cells containing tabs, quotes or line breaks.
@@ -19,21 +20,20 @@ export function parseSteps(text: string, remaining: number): ClipboardStep[] | s
   while (index < input.length) {
     cell.lastIndex = index;
     const match = cell.exec(input);
-    if (!match || cell.lastIndex === index) return "Проверьте разделители в списке.";
+    if (!match || cell.lastIndex === index) return caseEditorText.checkSeparatorsList;
     index = cell.lastIndex;
     row.push(match[1]?.replaceAll('""', '"') ?? match[2] ?? "");
     if (match[3] === "\t") {
-      if (row.length === 2)
-        return `В строке ${rowNumber} больше двух столбцов. Выберите действие и ожидаемый результат.`;
+      if (row.length === 2) return caseEditorText.rowMoreThanTwoColumns(rowNumber);
       continue;
     }
     const [action = "", expected = ""] = row;
     if (action.trim() || expected.trim()) {
-      if (!action.trim()) return `В строке ${rowNumber} пропущено действие.`;
+      if (!action.trim()) return caseEditorText.rowMissingAction(rowNumber);
       total += action.length + (steps.length ? 1 : 0);
       if (total > 50000 || expected.length > 50000)
-        return "Сократите текст до 50 000 символов на сценарий и на каждое ожидание.";
-      if (steps.length >= remaining) return `Слишком много строк. Можно добавить ещё ${remaining}.`;
+        return caseEditorText.scenarioEachExpectedResultMust;
+      if (steps.length >= remaining) return caseEditorText.tooManyRowsYouCan(remaining);
       steps.push({ action, expected });
     }
     rowNumber++;

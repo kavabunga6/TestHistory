@@ -1,3 +1,4 @@
+import { caseFieldsText } from "../i18n/caseFieldsText.js";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import type { CaseFormData } from "./CaseEditor.js";
 import type { CaseTemplate } from "./CaseProperties.js";
@@ -11,7 +12,9 @@ function hasContent(step: Steps[number]) {
 function asText(steps: Steps) {
   return steps
     .filter(hasContent)
-    .map(({ action, expected }) => (expected ? action + "\nОжидание — " + expected : action))
+    .map(({ action, expected }) =>
+      expected ? action + ("\n" + caseFieldsText.expectedResult + " ") + expected : action
+    )
     .join("\n\n");
 }
 
@@ -74,16 +77,16 @@ export function useCaseTemplate(
         onKeyDown={(event) => event.stopPropagation()}
       >
         <h3 id="case-template-title">
-          {tooLong ? "Сценарий слишком длинный" : "Объединить шаги в текст?"}
+          {tooLong ? caseFieldsText.scenarioTooLong : caseFieldsText.mergeStepsIntoText}
         </h3>
         <p>
           {tooLong
-            ? "Вместе с ожиданиями текст превышает 50 000 символов. Сократите сценарий или оставьте пошаговый шаблон."
-            : "Действия и ожидания станут одним текстовым блоком. До изменения текста можно переключиться обратно и вернуть отдельные шаги."}
+            ? caseFieldsText.includingExpectedResultsBringsText
+            : caseFieldsText.actionsExpectedResultsWillBecome}
         </p>
         <div>
           <button type="button" onClick={() => prompt.current?.close()}>
-            Оставить шаги
+            {caseFieldsText.keepSteps}
           </button>
           {!tooLong && (
             <button
@@ -93,7 +96,7 @@ export function useCaseTemplate(
                 setTemplate("text");
               }}
             >
-              Объединить в текст
+              {caseFieldsText.mergeIntoText}
             </button>
           )}
         </div>

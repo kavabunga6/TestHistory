@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { settingsText } from "../i18n/settingsText.js";
 import { ArrowRight, BookOpen, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -27,20 +29,20 @@ export function ProjectsReferenceScreen({
   const loading = status === "idle" || status === "loading";
 
   return (
-    <main className="projects-reference management-page" aria-label="Проекты">
+    <main className="projects-reference management-page" aria-label={commonText.projects}>
       <section className="management-layout" aria-labelledby="projects-reference-title">
         <ManagementHeader
           icon={BookOpen}
-          title="Проекты"
+          title={commonText.projects}
           titleId="projects-reference-title"
           badge={
             status === "ready" && <span className="management-badge">{visibleProjects.length}</span>
           }
-          description="Выберите проект для работы с тестами и запусками."
+          description={settingsText.selectProjectWorkTestsLaunches}
         >
           <ManagementSearch
-            label="Поиск проектов"
-            placeholder="Имя, код, ID"
+            label={settingsText.searchProjects}
+            placeholder={settingsText.nameKeyId}
             disabled={status !== "ready" || projects.length === 0}
             value={query}
             onChange={setQuery}
@@ -48,44 +50,47 @@ export function ProjectsReferenceScreen({
           {status === "ready" && onRetry !== undefined ? (
             <button
               className="management-action"
-              aria-label="Обновить"
-              title="Обновить проекты"
+              aria-label={commonText.refresh}
+              title={settingsText.refreshProjects}
               onClick={onRetry}
               type="button"
             >
               <RefreshCw aria-hidden="true" size={16} />
-              <span>Обновить</span>
+              <span>{commonText.refresh}</span>
             </button>
           ) : null}
         </ManagementHeader>
-        <section className="projects-reference__catalog" aria-label="Список проектов">
+        <section className="projects-reference__catalog" aria-label={settingsText.projectList}>
           {status === "ready" ? (
             <span className="management-sr-only" role="status" aria-live="polite">
               {query.trim()
-                ? `Найдено ${visibleProjects.length} из ${projects.length} проектов`
-                : `Всего проектов: ${projects.length}`}
+                ? settingsText.foundOfProjects(visibleProjects.length, projects.length)
+                : settingsText.totalProjects(projects.length)}
             </span>
           ) : null}
 
           <div className="projects-reference__grid" role="list" aria-busy={loading}>
             {loading ? (
-              <ProjectListMessage title="Загружаем проекты" body="Получаем доступные проекты." />
+              <ProjectListMessage
+                title={settingsText.loadingProjects}
+                body={settingsText.fetchingAvailableProjects}
+              />
             ) : status === "error" ? (
               <ProjectListMessage
-                title="Не удалось загрузить проекты"
-                body={error ?? "Проверьте соединение и повторите попытку."}
+                title={settingsText.couldntLoadProjects}
+                body={error ?? settingsText.checkConnectionTryAgain}
                 onRetry={onRetry}
               />
             ) : projects.length === 0 ? (
               <ProjectListMessage
-                title="Пока нет доступных проектов"
-                body="Создайте проект или попросите предоставить к нему доступ."
+                title={settingsText.noProjectsAvailableYet}
+                body={settingsText.createProjectOrAskAccess}
               />
             ) : visibleProjects.length === 0 ? (
               <ProjectListMessage
-                title="Проекты не найдены"
-                body={`По запросу «${query.trim()}» ничего не найдено.`}
-                actionLabel="Сбросить поиск"
+                title={settingsText.noProjectsFound}
+                body={settingsText.noResultsFor(query.trim())}
+                actionLabel={settingsText.clearSearch}
                 onRetry={() => setQuery("")}
               />
             ) : (
@@ -134,13 +139,19 @@ function ProjectCard({
         <span className="projects-reference__project-copy">
           <span className="projects-reference__project-title">
             <span>{name}</span>
-            {selected ? <span className="projects-reference__current">Выбран</span> : null}
+            {selected ? (
+              <span className="projects-reference__current">{settingsText.selected}</span>
+            ) : null}
           </span>
-          {key ? <span className="projects-reference__project-key">Код {key}</span> : null}
+          {key ? (
+            <span className="projects-reference__project-key">
+              {settingsText.key} {key}
+            </span>
+          ) : null}
         </span>
       </header>
       <div className="projects-reference__project-meta">
-        <span>ID проекта</span>
+        <span>{settingsText.projectId}</span>
         <code title={project.id}>{project.id}</code>
       </div>
       <button
@@ -149,7 +160,7 @@ function ProjectCard({
         onClick={() => onSelectProject?.(project.id)}
         type="button"
       >
-        {selected ? "Открыть дашборд" : "Выбрать проект"}
+        {selected ? settingsText.openDashboard : settingsText.selectProject}
         <ArrowRight aria-hidden="true" size={16} />
       </button>
     </article>
@@ -157,7 +168,7 @@ function ProjectCard({
 }
 
 function ProjectListMessage({
-  actionLabel = "Повторить",
+  actionLabel = commonText.retry,
   body,
   onRetry,
   title

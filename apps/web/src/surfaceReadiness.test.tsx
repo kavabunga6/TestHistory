@@ -1,69 +1,20 @@
-import { readFileSync } from "node:fs";
-import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ProjectSettingsReferenceScreen } from "./referenceScreens/ProjectSettingsReferenceScreen.js";
+import { demoProjectSettings } from "./testSupport/projectSettingsDemo.js";
 import { describe, expect, it } from "vitest";
-import { getDeniedUiModel, m5DeniedApiState, m5DeniedPermissionDeniedError } from "./api.js";
-import type {
-  ApiState,
-  ArchiveDiagnosticReplayFixtureListRead,
-  ArchiveUploadStatusListRead,
-  AttachmentPreviewRetentionDryRunScheduleRead,
-  AttachmentPreviewRetentionPreviewRead,
-  DefectMuteProjectionRead,
-  DefectMuteReplayInvariantRead
-} from "./api.js";
-import {
-  demoM1Workspace,
-  mergeHistoryComparePermissionAuditRead,
-  type M1Workspace,
-  type TestResult
-} from "./m1Workspace.js";
-import {
-  ResultTabContent,
-  archiveDiagnosticReplayFixtureBrowserSmokeGuidance,
-  attachmentRetentionScheduleBrowserSmokeGuidance,
-  defectMuteReplayInvariantBrowserSmokeGuidance,
-  filterLaunchItems,
-  filterTestCaseResults,
-  getModeFromHash,
-  getRouteFromHash,
-  getVisibleSelectedTestCase,
-  historyComparePermissionAuditBrowserSmokeGuidance,
-  resultDetailTabs,
-  readyWorkspaceModes
-} from "./testExports.js";
-import { buildDefectSummaries, filterDefects } from "./referenceScreens/DefectsReferenceScreen.js";
-import { LaunchesReferenceScreen } from "./referenceScreens/LaunchesReferenceScreen.js";
+import { m5DeniedApiState, m5DeniedPermissionDeniedError } from "./testSupport/deniedAccess.js";
+import { getDeniedUiModel } from "./api.js";
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
+import { getModeFromHash, getRouteFromHash, readyWorkspaceModes } from "./workspaceRouting.js";
 import {
   filterProjects,
   ProjectsReferenceScreen
 } from "./referenceScreens/ProjectsReferenceScreen.js";
-import {
-  apiStates,
-  archiveFixtureReadyApiState,
-  archiveReadyApiState,
-  archiveStatusReadyApiState,
-  emptyProjectionApiState,
-  onlineApiState,
-  partialProjectionApiState,
-  projectionApiState,
-  readyArchiveDiagnosticReplayFixtures,
-  readyArchiveUploadStatus,
-  readyAttachmentPreviewRetention,
-  readyAttachmentPreviewRetentionSchedule,
-  readyDefectMuteProjection,
-  readyDefectMuteReplayInvariant,
-  retentionEmptyApiState,
-  retentionReadyApiState,
-  archiveMaterializedFixturePolicy
-} from "./surfaceReadiness.fixtures.js";
+import { apiStates, onlineApiState } from "./surfaceReadiness.fixtures.js";
 import {
   allButtons,
-  buildSyntheticWorkspace,
   buttonContaining,
-  buttonMarkupByLabel,
   buttonsContainingText,
-  countMatches,
   expectedStateCopy,
   fakeLocalStorage,
   modeLabelsForTest,
@@ -71,8 +22,7 @@ import {
   renderSurface,
   renderWorkspaceSurface,
   testGlobal,
-  visibleText,
-  withoutOptional
+  visibleText
 } from "./surfaceReadiness.helpers.js";
 
 function renderCasePage(
@@ -135,6 +85,19 @@ describe("worker UI surface readiness", () => {
       testCaseId: "AUTH-483420",
       testCaseTab: "history"
     });
+    expect(getRouteFromHash("#case/scenario")).toMatchObject({
+      mode: "case",
+      testCaseTab: "scenario"
+    });
+    expect(getRouteFromHash("#case/retries")).toMatchObject({
+      mode: "case",
+      testCaseId: "retries"
+    });
+    expect(getRouteFromHash("#case/AUTH-483420/retries")).toMatchObject({
+      mode: "case",
+      testCaseId: "AUTH-483420",
+      testCaseTab: "retries"
+    });
     expect(getRouteFromHash("#case/defects")).toMatchObject({
       mode: "case",
       testCaseTab: "defects"
@@ -185,15 +148,11 @@ describe("worker UI surface readiness", () => {
 
     try {
       for (const [settingsRouteTab, expectedText] of expectedByTab) {
-        const markup = renderWorkspaceSurface(
-          "settings",
-          onlineApiState,
-          demoM1Workspace,
-          undefined,
-          0,
-          {
-            settingsRouteTab
-          }
+        const markup = renderToStaticMarkup(
+          <ProjectSettingsReferenceScreen
+            settings={demoProjectSettings}
+            routeTab={settingsRouteTab}
+          />
         );
         const text = visibleText(markup);
 
@@ -558,7 +517,14 @@ describe("worker UI surface readiness", () => {
     const tabsMarkup =
       markup.match(/<nav class="tc-detail-reference-tabs"[\s\S]*?<\/nav>/)?.[0] ?? "";
 
-    for (const label of ["Обзор", "История результатов", "Вложения", "Дефекты"]) {
+    for (const label of [
+      "Обзор",
+      "История результатов",
+      "Перезапуски",
+      "Изменения",
+      "Вложения",
+      "Дефекты"
+    ]) {
       expect(text).toContain(label);
       const button = buttonContaining(tabsMarkup, label);
       expect(button, `${label} tab should be visible`).toBeDefined();
@@ -610,45 +576,88 @@ describe("worker UI surface readiness", () => {
   });
 
   it("renders only the selected test-case tab content", () => {
-    const overviewText = visibleText(renderSelectedCaseTab("overview"));
-    const historyText = visibleText(renderSelectedCaseTab("history"));
-    const scenarioText = visibleText(renderSelectedCaseTab("scenario"));
-    const attachmentText = visibleText(renderSelectedCaseTab("attachments"));
-    const quarantineText = visibleText(renderSelectedCaseTab("quarantine"));
-    const defectsText = visibleText(renderSelectedCaseTab("defects"));
-    const changelogText = visibleText(renderSelectedCaseTab("changelog"));
+    const base = demoM1Workspace.results[0]!;
+    const workspace = {
+      ...demoM1Workspace,
+      results: [
+        {
+          ...base,
+          expectedResult: "Виден профиль пользователя",
+          manualSteps: [{ action: "Проверить меню", expected: "Открыто" }]
+        },
+        ...demoM1Workspace.results.slice(1)
+      ]
+    };
+    const overviewText = visibleText(renderSelectedCaseTab("overview", onlineApiState, workspace));
+    const history = renderSelectedCaseTab("history", onlineApiState, workspace);
+    const historyText = visibleText(history);
+    const retriesText = visibleText(renderSelectedCaseTab("retries", onlineApiState, workspace));
+    const attachments = renderSelectedCaseTab("attachments", onlineApiState, workspace);
+    const quarantineText = visibleText(
+      renderSelectedCaseTab("quarantine", onlineApiState, workspace, "PAY-1042")
+    );
+    const defectsText = visibleText(renderSelectedCaseTab("defects", onlineApiState, workspace));
+    const changelogText = visibleText(
+      renderSelectedCaseTab("changelog", onlineApiState, workspace)
+    );
 
     expect(overviewText).toContain("Описание");
     expect(overviewText).toContain("Ожидаемый результат");
-    expect(overviewText).not.toContain("История идентичности");
-    expect(overviewText).not.toContain("Сравнение истории");
+    expect(overviewText).toContain("Виден профиль пользователя");
+    expect(overviewText).toContain("Шаги тест-кейса");
+    expect(overviewText).toContain("Проверить меню");
+    expect(overviewText).toContain("Сценарий из тестового результата");
+    expect(overviewText).toContain("Открыть браузер");
 
     expect(historyText).toContain("История идентичности");
     expect(historyText).toContain("Сравнение истории");
+    expect(history).toContain(
+      '<details class="case-history-evidence"><summary>Сравнение истории</summary>'
+    );
     expect(historyText).not.toContain("Ожидаемый результат");
     expect(historyText).not.toContain("Сценарий");
+    expect(historyText).not.toContain("Проверить меню");
+    expect(historyText).not.toContain("Попытки последнего запуска");
+    expect(historyText).not.toMatch(
+      /read.model|summaries|границу worker|in-memory-history-compare-permission-audit-wip/i
+    );
 
-    expect(scenarioText).toContain("Сценарий");
-    expect(scenarioText).not.toContain("История идентичности");
-    expect(scenarioText).not.toContain("Сравнение истории");
-    expect(scenarioText).not.toContain("Ожидаемый результат");
+    expect(retriesText).toContain("Попытки последнего запуска");
+    expect(retriesText).toContain("Попытка 1");
+    expect(retriesText).toContain("Попытка 2 · итоговый результат");
+    expect(retriesText).not.toContain("Ожидаемый результат");
+    expect(retriesText).not.toContain("История изменений");
+    expect(visibleText(attachments)).toContain("Вложения последнего запуска АТ");
+    expect(attachments).toContain('aria-label="Открыть вложение screenshot-after-submit.png"');
+    expect(attachments).toContain('aria-label="Скачать вложение screenshot-after-submit.png"');
+    expect(attachments).not.toContain("Удалить вложение");
+    expect(quarantineText).toContain("Последний результат в карантине");
+    expect(quarantineText).toContain("Known provider sandbox outage");
+    expect(quarantineText).toContain("Сломан");
+    expect(defectsText).toContain("Дефекты и задачи из баг-трекера");
+    expect(defectsText).toContain("AUTH-912");
+    expect(defectsText).toContain("Задача из баг-трекера");
+    expect(changelogText).toContain("История изменений");
+    expect(changelogText).toContain("Загружаем версии");
+    expect(changelogText).not.toContain("Запуск #1285");
+    expect(changelogText).not.toContain("Попытка 1");
 
-    expect(attachmentText).toContain("Вложения");
-    expect(attachmentText).toContain("только чтение");
-    expect(quarantineText).toContain("Карантины");
-    expect(quarantineText).toContain("Текущий статус");
-    expect(defectsText).toContain("Дефекты");
-    expect(defectsText).toContain("Активные связи");
-    expect(changelogText).toContain("Журнал изменений");
-    expect(changelogText).toContain("Запуск #1285");
-
-    for (const text of [attachmentText, quarantineText, defectsText, changelogText]) {
+    for (const text of [
+      overviewText,
+      retriesText,
+      visibleText(attachments),
+      quarantineText,
+      defectsText,
+      changelogText
+    ]) {
+      expect(text).not.toContain("История идентичности");
+      expect(text).not.toContain("Сравнение истории");
       expect(text).not.toContain("WIP");
       expect(text).not.toContain("в работе");
     }
   });
 
-  it("shows identity correction states in the test case list and selected case details", () => {
+  it("keeps identity correction details in the selected case history only", () => {
     const catalogText = visibleText(renderSurface("case", onlineApiState));
     const text = visibleText(renderCasePage());
     const historyText = visibleText(renderSelectedCaseTab("history"));
@@ -697,7 +706,7 @@ describe("worker UI surface readiness", () => {
     const text = visibleText(markup);
 
     expect(text).toContain("Сравнение истории");
-    expect(text).toContain("Постраничный diff истории выбранного тест-кейса");
+    expect(text).toContain("Показана страница сравнения выбранного тест-кейса");
     expect(text).toContain("Предыдущий Nightly Auth Smoke");
     expect(text).toContain("Текущий PR-1289 Checkout Regression");
     expect(text).toContain("Изменился статус");
@@ -714,7 +723,7 @@ describe("worker UI surface readiness", () => {
     expect(text).toContain("Аудит готов");
     expect(text).toContain("Автор аудита history-compare-api");
     expect(text).toContain("Проект аудита My project");
-    expect(text).toContain("События replay 12");
+    expect(text).toContain("События аудита 12");
     expect(text).toContain("Принято 10");
     expect(text).toContain("Запрещено 0");
     expect(text).toContain("Частично 2");
@@ -730,29 +739,29 @@ describe("worker UI surface readiness", () => {
     expect(text).toContain("Пересчет пройдено");
     expect(text).toContain("Область проекта пройдено");
     expect(text).toContain("Область автора пройдено");
-    expect(text).toContain("Append-only пройдено");
-    expect(text).toContain("Сырые входы сохранены пройдено");
+    expect(text).toContain("Уникальность событий пройдено");
+    expect(text).toContain("Исходные данные сохранены пройдено");
     expect(text).toContain("Редакция пройдено");
     expect(text).toContain("Без мутаций пройдено");
     expect(text).toContain("Дайджест проекции sha256:hcmp-invariant-auth-001");
     expect(text).toContain("Дайджест пересчета sha256:hcmp-invariant-auth-001");
-    expect(text).toContain("4 исходных элементов сохранено, 2 дайджеста, сырые входы скрыты");
+    expect(text).toContain("4 исходных элементов сохранено, 2 дайджеста, исходные данные скрыты");
     expect(text).toContain("События инвариантов");
     expect(text).toContain("1-2 из 2 событий");
-    expect(text).toContain("сырые входы сравнения скрыты");
+    expect(text).toContain("исходные данные сравнения скрыты");
     expect(text).toContain("Изменения 1-6 из 8");
     expect(text).toContain("Сравнение истории готово");
-    expect(markup).toContain('aria-label="Selected test case history compare"');
-    expect(markup).toContain('aria-label="History compare permission scope"');
-    expect(markup).toContain('aria-label="History compare permission audit"');
-    expect(markup).toContain('aria-label="History compare permission audit invariants"');
-    expect(markup).toContain("Сравнение из read model");
-    expect(markup).toContain("Следующая страница в API");
+    expect(markup).toContain('aria-label="Сравнение истории выбранного тест-кейса"');
+    expect(markup).toContain('aria-label="Права на сравнение истории"');
+    expect(markup).toContain('aria-label="Аудит прав на сравнение истории"');
+    expect(markup).toContain('aria-label="Инварианты аудита прав на сравнение истории"');
+    expect(markup).toContain("Сравнение только для чтения");
+    expect(markup).toContain("Есть следующая страница сравнения");
 
     for (const label of [
-      "Сравнение из read model",
-      "Следующая страница в API",
-      "Инварианты из read model",
+      "Сравнение только для чтения",
+      "Есть следующая страница сравнения",
+      "Инварианты только для чтения",
       "Пересчет сверяется дайджестом",
       "Аудит открыт на странице"
     ]) {

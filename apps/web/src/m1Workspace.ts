@@ -1,4 +1,6 @@
-﻿export type {
+import { commonText } from "./i18n/commonText.js";
+import { hydrateInitialResults, loadSelectedResultDetails } from "./m1WorkspaceResultReads.js";
+export type {
   ArtifactPreviewDescriptor,
   ArtifactPreviewFlavor,
   ArtifactPreviewImageBody,
@@ -39,23 +41,16 @@
 } from "./m1WorkspaceTypes.js";
 export { assertM1SurfaceContract, M1_SURFACE_CONTRACT } from "./m1WorkspaceTypes.js";
 export { mergeHistoryComparePermissionAuditRead } from "./m1WorkspacePermissionAudit.js";
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import type {
   LaunchResultPage,
   M1Workspace,
-  M1WorkspaceResponse,
   ResultStatus,
   TestResult,
   WorkspaceListPage
 } from "./m1WorkspaceTypes.js";
-import { mockM1WorkspaceResponse } from "./m1WorkspaceMock.js";
-import { defaultResultSteps } from "./m1WorkspaceMockPreview.js";
-import {
-  loadHistoryComparePermissionAuditInvariantRead,
-  loadHistoryComparePermissionAuditRead,
-  loadTestCaseHistoryRead,
-  workspaceInitialHistoryLimit
-} from "./m1WorkspaceHistoryReads.js";
+
+import { workspaceInitialHistoryLimit } from "./m1WorkspaceHistoryReads.js";
 import {
   caseListUrl,
   defectReadHeaders,
@@ -91,33 +86,18 @@ import {
   selectLatestTestCaseResultPoint
 } from "./m1WorkspaceTestCaseEvidence.js";
 
-export function mapM1WorkspaceResponse(response: M1WorkspaceResponse): M1Workspace {
-  return {
-    launch: response.launch,
-    launchItems: response.launches,
-    results: response.results.map((result) => ({
-      ...result,
-      steps: response.resultSteps[result.id] ?? defaultResultSteps
-    }))
-  };
-}
-
 export const emptyM1Workspace: M1Workspace = {
   launch: {
     branch: "",
     build: "",
     environment: "",
-    name: "No launches",
+    name: commonText.noLaunches,
     owner: "",
     started: ""
   },
   launchItems: [],
   results: []
 };
-export const demoM1Workspace = import.meta.env.PROD
-  ? emptyM1Workspace
-  : mapM1WorkspaceResponse(mockM1WorkspaceResponse);
-
 export const workspaceInitialLaunchLimit = 25;
 export const workspaceInitialResultHydrationLimit = 25;
 export const workspaceResultListLimit = 100;
@@ -136,6 +116,7 @@ export type M1WorkspaceRouteScope =
   | "test-case-detail";
 
 export type LoadM1WorkspaceOptions = {
+  signal?: AbortSignal;
   caseView?: "current" | "archived" | "manual" | "automated" | undefined;
   caseFolder?: string | undefined;
   includeFolders?: boolean;
@@ -163,30 +144,39 @@ export async function loadM1Workspace(options: LoadM1WorkspaceOptions = {}): Pro
 export async function loadLaunchResultDetail(
   launchId: string,
   resultId: string,
-  historyProjectId?: string
+  historyProjectId?: string,
+  signal?: AbortSignal
 ): Promise<TestResult> {
-  const details = await getJson<ApiResultDetailsReadModel>(
+  const reader = new WorkspaceReader(signal);
+  const details = await reader.get<ApiResultDetailsReadModel>(
     `/api/v1/launches/${encodeURIComponent(launchId)}/results/${encodeURIComponent(resultId)}`
   );
   const result = { ...details, launchId };
   const history =
     historyProjectId === undefined
       ? undefined
-      : await loadSelectedResultHistory(historyProjectId, result);
+      : await loadSelectedResultHistory(historyProjectId, result, undefined, reader);
   return { ...mapApiResult(result, result, undefined, undefined, history), launchId };
 }
 
 export async function resolveLaunchResultId(
   launchId: string,
   resultId: string,
-  testCaseId?: string
+  testCaseId?: string,
+  signal?: AbortSignal
 ): Promise<string> {
+  const reader = new WorkspaceReader(signal);
   const normalizedTestCaseId = testCaseId?.trim();
   let cursor: string | undefined;
   const candidates = new Set<string>();
   const visitedCursors = new Set<string>();
   do {
-    const resultsPayload = await fetchLaunchResultPage(launchId, workspaceResultListLimit, cursor);
+    const resultsPayload = await fetchLaunchResultPage(
+      reader,
+      launchId,
+      workspaceResultListLimit,
+      cursor
+    );
     const exactResult = resultsPayload.items.find((result) => result.uuid === resultId);
     if (exactResult !== undefined) {
       return exactResult.uuid;
@@ -210,6 +200,7 @@ export async function resolveLaunchResultId(
 }
 
 export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Promise<M1Workspace> {
+  const reader = new WorkspaceReader(options.signal);
   const routeScope = resolveM1WorkspaceRouteScope(options);
   const listPageCursor = options.listPageCursor;
   const listQuery = options.listQuery?.trim();
@@ -220,7 +211,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
   const project =
     options.projectId !== undefined
       ? { id: options.projectId }
-      : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+      : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
   if (project === undefined) {
     throw new Error("No API projects available");
   }
@@ -231,7 +222,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
       : workspaceInitialLaunchLimit;
   const launchPageCursor = routeScope === "launch-list" ? options.launchPageCursor : undefined;
   const launchListQuery = routeScope === "launch-list" ? listQuery : undefined;
-  const launchesPayload = await getJson<ApiLaunchReadModel[] | ApiPagedList<ApiLaunchReadModel>>(
+  const launchesPayload = await reader.get<ApiLaunchReadModel[] | ApiPagedList<ApiLaunchReadModel>>(
     `/api/v1/projects/${encodeURIComponent(project.id)}/launches?${listPageParameters(
       launchPageSize,
       launchPageCursor,
@@ -251,7 +242,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
     selectedLaunch?.id !== options.preferredLaunchId &&
     (routeScope === "launch-detail" || routeScope === "result-detail")
   ) {
-    const requestedLaunch = await getJson<ApiLaunchDetailsReadModel>(
+    const requestedLaunch = await reader.get<ApiLaunchDetailsReadModel>(
       `/api/v1/launches/${encodeURIComponent(options.preferredLaunchId)}`
     );
     if (requestedLaunch.projectId !== project.id) {
@@ -279,7 +270,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
 
   if (routeScope === "defect-list") {
     const listPageSize = options.listPageSize ?? workspaceInitialDefectLimit;
-    const defectsPayload = await getJson<ApiDefectListReadModel>(
+    const defectsPayload = await reader.get<ApiDefectListReadModel>(
       `/api/v1/defects?${listPageParameters(listPageSize, listPageCursor, listQuery, project.id)}`,
       { headers: defectReadHeaders(project.id) }
     );
@@ -300,11 +291,11 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
 
     const listPageSize = options.listPageSize ?? workspaceInitialDefectLimit;
     const [defectsPayload, selectedDefectPayload] = await Promise.all([
-      getJson<ApiDefectListReadModel>(
+      reader.get<ApiDefectListReadModel>(
         `/api/v1/defects?${listPageParameters(listPageSize, listPageCursor, listQuery, project.id)}`,
         { headers: defectReadHeaders(project.id) }
       ),
-      getJson<ApiDefectListReadModel>(
+      reader.get<ApiDefectListReadModel>(
         `/api/v1/defects?projectId=${encodeURIComponent(project.id)}&q=${encodeURIComponent(
           preferredDefectId
         )}&limit=1`,
@@ -333,10 +324,10 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
       throw new Error("No API test case selected");
     }
     const [testCasesPayload, selectedTestCase] = await Promise.all([
-      getJson<ApiTestCaseListReadModel>(listPath),
+      reader.get<ApiTestCaseListReadModel>(listPath),
       preferredTestCaseId === undefined
         ? undefined
-        : loadTestCaseDetail(project.id, preferredTestCaseId)
+        : loadTestCaseDetail(reader, project.id, preferredTestCaseId)
     ]);
     return mapTestCaseSummariesToWorkspace({
       launchDetails: catalogLaunchDetails,
@@ -369,6 +360,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
     }
 
     const resultsPayload = await fetchLaunchResultPage(
+      reader,
       selectedLaunch.id,
       resultPageSize,
       resultPageCursor,
@@ -380,6 +372,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
     );
     const listedResult = resultsPayload.items[selectedIndex];
     const selectedResultDetails = await loadSelectedResultDetails(
+      reader,
       selectedLaunch.id,
       preferredResultId,
       listedResult
@@ -388,6 +381,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
       result.uuid === selectedResultDetails?.uuid ? selectedResultDetails : undefined
     );
     const hydrationReads = await hydrateInitialResults(
+      reader,
       project.id,
       selectedLaunch.id,
       resultsPayload.items.slice(0, workspaceInitialResultHydrationLimit),
@@ -401,7 +395,8 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
         ? await loadSelectedResultHistory(
             project.id,
             { ...selectedResultDetails, launchId: selectedLaunch.id },
-            firstPage
+            firstPage,
+            reader
           )
         : undefined;
     if (selectedIndex >= 0) hydrationReads.historyReads[selectedIndex] = selectedHistory;
@@ -433,6 +428,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
   }
 
   const resultsPayload = await fetchLaunchResultPage(
+    reader,
     selectedLaunch.id,
     resultPageSize,
     resultPageCursor,
@@ -446,6 +442,7 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
   }
 
   const hydrationReads = await hydrateInitialResults(
+    reader,
     project.id,
     selectedLaunch.id,
     launchDetails.results.slice(0, workspaceInitialResultHydrationLimit)
@@ -459,24 +456,32 @@ export async function fetchM1Workspace(options: LoadM1WorkspaceOptions = {}): Pr
   });
 }
 
-async function loadTestCaseDetail(projectId: string, testCaseId: string): Promise<TestResult> {
+async function loadTestCaseDetail(
+  reader: WorkspaceReader,
+  projectId: string,
+  testCaseId: string
+): Promise<TestResult> {
   const path = `/api/v1/test-cases/${encodeURIComponent(testCaseId)}`;
   const scope = `projectId=${encodeURIComponent(projectId)}`;
-  const summary = await getJson<ApiTestCaseSummaryReadModel>(`${path}?${scope}`);
+  const summary = await reader.get<ApiTestCaseSummaryReadModel>(`${path}?${scope}`);
   // Current API embeds all attempts. Only older responses require a separate paged read.
   if (summary.history === undefined && summary.totalResults !== 0) {
-    const page = await getJson<ApiTestCaseHistoryPageReadModel>(
+    const page = await reader.get<ApiTestCaseHistoryPageReadModel>(
       `${path}/history?${scope}&limit=${workspaceInitialHistoryLimit}`
     );
-    summary.history = (await loadLatestTestCaseHistoryPage(projectId, testCaseId, page)).points;
+    summary.history = (
+      await loadLatestTestCaseHistoryPage(projectId, testCaseId, page, reader)
+    ).points;
   }
   const latest = selectLatestTestCaseResultPoint(summary.history ?? [], summary.lastSeenAt);
   const result =
     latest === undefined
       ? undefined
-      : await getJson<ApiResultDetailsReadModel>(
-          `/api/v1/launches/${encodeURIComponent(latest.launchId)}/results/${encodeURIComponent(latest.resultUuid)}`
-        ).catch(() => undefined);
+      : await reader.optional(
+          reader.get<ApiResultDetailsReadModel>(
+            `/api/v1/launches/${encodeURIComponent(latest.launchId)}/results/${encodeURIComponent(latest.resultUuid)}`
+          )
+        );
   return mapApiTestCaseSummary(
     summary,
     result?.uuid === latest?.resultUuid &&
@@ -489,6 +494,7 @@ async function loadTestCaseDetail(projectId: string, testCaseId: string): Promis
 }
 
 async function fetchLaunchResultPage(
+  reader: WorkspaceReader,
   launchId: string,
   limit: number,
   cursor?: string,
@@ -502,7 +508,7 @@ async function fetchLaunchResultPage(
   const cursorQuery = cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`;
   const searchQuery = query?.trim() ? `&q=${encodeURIComponent(query.trim())}` : "";
   const statusQuery = status === undefined ? "" : `&status=${encodeURIComponent(status)}`;
-  return getJson<ApiLaunchResultListReadModel>(
+  return reader.get<ApiLaunchResultListReadModel>(
     `/api/v1/launches/${encodeURIComponent(launchId)}/results?limit=${limit}${cursorQuery}${searchQuery}${statusQuery}`
   );
 }
@@ -526,31 +532,6 @@ function normalizeLaunchResultPage(
     nextCursor,
     hasMore: payload.page?.hasMore ?? nextCursor !== null
   };
-}
-
-function resultSummaryToDetails(result: ApiNormalizedResultReadModel): ApiResultDetailsReadModel {
-  return {
-    ...result,
-    labels: result.labels ?? {}
-  };
-}
-
-async function loadSelectedResultDetails(
-  launchId: string,
-  resultId: string,
-  listedResult: ApiNormalizedResultReadModel | undefined
-): Promise<ApiResultDetailsReadModel | undefined> {
-  try {
-    return await getJson<ApiResultDetailsReadModel>(
-      `/api/v1/launches/${encodeURIComponent(launchId)}/results/${encodeURIComponent(resultId)}`
-    );
-  } catch {
-    if (listedResult === undefined) {
-      return undefined;
-    }
-
-    return resultSummaryToDetails(listedResult);
-  }
 }
 
 function resolveM1WorkspaceRouteScope(options: LoadM1WorkspaceOptions): M1WorkspaceRouteScope {
@@ -584,55 +565,6 @@ function launchSummaryToDetails(
   return {
     ...launch,
     results
-  };
-}
-
-async function hydrateInitialResults(
-  projectId: string,
-  launchId: string,
-  initialResults: ApiNormalizedResultReadModel[],
-  prefetchedResultDetails: Array<ApiResultDetailsReadModel | undefined> = []
-): Promise<{
-  historyReads: Array<ApiTestCaseHistoryPageReadModel | undefined>;
-  permissionAuditInvariantReads: Array<
-    ApiHistoryComparePermissionAuditInvariantReadModel | undefined
-  >;
-  permissionAuditReads: Array<ApiHistoryComparePermissionAuditReadModel | undefined>;
-  resultDetails: Array<ApiResultDetailsReadModel | undefined>;
-}> {
-  const resultDetails = await Promise.all(
-    initialResults.map((result, index) => {
-      const prefetchedDetails = prefetchedResultDetails[index];
-      if (prefetchedDetails !== undefined) {
-        return prefetchedDetails;
-      }
-
-      return getJson<ApiResultDetailsReadModel>(
-        `/api/v1/launches/${encodeURIComponent(launchId)}/results/${encodeURIComponent(result.uuid)}`
-      ).catch(() => undefined);
-    })
-  );
-  const permissionAuditReads = await Promise.all(
-    initialResults.map((result) =>
-      loadHistoryComparePermissionAuditRead(projectId, result).catch(() => undefined)
-    )
-  );
-  const permissionAuditInvariantReads = await Promise.all(
-    initialResults.map((result) =>
-      loadHistoryComparePermissionAuditInvariantRead(projectId, result).catch(() => undefined)
-    )
-  );
-  const historyReads = await Promise.all(
-    initialResults.map((result) =>
-      loadTestCaseHistoryRead(projectId, result).catch(() => undefined)
-    )
-  );
-
-  return {
-    historyReads,
-    permissionAuditInvariantReads,
-    permissionAuditReads,
-    resultDetails
   };
 }
 

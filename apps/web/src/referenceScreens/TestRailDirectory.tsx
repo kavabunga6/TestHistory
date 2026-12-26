@@ -1,3 +1,5 @@
+import { analyzerText } from "../i18n/analyzerText.js";
+import { commonText } from "../i18n/commonText.js";
 import { useEffect, useState } from "react";
 import { getJson } from "../apiHttp.js";
 import { toUserErrorMessage } from "../userFacingErrors.js";
@@ -27,19 +29,14 @@ function Users({ projectId }: { projectId: string }) {
       })
       .catch((cause) => {
         if (!controller.signal.aborted)
-          setError(
-            toUserErrorMessage(
-              cause,
-              "Не удалось загрузить пользователей TestRail. Закройте справочник и откройте снова."
-            )
-          );
+          setError(toUserErrorMessage(cause, analyzerText.couldntLoadTestrailUsersClose));
       });
     return () => controller.abort();
   }, [projectId]);
 
   if (error) return <p role="alert">{error}</p>;
-  if (!users) return <p role="status">Загружаем справочник…</p>;
-  if (!users.length) return <p>Пользователи TestRail ещё не импортированы.</p>;
+  if (!users) return <p role="status">{analyzerText.loadingDirectory}</p>;
+  if (!users.length) return <p>{analyzerText.noTestrailUsersHaveBeen}</p>;
   const term = query.trim().toLowerCase();
   const matches = term
     ? users.filter((user) =>
@@ -48,9 +45,9 @@ function Users({ projectId }: { projectId: string }) {
     : users;
   return (
     <div className="rail-source">
-      <p>Эти записи сохраняют авторство в истории проекта. Они не дают доступа к TestHistory.</p>
+      <p>{analyzerText.theseRecordsPreserveAuthorshipProject}</p>
       <label>
-        Поиск по имени, почте или ID пользователя TestRail
+        {analyzerText.searchByNameEmailOr}
         <input
           type="search"
           value={query}
@@ -67,16 +64,17 @@ function Users({ projectId }: { projectId: string }) {
               <div>
                 <strong>{user.name}</strong> · #{user.userId}
                 <p>
-                  Проект #{user.sourceProjectId}
+                  {analyzerText.project}
+                  {user.sourceProjectId}
                   {user.email && " · " + user.email}
                 </p>
               </div>
-              <span>{user.active ? "Активен" : "Отключён"}</span>
+              <span>{user.active ? commonText.enabled : analyzerText.disabled}</span>
             </li>
           ))}
         </ul>
       ) : (
-        <p role="status">Пользователи не найдены.</p>
+        <p role="status">{analyzerText.noUsersFound}</p>
       )}
       {matches.length > pageSize && (
         <div className="rail-row">
@@ -86,7 +84,7 @@ function Users({ projectId }: { projectId: string }) {
             disabled={offset === 0}
             onClick={() => setOffset(offset - pageSize)}
           >
-            Назад
+            {commonText.previous}
           </button>
           <button
             type="button"
@@ -94,10 +92,11 @@ function Users({ projectId }: { projectId: string }) {
             disabled={offset + pageSize >= matches.length}
             onClick={() => setOffset(offset + pageSize)}
           >
-            Далее
+            {commonText.next}
           </button>
           <span role="status">
-            {offset + 1}–{Math.min(offset + pageSize, matches.length)} из {matches.length}
+            {offset + 1}–{Math.min(offset + pageSize, matches.length)} {commonText.of}{" "}
+            {matches.length}
           </span>
         </div>
       )}
@@ -110,7 +109,7 @@ export function TestRailDirectory({ projectId }: { projectId: string }) {
   return (
     <div className="rail-form rail-directory">
       <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary>Справочник пользователей TestRail</summary>
+        <summary>{analyzerText.testrailUserDirectory}</summary>
         {open && <Users projectId={projectId} />}
       </details>
     </div>

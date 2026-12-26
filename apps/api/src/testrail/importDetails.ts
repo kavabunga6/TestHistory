@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { TestRailDetailsImportReport as Report } from "@testhistory/contracts";
 import type { RailFile, ManualResult, TestHistoryRepositories } from "@testhistory/domain";
 import { railFileId } from "../railInventory.js";
+import type { WarningLogger } from "../serviceLogger.js";
 import type { AppStore } from "../store.js";
 import { railSourceId, railBase, RailError, type TestRailReader } from "./client.js";
 import { recordIssue, recordSkip } from "./importIssues.js";
@@ -217,7 +218,7 @@ export async function importDetails(
   reader: TestRailReader,
   options: DetailOptions,
   actorId: string,
-  log?: Pick<import("fastify").FastifyBaseLogger, "warn">
+  log?: WarningLogger
 ): Promise<Report> {
   const { sourceProjectId, mode, offset = 0, limit = 25 } = options;
   await reader.single("get_project", sourceProjectId);

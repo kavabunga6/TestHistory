@@ -86,6 +86,22 @@ failed`.
 - S3-compatible object storage хранит raw files, attachments, videos, screenshots,
   previews и exports отдельно от диска БД.
 
+## Реализованные ограничения
+
+При запуске PostgreSQL адаптер читает данные курсорами в одной транзакции
+`REPEATABLE READ`. Один запрос возвращает до 256 строк. Планы, записи аудита,
+правила очистки, задания CI и доставки интеграций читаются по запросу.
+Результаты, краткая история и сессии загрузки остаются в памяти процесса.
+[Замеры и ограничения](release-readiness.md#multi-replica-postgresql-coherence)
+относятся к одной реплике API.
+
+При смене проекта или карточки клиент отменяет устаревшие запросы и сверяет
+проект и текущий маршрут перед обновлением экрана. В разделе запусков
+[кэш навигации](../apps/web/src/referenceScreens/launchNavigationCache.ts)
+хранит до 8 сравнений и до 32 позиций списка результатов. Вытеснение старого
+сравнения ведёт к повторному чтению при возвращении. При раскрытии сведений
+о хранении вложений клиент читает данные только выбранного запуска.
+
 ## Frontend Strategy
 
 ### UI Loading Rules
@@ -458,10 +474,9 @@ The first enterprise-load gate is now executable and intentionally lightweight:
 - `npm run smoke:perf` validates the enterprise profile, the 10-second frontend
   budget, the 14-day default attachment retention rule and the fact that
   high-volume ingestion must use chunked/archive upload instead of JSON batch.
-- The same smoke command runs `guard:frontend-perf`, which fails CI if the
-  current UI drops bounded render windows for launch, result, defect or
-  test-case lists before real API pagination/virtualization replaces the demo
-  read model.
+- The same smoke command runs `guard:frontend-perf`. It checks the active list
+  components, workspace reader and API pagination contracts. The architecture
+  check rejects production imports of UI fixtures and unreachable screens.
 - `POST /api/v1/launches/:launchId/results/json` rejects oversized synchronous
   batches with `413 upload.backpressure.batch_too_large`; the route is reserved
   for small CI imports, while enterprise ingestion must go through chunked or

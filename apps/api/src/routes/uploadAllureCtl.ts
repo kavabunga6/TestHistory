@@ -1,30 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
-import { getTestCaseIdentity, type Launch as DomainLaunch } from "@testhistory/domain";
-import { serializeWrites } from "../serializeWrites.js";
-import type { FastifyReply } from "fastify";
-import {
-  summarizeStoredLaunch,
-  syncTestCasesFromLaunch,
-  type AppStore,
-  type Launch,
-  type LaunchClosePendingUpload,
-  type LaunchClosePipeline,
-  type LaunchCloseProcessingSummary,
-  type UploadJob,
-  type UploadSession
-} from "../store.js";
-import {
-  toPersistentLaunch,
-  toPersistentProject,
-  toPersistentUploadSession
-} from "../storeMappers.js";
-import { persistClosedLaunch } from "../storeTestCaseSync.js";
+import type { Launch as DomainLaunch, Project } from "@testhistory/domain";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { summarizeStoredLaunch, type AppStore, type Launch, type UploadSession } from "../store.js";
 import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
+import { projectStoreId } from "../projectAccess.js";
+import { toUploadSession } from "../storeMappers.js";
+import { hasExpired, runUploadSession } from "./uploadSessionLifecycle.js";
 
 import { importFiles, ensureLaunchAcceptsUploads } from "./uploadCore.js";
 import { serializeUploadJob } from "./uploadSerialization.js";
+import { closeLaunch } from "./launchClose.js";
 import {
+  authorizeProjectMutation,
+  parseBearerToken,
+  projectTokenId,
+  requiresProjectAuth
+} from "./project-auth.js";
+import { authorizeArchiveStatusRead } from "./uploadArchiveAuth.js";
+import { authorizeUploadWrite } from "./uploadSessionAccess.js";
+import { isAllureCtlSession } from "./uploadSessionStore.js";
+import {
+  uploadWriteRoles,
   type AllureCtlLaunchRequest,
   type AllureCtlQuery,
   type AllureCtlSessionRequest,
@@ -33,41 +30,12 @@ import {
   type UploadFile
 } from "./uploadTypes.js";
 
-export function enqueueChunkedSessionJob(store: AppStore, session: UploadSession): UploadJob {
-  const existingJob =
-    session.completedJobId === undefined ? undefined : store.uploadJobs.get(session.completedJobId);
-  if (existingJob !== undefined) {
-    return existingJob;
-  }
-
-  const now = new Date().toISOString();
-  const job: UploadJob = {
-    id: randomUUID(),
-    launchId: session.launchId,
-    status: "queued",
-    receivedFiles: session.files.size,
-    importedResults: 0,
-    duplicateResults: 0,
-    storedArtifacts: 0,
-    errors: [],
-    createdAt: now,
-    updatedAt: now,
-    source: {
-      mode: "chunked-session",
-      sessionId: session.id,
-      payloadAvailable: true
-    }
-  };
-  store.uploadJobs.set(job.id, job);
-  return job;
-}
-
 export function resolveAllureCtlProjectId(
   bodyProjectId: string | number | undefined,
   queryProjectId: string | undefined
 ): string | undefined {
   const candidate = bodyProjectId ?? queryProjectId;
-  if (candidate === undefined) {
+  if (typeof candidate !== "string" && typeof candidate !== "number") {
     return undefined;
   }
 
@@ -76,17 +44,17 @@ export function resolveAllureCtlProjectId(
 }
 
 export function ensureAllureCtlProject(store: AppStore, projectId: string) {
-  if (store.projects.has(projectId)) {
-    return;
-  }
+  const id = projectStoreId(store, projectId);
+  if (!store.projects.has(id)) store.projects.set(id, allureCtlProject(id));
+}
 
-  const now = new Date().toISOString();
-  store.projects.set(projectId, {
+export function allureCtlProject(projectId: string): Project {
+  return {
     id: projectId,
     key: `ALLURE-${projectId}`,
     name: `Allure project ${projectId}`,
-    createdAt: now
-  });
+    createdAt: new Date().toISOString()
+  };
 }
 
 export function createAllureCtlLaunch(
@@ -94,10 +62,20 @@ export function createAllureCtlLaunch(
   projectId: string,
   input: AllureCtlLaunchRequest
 ): Launch {
+  const launch = allureCtlLaunch(store, projectId, input);
+  store.launches.set(launch.id, launch as DomainLaunch);
+  return launch;
+}
+
+export function allureCtlLaunch(
+  store: AppStore,
+  projectId: string,
+  input: AllureCtlLaunchRequest
+): Launch {
   const now = new Date().toISOString();
-  const launch: Launch = {
+  return {
     id: randomUUID(),
-    projectId,
+    projectId: projectStoreId(store, projectId),
     name: normalizeAllureCtlLaunchName(input.launchName ?? input.name),
     status: "open",
     ...(input.branch !== undefined ? { branch: input.branch } : {}),
@@ -106,8 +84,6 @@ export function createAllureCtlLaunch(
     createdAt: now,
     results: []
   };
-  store.launches.set(launch.id, launch as DomainLaunch);
-  return launch;
 }
 
 export function resolveOrCreateAllureCtlLaunch(
@@ -125,20 +101,20 @@ export function resolveOrCreateAllureCtlLaunch(
     return undefined;
   }
 
-  ensureAllureCtlProject(store, projectId);
   const launchName = body.launchName ?? query.launchName ?? query.name;
-  return createAllureCtlLaunch(store, projectId, {
+  const input = {
     projectId,
     ...(launchName !== undefined ? { launchName } : {})
-  });
+  };
+  return allureCtlLaunch(store, projectId, input);
 }
 
 function normalizeAllureCtlLaunchName(value: string | undefined): string {
-  const normalized = value?.trim();
+  const normalized = typeof value === "string" ? value.trim() : undefined;
   return normalized && normalized.length > 0 ? normalized : `allurectl ${new Date().toISOString()}`;
 }
 
-export function createAllureCtlSession(store: AppStore, launch: Launch): UploadSession {
+export function createAllureCtlSession(launch: Launch): UploadSession {
   const now = new Date().toISOString();
   const policy = defaultArtifactPolicy();
   const session: UploadSession = {
@@ -154,8 +130,129 @@ export function createAllureCtlSession(store: AppStore, launch: Launch): UploadS
     updatedAt: now,
     expiresAt: new Date(Date.parse(now) + policy.uploadSessionTtlMinutes * 60 * 1000).toISOString()
   };
-  store.uploadSessions.set(session.id, session);
   return session;
+}
+
+type AllureCtlOperation = "launch" | "read" | "upload" | "upload-and-close";
+
+function checkAllureCtlPermissions(
+  store: AppStore,
+  request: FastifyRequest,
+  project: Project,
+  operation: AllureCtlOperation,
+  creating: boolean
+) {
+  if (operation === "read") {
+    return authorizeArchiveStatusRead(store, request, project.id);
+  }
+  if (operation !== "launch") {
+    const denial = authorizeUploadWrite(request, project);
+    if (denial) return denial;
+  }
+  if (creating || operation === "launch" || operation === "upload-and-close") {
+    return authorizeProjectMutation(
+      request,
+      project,
+      "launches:write",
+      uploadWriteRoles,
+      "Actor role is not allowed to mutate launches"
+    );
+  }
+}
+
+export function resolveAllureCtlAccess(
+  store: AppStore,
+  request: FastifyRequest,
+  launch: Launch,
+  operation: AllureCtlOperation,
+  routeProjectId?: string
+) {
+  const existing = store.projects.get(launch.projectId);
+  const creating = !store.launches.has(launch.id);
+  const required = requiresProjectAuth();
+  if (!existing && (required || !creating || store.unconfirmedProjectIds.has(launch.projectId))) {
+    return { code: 404, body: { message: "Project not found" } };
+  }
+  const project = existing ?? allureCtlProject(launch.projectId);
+  // Local AllureCtl installations can send a placeholder bearer even for
+  // automatically created projects. It is never a grant in protected mode.
+  const placeholder =
+    !required &&
+    !project.accessSettings &&
+    project.key === `ALLURE-${project.id}` &&
+    parseBearerToken(request.headers.authorization) !== undefined;
+
+  // The shared scope checker records token use on success. Stage that update
+  // until all grants and IDs agree, including for a batch that closes a launch.
+  const tokenId = projectTokenId(request, project);
+  const token = tokenId && project.accessSettings?.apiTokens.find((item) => item.id === tokenId);
+  const checked = token && { ...token };
+  if (!placeholder) {
+    const subject =
+      checked && project.accessSettings
+        ? { ...project, accessSettings: { ...project.accessSettings, apiTokens: [checked] } }
+        : project;
+    const view =
+      checked && operation === "read"
+        ? { ...store, projects: new Map([[subject.id, subject]]) }
+        : store;
+    const denial = checkAllureCtlPermissions(view, request, subject, operation, creating);
+    if (denial) return { code: 403, body: denial };
+  }
+  // Supplied IDs constrain an authorized target. They never select a
+  // different project for an existing launch or session.
+  const body = request.body as AllureCtlUploadRequest | undefined;
+  const query = request.query as AllureCtlQuery;
+  const conflicts = (value: unknown, id: string, isProject = false) => {
+    if (value === undefined) return false;
+    if (typeof value !== "string" && typeof value !== "number") return true;
+    const key = String(value).trim();
+    return (isProject ? projectStoreId(store, key) : key) !== id;
+  };
+  if (
+    [routeProjectId, body?.projectId, query.projectId].some((id) =>
+      conflicts(id, project.id, true)
+    ) ||
+    [body?.launchId, query.launchId].some((id) => conflicts(id, launch.id))
+  ) {
+    return { code: 400, body: allureCtlError("allurectl.target.conflict") };
+  }
+  if (token && checked) Object.assign(token, checked);
+  return { project };
+}
+
+export async function resolveAllureCtlSession(
+  store: AppStore,
+  request: FastifyRequest<{ Params: { sessionId: string } }>,
+  operation: Exclude<AllureCtlOperation, "launch">
+): Promise<{ session: UploadSession; launch: Launch } | { code: number; body: unknown }> {
+  const { sessionId } = request.params;
+  const missing = { code: 404, body: { message: "Upload session not found" } };
+  let session: UploadSession | undefined;
+  if (store.driver === "postgres") {
+    const saved = await store.repositories.uploadSessions.findById(sessionId);
+    session = saved && toUploadSession(saved);
+  } else {
+    session = store.uploadSessions.get(sessionId);
+  }
+  if (!session || !isAllureCtlSession(session)) return missing;
+  const launch = store.launches.get(session.launchId) as Launch | undefined;
+  if (!launch) return { code: 404, body: { message: "Launch not found" } };
+  const access = resolveAllureCtlAccess(store, request, launch, operation);
+  if (!access.project) return access;
+  // An unauthorized read cannot trigger cleanup. Confirm that the locked row
+  // still belongs to the authorized launch and is a compatibility session.
+  if (hasExpired(session) || (session.cleanup && !session.cleanup.chunksClearedAt)) {
+    const change = await runUploadSession(
+      store,
+      session.id,
+      undefined,
+      (current) => current.launchId === launch.id && isAllureCtlSession(current)
+    );
+    if (!change) return missing;
+    session = change.session;
+  }
+  return { session, launch };
 }
 
 export function normalizeAllureCtlFiles(
@@ -218,16 +315,33 @@ export function updateAllureCtlSessionFromFiles(session: UploadSession, files: U
 
 export async function handleAllureCtlBatchUpload(
   store: AppStore,
-  body: AllureCtlUploadRequest,
-  query: AllureCtlQuery,
-  host: string | undefined,
-  reply: FastifyReply
+  request: FastifyRequest<{ Body: AllureCtlUploadRequest; Querystring: AllureCtlQuery }>,
+  reply: FastifyReply,
+  routeProjectId?: string
 ) {
-  const launch = resolveOrCreateAllureCtlLaunch(store, body, query);
+  const {
+    body,
+    query,
+    headers: { host }
+  } = request;
+  const launch = resolveOrCreateAllureCtlLaunch(
+    store,
+    routeProjectId === undefined ? body : { ...body, projectId: routeProjectId },
+    query
+  );
   if (launch === undefined) {
     return reply.code(400).send(allureCtlError("allurectl.launch.required"));
   }
 
+  const closing = body.closeLaunch === true || query.closeLaunch === "true";
+  const access = resolveAllureCtlAccess(
+    store,
+    request,
+    launch,
+    closing ? "upload-and-close" : "upload",
+    routeProjectId
+  );
+  if (!access.project) return reply.code(access.code).send(access.body);
   const uploadStateError = ensureLaunchAcceptsUploads(launch);
   if (uploadStateError !== undefined) {
     return reply.code(409).send(uploadStateError);
@@ -238,27 +352,25 @@ export async function handleAllureCtlBatchUpload(
     return reply.code(400).send(allureCtlError("allurectl.files.required"));
   }
 
-  if (store.driver === "postgres") {
-    await store.transaction(async (repositories) => {
-      await repositories.projects.save(toPersistentProject(store.projects.get(launch.projectId)!));
-      await repositories.launches.save(toPersistentLaunch(launch));
-    });
-  }
-
-  const result = await importFiles(store, launch.id, files);
-  if (body.closeLaunch === true || query.closeLaunch === "true") {
-    const closeResult = await closeAllureCtlLaunch(store, launch);
-    if (closeResult.closed === false) {
+  const context = store.launches.has(launch.id)
+    ? undefined
+    : { newLaunch: { launch, project: access.project } };
+  const result = await importFiles(store, launch.id, files, undefined, context);
+  if (closing) {
+    const closeResult = await closeLaunch(store, launch);
+    if (!closeResult.closed) {
       return reply.code(409).send({
-        message: "Launch has pending uploads",
+        message: closeResult.message,
         ...allureCtlLaunchResponse(launch, host),
         closePipeline: launch.closePipeline
       });
     }
-    await enqueueLaunchNotifications(store, launch, {
-      type: "service",
-      serviceId: "allurectl"
-    });
+    if (closeResult.changed) {
+      await enqueueLaunchNotifications(store, launch, {
+        type: "service",
+        serviceId: "allurectl"
+      });
+    }
   }
 
   return reply.code(result.job.errors.length > 0 ? 207 : 200).send({
@@ -271,180 +383,6 @@ export async function handleAllureCtlBatchUpload(
     compatibilityFiles: result.compatibilityFiles,
     artifacts: result.artifacts
   });
-}
-
-export async function closeAllureCtlLaunch(
-  store: AppStore,
-  launch: Launch,
-  session?: UploadSession
-): Promise<
-  | { closed: true; processedTestCases: number }
-  | { closed: false; pendingUploads: LaunchClosePendingUpload[] }
-> {
-  if (launch.status === "closed" || launch.status === "failed") {
-    if (session && store.driver === "postgres") {
-      await store.repositories.uploadSessions.save(toPersistentUploadSession(session));
-    }
-    return { closed: true, processedTestCases: launch.closePipeline?.processedTestCases ?? 0 };
-  }
-
-  const now = new Date().toISOString();
-  const pendingUploads = reconcileAllureCtlPendingUploads(store, launch.id);
-  if (pendingUploads.length > 0) {
-    launch.closePipeline = {
-      status: "pending_uploads",
-      requestedAt: launch.closePipeline?.requestedAt ?? now,
-      updatedAt: now,
-      pendingUploads,
-      summary: buildAllureCtlProcessingSummary(store, launch, 0),
-      processedTestCases: 0,
-      errors: collectAllureCtlUploadErrors(store, launch.id)
-    };
-    return { closed: false, pendingUploads };
-  }
-
-  launch.status = "processing";
-  launch.closePipeline = {
-    status: "processing",
-    requestedAt: launch.closePipeline?.requestedAt ?? now,
-    startedAt: now,
-    updatedAt: now,
-    pendingUploads: [],
-    summary: buildAllureCtlProcessingSummary(store, launch, 0),
-    processedTestCases: 0,
-    errors: collectAllureCtlUploadErrors(store, launch.id)
-  };
-
-  return serializeWrites(store.testCases, launch.results.map(getTestCaseIdentity), async () => {
-    const result = finishAllureCtlLaunch(store, launch);
-    await persistClosedLaunch(store, launch, session);
-    return result;
-  });
-}
-
-function finishAllureCtlLaunch(
-  store: AppStore,
-  launch: Launch
-): { closed: true; processedTestCases: number } {
-  try {
-    const processedTestCases = syncTestCasesFromLaunch(store, launch);
-    const closedAt = new Date().toISOString();
-    launch.status = "closed";
-    launch.closedAt = closedAt;
-    launch.closePipeline = {
-      ...launch.closePipeline!,
-      status: "closed",
-      updatedAt: closedAt,
-      finishedAt: closedAt,
-      pendingUploads: [],
-      summary: buildAllureCtlProcessingSummary(store, launch, processedTestCases),
-      processedTestCases,
-      errors: collectAllureCtlUploadErrors(store, launch.id)
-    };
-    return { closed: true, processedTestCases };
-  } catch (error) {
-    const failedAt = new Date().toISOString();
-    launch.status = "failed";
-    launch.failedAt = failedAt;
-    launch.closePipeline = {
-      ...(launch.closePipeline as LaunchClosePipeline),
-      status: "failed",
-      updatedAt: failedAt,
-      finishedAt: failedAt,
-      summary: buildAllureCtlProcessingSummary(store, launch, 0),
-      processedTestCases: 0,
-      errors: [
-        ...(launch.closePipeline?.errors ?? []),
-        {
-          scope: "close",
-          message: error instanceof Error ? error.message : String(error)
-        }
-      ]
-    };
-    return { closed: true, processedTestCases: 0 };
-  }
-}
-
-function reconcileAllureCtlPendingUploads(
-  store: AppStore,
-  launchId: string
-): LaunchClosePendingUpload[] {
-  const pendingSessions = Array.from(store.uploadSessions.values())
-    .filter(
-      (session) =>
-        session.launchId === launchId &&
-        (session.status === "open" || session.status === "completing")
-    )
-    .map((session) => ({
-      kind: "session" as const,
-      id: session.id,
-      status: session.status,
-      path: session.path,
-      receivedChunks: session.receivedChunks,
-      totalChunks: session.totalChunks,
-      expiresAt: session.expiresAt
-    }));
-
-  const pendingJobs = Array.from(store.uploadJobs.values())
-    .filter(
-      (job) => job.launchId === launchId && (job.status === "queued" || job.status === "processing")
-    )
-    .map((job) => ({
-      kind: "job" as const,
-      id: job.id,
-      status: job.status,
-      receivedFiles: job.receivedFiles
-    }));
-
-  return [...pendingSessions, ...pendingJobs];
-}
-
-function buildAllureCtlProcessingSummary(
-  store: AppStore,
-  launch: Launch,
-  processedTestCases: number
-): LaunchCloseProcessingSummary {
-  const uploadJobs = Array.from(store.uploadJobs.values()).filter(
-    (job) => job.launchId === launch.id
-  );
-  const base = summarizeStoredLaunch(launch);
-
-  return {
-    totalResults: launch.results.length,
-    counters: base.counters,
-    uploadJobs: {
-      total: uploadJobs.length,
-      queued: uploadJobs.filter((job) => job.status === "queued").length,
-      processing: uploadJobs.filter((job) => job.status === "processing").length,
-      completed: uploadJobs.filter((job) => job.status === "completed").length,
-      completedWithErrors: uploadJobs.filter((job) => job.status === "completed_with_errors")
-        .length,
-      failed: uploadJobs.filter((job) => job.status === "failed").length,
-      receivedFiles: uploadJobs.reduce((total, job) => total + job.receivedFiles, 0),
-      importedResults: uploadJobs.reduce((total, job) => total + job.importedResults, 0),
-      duplicateResults: uploadJobs.reduce((total, job) => total + job.duplicateResults, 0),
-      storedArtifacts: uploadJobs.reduce((total, job) => total + job.storedArtifacts, 0)
-    },
-    processedTestCases
-  };
-}
-
-function collectAllureCtlUploadErrors(
-  store: AppStore,
-  launchId: string
-): LaunchClosePipeline["errors"] {
-  return Array.from(store.uploadJobs.values())
-    .filter((job) => job.launchId === launchId)
-    .flatMap((job) =>
-      job.errors.flatMap((error) =>
-        error.errors.map((message) => ({
-          scope: "upload" as const,
-          id: job.id,
-          path: error.path,
-          message
-        }))
-      )
-    );
 }
 
 export function allureCtlLaunchResponse(launch: Launch, host: string | undefined) {

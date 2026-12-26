@@ -1,3 +1,5 @@
+import { commonText } from "../../i18n/commonText.js";
+import { runsText } from "../../i18n/runsText.js";
 import type { Verdict } from "./runApi.js";
 import type { runProgress } from "./runFilters.js";
 import "./RunOverview.css";
@@ -6,12 +8,12 @@ type Stats = ReturnType<typeof runProgress>;
 export type ResultFilter = Verdict | "all";
 
 const labels = {
-  passed: "Пройдено",
-  failed: "Провалено",
-  blocked: "Блокировано",
-  retest: "На ретест",
-  skipped: "Пропущено",
-  untested: "Без проверки"
+  passed: runsText.passed,
+  failed: commonText.failedCount,
+  blocked: runsText.blocked,
+  retest: runsText.retest,
+  skipped: commonText.skippedCount,
+  untested: runsText.untested
 };
 const outcomes = Object.keys(labels) as Verdict[];
 
@@ -23,7 +25,7 @@ export function Progress({ stats, primary = false }: { stats: Stats; primary?: b
           {stats.percent}%
         </strong>
         <span>
-          Отмечено {stats.done} из {stats.total}
+          {runsText.marked} {stats.done} {commonText.of} {stats.total}
         </span>
       </div>
       <div className="runs-track" aria-hidden="true">
@@ -45,13 +47,13 @@ export function RunOverview({
   return (
     <section
       className="runs-overview"
-      aria-label={filter ? "Итоги прогона" : "Итоги выбранных прогонов"}
+      aria-label={filter ? runsText.testRunSummary : runsText.selectedTestRunsSummary}
     >
       <Progress stats={stats} primary />
       <div
         className="runs-outcomes"
         role={filter ? "group" : undefined}
-        aria-label={filter ? "Результат проверки" : undefined}
+        aria-label={filter ? runsText.verdict : undefined}
       >
         {outcomes.map((key) => {
           const value = (
@@ -67,7 +69,7 @@ export function RunOverview({
               className={key}
               aria-label={labels[key] + " · " + stats.counts[key]}
               aria-pressed={filter.value === key}
-              title={filter.value === key ? "Все результаты" : "Фильтр по результату"}
+              title={filter.value === key ? commonText.allResults : runsText.filterByVerdict}
               onClick={() => filter.onChange(filter.value === key ? "all" : key)}
             >
               {value}

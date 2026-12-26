@@ -112,7 +112,6 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
         ...optionalText("launchNameTemplate", request.body.launchNameTemplate)
       };
       await store.repositories.testPlans.save(plan);
-      store.testPlans.set(plan.id, plan);
       await auditAutomationMutation(store, request, plan, "test-plan.created");
       return reply.code(201).send(plan);
     }
@@ -172,7 +171,6 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
         plan.version += 1;
         if (current.testRail) await store.repositories.testPlans.save(plan, current.version);
         else await store.repositories.testPlans.save(plan);
-        store.testPlans.set(plan.id, plan);
         await auditAutomationMutation(
           store,
           request,
@@ -207,7 +205,6 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
         plan.version += 1;
         if (current.testRail) await store.repositories.testPlans.save(plan, current.version);
         else await store.repositories.testPlans.save(plan);
-        store.testPlans.set(plan.id, plan);
         await auditAutomationMutation(store, request, plan, "test-plan.archived");
         return reply.code(204).send();
       });
@@ -267,7 +264,6 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
       if (job.status === "running") job.startedAt = now;
       if (["succeeded", "failed", "canceled"].includes(job.status)) job.finishedAt = now;
       await store.repositories.automationJobs.save(job);
-      store.automationJobs.set(job.id, job);
       await auditAutomationMutation(store, request, job, "automation-job.created");
       return reply.code(201).send(job);
     }
@@ -312,7 +308,6 @@ export async function registerAutomationRoutes(app: FastifyInstance, store: AppS
       job.updatedAt = now;
       job.version += 1;
       await store.repositories.automationJobs.save(job);
-      store.automationJobs.set(job.id, job);
       await auditAutomationMutation(store, request, job, "automation-job.updated");
       return job;
     }

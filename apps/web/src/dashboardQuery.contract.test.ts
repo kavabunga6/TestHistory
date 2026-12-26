@@ -1,42 +1,8 @@
 import { describe, expect, it } from "vitest";
-
-type DashboardQueryStatus = "passed" | "failed" | "broken" | "skipped" | "muted";
-
-interface DashboardQueryResult {
-  id: string;
-  name: string;
-  status: DashboardQueryStatus;
-  muted: boolean;
-  tags: string[];
-  customFields: Array<{ label: string; value: string }>;
-}
-
-interface DashboardQueryModule {
-  parseThql: (query: string) => unknown;
-  evaluateDashboardQuery: (input: {
-    results: DashboardQueryResult[];
-    query: string;
-    excludeMuted?: boolean;
-    groupBy?: "status" | "tags" | { customField: string };
-  }) => {
-    matchedResults: DashboardQueryResult[];
-    groups: Array<{
-      key: string;
-      total: number;
-      statusCounters: Partial<Record<DashboardQueryStatus, number>>;
-      resultIds: string[];
-    }>;
-    totals: {
-      total: number;
-      statusCounters: Partial<Record<DashboardQueryStatus, number>>;
-    };
-  };
-}
-
-const DASHBOARD_QUERY_MODULE_READY = true;
-const describeDashboardQueryContract = DASHBOARD_QUERY_MODULE_READY ? describe : describe.skip;
-
-const fixtureResults: DashboardQueryResult[] = [
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
+import { type TestResult } from "./m1Workspace.js";
+import { filterResultsByQuery, validateDashboardQuery } from "./analyticsQuery.js";
+const rows: Pick<TestResult, "name" | "id" | "status" | "muted" | "tags" | "customFields">[] = [
   {
     id: "res-login-failed",
     name: "login rejects expired password",
@@ -80,72 +46,52 @@ const fixtureResults: DashboardQueryResult[] = [
   }
 ];
 
-async function importDashboardQueryModule(): Promise<DashboardQueryModule> {
-  const modulePath = "./dashboardQuery.ts";
-  return (await import(modulePath)) as DashboardQueryModule;
+const fixtures = rows.map((row) => {
+  const test = { ...demoM1Workspace.results[0]!, ...row };
+  delete test.defectMute;
+  return test;
+});
+function groupsFor(matched: TestResult[], keys: string[], predicate: string) {
+  return keys.flatMap((key) => {
+    const members = filterResultsByQuery(matched, predicate + JSON.stringify(key));
+    if (!members.length) return [];
+    const statusCounters: Partial<Record<TestResult["status"], number>> = {};
+    for (const { status } of members) statusCounters[status] = (statusCounters[status] ?? 0) + 1;
+    return [
+      { key, total: members.length, statusCounters, resultIds: members.map((item) => item.id) }
+    ];
+  });
 }
-
-describeDashboardQueryContract("dashboard query contract", () => {
-  it("parses THQL status, tag, custom field, text, and boolean operators", async () => {
-    const { parseThql } = await importDashboardQueryModule();
-
-    const ast = parseThql(
-      'status:failed AND tag:login AND custom.Priority:P0 AND text:"expired password"'
+describe("dashboard query contract", () => {
+  it("parses status, tags, custom fields and name searches with the live query parser", () => {
+    const query =
+      'status = "failed" and tag = "login" and cf["Priority"] = "P0" and name ~= "expired password"';
+    expect(validateDashboardQuery(query)).toMatchObject({ ok: true, ast: { type: "and" } });
+    expect(filterResultsByQuery(fixtures, query)).toEqual([fixtures[0]]);
+  });
+  it("evaluates the same fields on the catalog route and excludes quarantined matches", () => {
+    const query =
+      'status = "failed" and tag = "login" and cf["Component"] = "auth" and name ~= "expired" and muted = false';
+    const matches = filterResultsByQuery(fixtures, query);
+    expect(matches.map((item) => item.id)).toEqual(["res-login-failed"]);
+    expect(matches.map((item) => item.status)).toEqual(["failed"]);
+  });
+  it("applies muted exclusion across the whole disjunction", () => {
+    const query = '(tag = "checkout" or status = "broken")';
+    expect(filterResultsByQuery(fixtures, query)).toEqual([fixtures[1]]);
+    expect(filterResultsByQuery(fixtures, query + " and muted = false")).toEqual([]);
+  });
+  it("selects visible members of each tag group with THQL", () => {
+    const matched = filterResultsByQuery(
+      fixtures,
+      '(tag = "login" or tag = "checkout") and muted = false'
     );
-
-    expect(ast).toEqual(
-      expect.objectContaining({
-        type: "and",
-        terms: expect.arrayContaining([
-          expect.objectContaining({ field: "status", value: "failed" }),
-          expect.objectContaining({ field: "tag", value: "login" }),
-          expect.objectContaining({ field: "custom.Priority", value: "P0" }),
-          expect.objectContaining({ field: "text", value: "expired password" })
-        ])
-      })
+    const groups = groupsFor(
+      matched,
+      ["login", "regression", "smoke", "checkout", "payments"],
+      "tag = "
     );
-  });
-
-  it("evaluates THQL over result text, status, tags, and custom fields", async () => {
-    const { evaluateDashboardQuery } = await importDashboardQueryModule();
-
-    const dashboard = evaluateDashboardQuery({
-      results: fixtureResults,
-      query: 'status:failed AND tag:login AND custom.Component:auth AND text:"expired"',
-      excludeMuted: true
-    });
-
-    expect(dashboard.matchedResults.map((result) => result.id)).toEqual(["res-login-failed"]);
-    expect(dashboard.totals).toEqual({
-      total: 1,
-      statusCounters: { failed: 1 }
-    });
-  });
-
-  it("excludes muted results from dashboard analytics by default when requested", async () => {
-    const { evaluateDashboardQuery } = await importDashboardQueryModule();
-
-    const dashboard = evaluateDashboardQuery({
-      results: fixtureResults,
-      query: "tag:checkout OR status:broken",
-      excludeMuted: true
-    });
-
-    expect(dashboard.matchedResults).toEqual([]);
-    expect(dashboard.totals.total).toBe(0);
-  });
-
-  it("groups matching results by tags without counting muted exclusions", async () => {
-    const { evaluateDashboardQuery } = await importDashboardQueryModule();
-
-    const dashboard = evaluateDashboardQuery({
-      results: fixtureResults,
-      query: "tag:login OR tag:checkout",
-      excludeMuted: true,
-      groupBy: "tags"
-    });
-
-    expect(dashboard.groups).toEqual([
+    expect(groups).toEqual([
       {
         key: "login",
         total: 2,
@@ -166,18 +112,13 @@ describeDashboardQueryContract("dashboard query contract", () => {
       }
     ]);
   });
-
-  it("groups matching results by custom field values", async () => {
-    const { evaluateDashboardQuery } = await importDashboardQueryModule();
-
-    const dashboard = evaluateDashboardQuery({
-      results: fixtureResults,
-      query: "custom.Component:auth OR custom.Priority:P2",
-      excludeMuted: true,
-      groupBy: { customField: "Priority" }
-    });
-
-    expect(dashboard.groups).toEqual([
+  it('selects visible members of each cf["Priority"] group with THQL', () => {
+    const matched = filterResultsByQuery(
+      fixtures,
+      '(cf["Component"] = "auth" or cf["Priority"] = "P2") and muted = false'
+    );
+    const groups = groupsFor(matched, ["P0", "P1", "P2"], 'cf["Priority"] = ');
+    expect(groups).toEqual([
       {
         key: "P0",
         total: 1,
@@ -198,18 +139,13 @@ describeDashboardQueryContract("dashboard query contract", () => {
       }
     ]);
   });
-
-  it("groups matching results by status", async () => {
-    const { evaluateDashboardQuery } = await importDashboardQueryModule();
-
-    const dashboard = evaluateDashboardQuery({
-      results: fixtureResults,
-      query: "tag:login OR tag:profile",
-      excludeMuted: true,
-      groupBy: "status"
-    });
-
-    expect(dashboard.groups).toEqual([
+  it("selects visible members of each status group with THQL", () => {
+    const matched = filterResultsByQuery(
+      fixtures,
+      '(tag = "login" or tag = "profile") and muted = false'
+    );
+    const groups = groupsFor(matched, ["failed", "passed", "skipped", "broken"], "status = ");
+    expect(groups).toEqual([
       {
         key: "failed",
         total: 1,

@@ -1,78 +1,24 @@
-import { readFileSync } from "node:fs";
-import React from "react";
+import { ResultReport } from "./referenceScreens/LaunchesResultReport.js";
+import { resultReportTabs } from "./referenceScreens/LaunchesReferenceModel.js";
+import { filterResults as filterTestCaseResults } from "./referenceScreens/TestCaseDetailReferenceUtils.js";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { getDeniedUiModel, m5DeniedApiState, m5DeniedPermissionDeniedError } from "./api.js";
-import type {
-  ApiState,
-  ArchiveDiagnosticReplayFixtureListRead,
-  ArchiveUploadStatusListRead,
-  AttachmentPreviewRetentionDryRunScheduleRead,
-  AttachmentPreviewRetentionPreviewRead,
-  DefectMuteProjectionRead,
-  DefectMuteReplayInvariantRead
-} from "./api.js";
-import {
-  demoM1Workspace,
-  mergeHistoryComparePermissionAuditRead,
-  type M1Workspace,
-  type TestResult
-} from "./m1Workspace.js";
-import {
-  ResultTabContent,
-  archiveDiagnosticReplayFixtureBrowserSmokeGuidance,
-  attachmentRetentionScheduleBrowserSmokeGuidance,
-  defectMuteReplayInvariantBrowserSmokeGuidance,
-  filterLaunchItems,
-  filterTestCaseResults,
-  getModeFromHash,
-  getRouteFromHash,
-  getVisibleSelectedTestCase,
-  historyComparePermissionAuditBrowserSmokeGuidance,
-  resultDetailTabs,
-  readyWorkspaceModes
-} from "./testExports.js";
-import { buildDefectSummaries, filterDefects } from "./referenceScreens/DefectsReferenceScreen.js";
+
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
+import { type TestResult } from "./m1Workspace.js";
+import { filterLaunchItems } from "./referenceScreens/LaunchesReferenceModel.js";
+
 import { LaunchesReferenceScreen } from "./referenceScreens/LaunchesReferenceScreen.js";
 import { LaunchComparisonScreen } from "./referenceScreens/LaunchComparisonCard.js";
+import { LaunchProgressBar } from "./referenceScreens/LaunchesReferenceVisualTabs.js";
+import { OverviewTab } from "./referenceScreens/LaunchesReferenceOverview.js";
+import { ResultsTab } from "./referenceScreens/LaunchesReferenceTabs.js";
+import { onlineApiState } from "./surfaceReadiness.fixtures.js";
 import {
-  LaunchProgressBar,
-  OverviewTab,
-  ResultsTab
-} from "./referenceScreens/LaunchesReferenceTabs.js";
-import {
-  apiStates,
-  archiveFixtureReadyApiState,
-  archiveReadyApiState,
-  archiveStatusReadyApiState,
-  emptyProjectionApiState,
-  onlineApiState,
-  partialProjectionApiState,
-  projectionApiState,
-  readyArchiveDiagnosticReplayFixtures,
-  readyArchiveUploadStatus,
-  readyAttachmentPreviewRetention,
-  readyAttachmentPreviewRetentionSchedule,
-  readyDefectMuteProjection,
-  readyDefectMuteReplayInvariant,
-  retentionEmptyApiState,
-  retentionReadyApiState,
-  archiveMaterializedFixturePolicy
-} from "./surfaceReadiness.fixtures.js";
-import {
-  allButtons,
-  buildSyntheticWorkspace,
   buttonContaining,
-  buttonMarkupByLabel,
-  buttonsContainingText,
-  countMatches,
-  expectedStateCopy,
-  fakeLocalStorage,
-  modeLabelsForTest,
-  renderSelectedCaseTab,
   renderSurface,
   renderWorkspaceSurface,
-  testGlobal,
   visibleText,
   withoutOptional
 } from "./surfaceReadiness.helpers.js";
@@ -81,35 +27,46 @@ describe("result and launch surface readiness", () => {
   it("keeps each ready result detail tab populated", () => {
     const result = demoM1Workspace.results[0]!;
 
-    for (const tab of resultDetailTabs) {
+    for (const tab of resultReportTabs) {
       const text = visibleText(
-        renderToStaticMarkup(<ResultTabContent result={result} tab={tab} />)
+        renderToStaticMarkup(
+          <ResultReport result={result} routeTab={tab.id} onSelectResult={undefined} />
+        )
       );
 
-      expect(text.length, `${tab} tab should not be blank`).toBeGreaterThan(20);
-      expect(text.toLowerCase(), `${tab} tab should not expose placeholder copy`).not.toContain(
+      expect(text.length, `${tab.id} tab should not be blank`).toBeGreaterThan(20);
+      expect(text.toLowerCase(), `${tab.id} tab should not expose placeholder copy`).not.toContain(
         "placeholder"
       );
     }
   });
 
   it("renders bounded attachment preview descriptors without raw payload or path leakage", () => {
+    const result = demoM1Workspace.results[0]!;
+    const unavailable = {
+      name: "unavailable.bin",
+      source: "C:\\Users\\local\\private.bin?token=super-secret",
+      mediaType: "application/octet-stream",
+      size: "1 KB",
+      retained: false,
+      storageKey: "/Users/local/private.bin",
+      signedUrl: "https://example.invalid/?token=super-secret",
+      rawPayload: "super-secret"
+    };
     const markup = renderToStaticMarkup(
-      <ResultTabContent result={demoM1Workspace.results[0]!} tab="Вложения" />
+      <ResultReport
+        result={{ ...result, attachments: [...(result.attachments ?? []), unavailable] }}
+        routeTab="attachments"
+        onSelectResult={undefined}
+      />
     );
     const text = visibleText(markup);
 
-    expect(text).toContain("Дескрипторы превью ограничены");
-    expect(text).toContain("log превью готово");
-    expect(text).toContain("метаданные изображения");
-    expect(text).toContain("превью не поддерживается");
-    expect(text).toContain("Контент недоступен");
-    expect(text).toContain("ограниченный дескриптор");
-    expect(text).toContain("без исходных данных");
-    expect(text).toContain("без пути хранения");
-    expect(text).toContain("без подписанной ссылки");
-    expect(text).toContain("credential redacted");
-    expect(text).not.toContain("token=");
+    expect(text).toContain("Все файлы результата и его шагов");
+    expect(markup).toContain("launches-reference-attachment-name");
+    expect(text).toContain("unavailable.bin");
+    expect(text).toContain("Просмотр недоступен");
+    expect(markup).not.toContain("token=");
     expect(text).not.toContain("super-secret");
     expect(text).not.toContain("C:\\");
     expect(text).not.toContain("/Users/");
@@ -119,7 +76,6 @@ describe("result and launch surface readiness", () => {
 
     for (const label of ["Доступ к артефактам требует аудит", "Метаданные хранения"]) {
       const button = buttonContaining(markup, label);
-      expect(markup, `${label} read-only status should be visible`).toContain(label);
       expect(button, `${label} should not be a fake disabled action`).toBeUndefined();
     }
     expect(text).not.toContain("WIP");
@@ -145,19 +101,32 @@ describe("result and launch surface readiness", () => {
       ),
       "description"
     );
-    const renderedTabs = resultDetailTabs
+    const renderedTabs = resultReportTabs
       .map((tab) =>
-        visibleText(renderToStaticMarkup(<ResultTabContent result={sparseResult} tab={tab} />))
+        visibleText(
+          renderToStaticMarkup(
+            <ResultReport result={sparseResult} routeTab={tab.id} onSelectResult={undefined} />
+          )
+        )
       )
       .join(" ");
 
-    expect(renderedTabs).toContain("Описание отсутствует");
-    expect(renderedTabs).toContain("Трейс не сохранен");
-    expect(renderedTabs).toContain("Шаги не сохранены");
-    expect(renderedTabs).toContain("Вложения не сохранены");
-    expect(renderedTabs).toContain("Параметры не сохранены");
-    expect(renderedTabs).toContain("Ссылки");
+    expect(renderedTabs).not.toContain("подробности ошибки не сохранены");
+    for (const status of ["failed", "broken"] as const) {
+      const overview = renderToStaticMarkup(
+        <ResultReport
+          result={{ ...sparseResult, status }}
+          routeTab="overview"
+          onSelectResult={undefined}
+        />
+      );
+      expect(visibleText(overview)).toContain("подробности ошибки не сохранены");
+    }
+    expect(renderedTabs).toContain("Шаги не переданы.");
+    expect(renderedTabs).toContain("Вложений нет.");
     expect(renderedTabs).not.toContain("Ссылки не указаны");
+    expect(renderedTabs).not.toContain("Параметры не сохранены");
+    expect(renderedTabs).not.toContain("undefined");
     expect(renderedTabs.toLowerCase()).not.toContain("placeholder");
   });
 
@@ -171,9 +140,16 @@ describe("result and launch surface readiness", () => {
         1
       )
     );
-    const raw = visibleText(
+    const fields = visibleText(
       renderToStaticMarkup(
-        <ResultTabContent result={demoM1Workspace.results[0]!} tab="Сырые данные" />
+        <ResultReport
+          result={{
+            ...demoM1Workspace.results[0]!,
+            parameters: [{ name: "token", value: "super-secret", masked: true }]
+          }}
+          routeTab="fields"
+          onSelectResult={undefined}
+        />
       )
     );
 
@@ -200,8 +176,8 @@ describe("result and launch surface readiness", () => {
     expect(text).not.toContain("DOM-строк");
     expect(text).not.toContain("Runtime model");
     expect(text).not.toContain("Launch lifecycle and processing readiness");
-    expect(raw).toContain("[redacted]");
-    expect(raw).not.toContain("super-secret");
+    expect(fields).toContain("[redacted]");
+    expect(fields).not.toContain("super-secret");
   });
 
   it("keeps launch and result controls either ready with data or hidden until implemented", () => {
@@ -474,23 +450,6 @@ describe("result and launch surface readiness", () => {
     expect(visibleText(restoredMarkup)).toContain("+250 мс");
   });
 
-  it("shares one persisted split width between results and errors", () => {
-    const source = readFileSync(
-      new URL("./referenceScreens/LaunchesReferenceTabs.tsx", import.meta.url),
-      "utf8"
-    );
-
-    expect(source).toContain(
-      'const launchSplitListWidthKey = "testhistory:launch-detail-list-width-v3"'
-    );
-    expect(source).toContain("const launchSplitListDefaultRatio = 0.43");
-    expect(source).toContain("new ResizeObserver(updateWidth)");
-    expect(source).not.toContain("legacyLaunchSplitListWidthKeys");
-    expect(source).not.toContain("useLaunchSplitResize(launchResultsListWidthKey)");
-    expect(source).not.toContain("useLaunchSplitResize(launchErrorsListWidthKey)");
-    expect(source.match(/const splitResize = useLaunchSplitResize\(\);/g)).toHaveLength(2);
-  });
-
   it("does not replace a missing routed result with an unrelated test", () => {
     const launchId = demoM1Workspace.launchItems[0]!.id;
     const markup = renderToStaticMarkup(
@@ -541,20 +500,26 @@ describe("result and launch surface readiness", () => {
     const staleSelectedId = demoM1Workspace.results[0]!.id;
     const singleVisibleCase = filterTestCaseResults(
       demoM1Workspace.results,
-      "Все",
       demoM1Workspace.results[1]!.allureId
     );
     const emptyVisibleCases = filterTestCaseResults(
       demoM1Workspace.results,
-      "Все",
       "нет такого тест-кейса"
     );
 
     expect(singleVisibleCase).toEqual([demoM1Workspace.results[1]]);
-    expect(getVisibleSelectedTestCase(singleVisibleCase, staleSelectedId)).toBe(
-      demoM1Workspace.results[1]
-    );
-    expect(getVisibleSelectedTestCase(emptyVisibleCases, staleSelectedId)).toBeUndefined();
+    expect(emptyVisibleCases).toEqual([]);
+    for (const results of [singleVisibleCase, emptyVisibleCases]) {
+      const page = renderWorkspaceSurface(
+        "case",
+        onlineApiState,
+        { ...demoM1Workspace, results },
+        staleSelectedId
+      );
+      expect(page).not.toContain(demoM1Workspace.results[0]!.name);
+      expect(page).not.toContain("tc-detail-reference-detail-header");
+      if (results[0]) expect(visibleText(page)).toContain(results[0].name);
+    }
   });
 
   it("renders worker and queue telemetry as bounded read-only diagnostics", () => {

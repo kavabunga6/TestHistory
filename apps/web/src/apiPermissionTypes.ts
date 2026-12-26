@@ -70,7 +70,7 @@ export type PermissionDeniedError = {
 export type DeniedUiSurface = {
   id: "project" | "launch" | "artifact" | "mutation";
   title: string;
-  badge: "Готово";
+  badge: string;
   copy: string;
   actionLabel: string;
 };

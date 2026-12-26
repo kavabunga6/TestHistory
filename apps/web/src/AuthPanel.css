@@ -147,7 +147,8 @@
   line-height: 1.35;
 }
 
-.auth-only-surface .auth-panel.auth-login .auth-login__field input {
+.auth-only-surface .auth-panel.auth-login .auth-login__field input,
+.auth-only-surface .auth-panel.auth-login .language-picker__control select {
   width: 100%;
   min-width: 0;
   height: auto;
@@ -161,6 +162,11 @@
   font: inherit;
   font-size: 14px;
   line-height: 1.4;
+}
+
+.auth-only-surface .auth-panel.auth-login .language-picker__control select {
+  padding-inline-end: 40px;
+  font-weight: 400;
 }
 
 .auth-only-surface .auth-login__field input:hover {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { FastifyBaseLogger } from "fastify";
 import type { RailJobRecord, RailJobGrant } from "@testhistory/domain";
 import type { TestRailConnection, TestRailJob, TestRailJobStage } from "@testhistory/contracts";
+import type { ServiceLogger } from "../serviceLogger.js";
 import type { AppStore } from "../store.js";
 import { hydrateTestCase } from "../postgresAppStore.js";
 import { serializeWrites } from "../serializeWrites.js";
@@ -39,7 +39,7 @@ export class BackgroundJobs {
   constructor(
     private store: AppStore,
     private active: Set<string>,
-    private logger: FastifyBaseLogger
+    private logger: ServiceLogger
   ) {}
   private get repo() {
     return this.store.repositories.railMigration;

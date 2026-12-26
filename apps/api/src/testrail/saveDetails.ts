@@ -7,7 +7,8 @@ import {
   type RailUser
 } from "@testhistory/domain";
 import { createMemoryInventory, railFileKey } from "../memoryInventory.js";
-import { withRunLock } from "../routes/testPlanningAccess.js";
+import { withRunLock } from "../testManagement/runLock.js";
+import type { WarningLogger } from "../serviceLogger.js";
 import type { AppStore } from "../store.js";
 import { RailError } from "./client.js";
 import type { DetailBatch } from "./importDetails.js";
@@ -159,7 +160,7 @@ export async function saveDetails(
   batch: DetailBatch,
   actorId: string,
   signal: AbortSignal,
-  log?: Pick<import("fastify").FastifyBaseLogger, "warn">
+  log?: WarningLogger
 ) {
   const { projectId, report, files } = batch;
   const check = () => {
@@ -190,7 +191,7 @@ export async function saveDetails(
   await withRunLock(store, async () => {
     try {
       check();
-      const saved = await store.transaction(async (repos) => {
+      await store.transaction(async (repos) => {
         const { users, milestones, runs } = await catalog(repos, batch);
         check();
         if (
@@ -252,10 +253,12 @@ export async function saveDetails(
             await repos.testInventory.saveRailFile(file, body);
           }
         check();
-        rollback.push(() => {
-          const i = store.securityAuditEvents.findIndex((e) => e.id === event.id);
-          if (i !== -1) store.securityAuditEvents.splice(i, 1);
-        });
+        if (store.driver !== "postgres") {
+          rollback.push(() => {
+            const i = store.securityAuditEvents.findIndex((e) => e.id === event.id);
+            if (i !== -1) store.securityAuditEvents.splice(i, 1);
+          });
+        }
         await repos.securityAudit.append({
           ...event,
           createdAt: event.occurredAt,
@@ -263,9 +266,7 @@ export async function saveDetails(
           version: 1
         });
         store.flushPersistence?.();
-        return event;
       });
-      if (saved && store.driver === "postgres") store.securityAuditEvents.push(saved);
     } catch (error) {
       for (const restore of rollback.reverse()) restore();
       await cleanup(newKeys);

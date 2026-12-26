@@ -40,7 +40,8 @@ export function createUploadJobRepository(
       );
       return pageRows(result.rows.map(toPersistentUploadJob), query);
     },
-    async findById(id) {
+    async findById(id, options) {
+      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return;
       const result = await queryable.query<UploadJobRow>(
         `
           SELECT
@@ -48,6 +49,7 @@ export function createUploadJobRepository(
             stored_artifacts, errors, results, lease, source, created_at, updated_at, deleted_at, version
           FROM ${table(config, "upload_jobs")}
           WHERE id = $1 AND deleted_at IS NULL
+          ${options?.forUpdate ? "FOR UPDATE" : ""}
         `,
         [id]
       );
@@ -180,13 +182,16 @@ export function createUploadSessionRepository(
           WHERE ${filters.join(" AND ")}
           ORDER BY created_at DESC, id ASC
           ${paginationSql(query, params.length - paginationParamCount(query))}
+          ${query?.forUpdate ? "FOR UPDATE" : ""}
         `,
         params
       );
       const sessions = await hydrateUploadSessions(queryable, config, result.rows);
       return pageRows(sessions, query);
     },
-    async findById(id) {
+    async findById(id, options) {
+      // The upload route also accepts non-UUID IDs to report a missing session.
+      if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return;
       const result = await queryable.query<UploadSessionRow>(
         `
           SELECT
@@ -195,11 +200,24 @@ export function createUploadSessionRepository(
             created_at, updated_at, deleted_at, version
           FROM ${table(config, "upload_sessions")}
           WHERE id = $1 AND deleted_at IS NULL
+          ${options?.forUpdate ? "FOR UPDATE" : ""}
         `,
         [id]
       );
       const sessions = await hydrateUploadSessions(queryable, config, result.rows);
       return sessions[0];
+    },
+    async reserveChunkKeys(id, pendingChunkKeys) {
+      // The parent row is already locked in the caller's transaction. Reserving
+      // a write does not need to rewrite any previously accepted file/chunk.
+      const result = await queryable.query(
+        `UPDATE ${table(config, "upload_sessions")}
+         SET cleanup = $2::jsonb
+         WHERE id = $1 AND status = 'open' AND deleted_at IS NULL
+         RETURNING id`,
+        [id, stringifyJson({ reason: "pending-write", pendingChunkKeys })]
+      );
+      if (result.rows.length !== 1) throw new Error("Upload session is no longer open");
     },
     async save(session) {
       await queryable.query(

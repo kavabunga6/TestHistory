@@ -16,12 +16,14 @@ export async function loadThqlFiltersFromApi(input: {
   actorId: string;
   entity: ThqlFilterEntity;
   projectId: string;
+  signal?: AbortSignal;
 }): Promise<ThqlSavedFilter[]> {
   const params = new URLSearchParams({
     entity: input.entity,
     projectId: input.projectId
   });
   const payload = await thqlJson<ThqlFilterListResponse>(`/api/v1/thql/filters?${params}`, {
+    signal: input.signal ?? null,
     headers: thqlHeaders({
       actorId: input.actorId,
       projectId: input.projectId,
@@ -102,7 +104,11 @@ function thqlHeaders(input: {
 }
 
 async function thqlJson<T>(url: string, init: RequestInit): Promise<T> {
-  const response = await fetchForUi(url, init);
+  const timeout = AbortSignal.timeout(20000);
+  const response = await fetchForUi(url, {
+    ...init,
+    signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
+  });
   requireOkForUi(response);
   return readJsonForUi<T>(response);
 }

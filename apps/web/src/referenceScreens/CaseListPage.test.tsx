@@ -2,7 +2,8 @@
 import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { demoM1Workspace, type TestResult } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
+import { type TestResult } from "../m1Workspace.js";
 import { CaseListPage } from "./CaseListPage.js";
 import { useCaseManagement } from "./CaseManagement.js";
 

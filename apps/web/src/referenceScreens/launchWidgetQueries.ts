@@ -1,18 +1,20 @@
+import { commonText } from "../i18n/commonText.js";
+import { dashboardText } from "../i18n/dashboardText.js";
 import type { SavedDashboardWidget } from "./DashboardReferenceModel.js";
 import { useBoardWidget, useBoardWidgets } from "./WidgetSettings.js";
 import { issueQuery } from "./qualityMetrics.js";
 
 export const failureFilter = issueQuery + " and muted = false";
 const reportGroups: [string, string][] = [
-  ["owner", "Ответственные"],
-  ["tag", "Теги"],
-  ["suite", "Наборы тестов"]
+  ["owner", dashboardText.owners],
+  ["tag", commonText.tags],
+  ["suite", dashboardText.testSuites]
 ];
 const defaults = [
-  { id: "triage-status", title: "Все сбои без карантина", field: "status" },
-  { id: "triage-owner", title: "Ответственные", field: "owner" },
-  { id: "triage-tag", title: "Теги", field: "tag" },
-  { id: "triage-duration", title: "Самые долгие проверки со сбоем", field: "duration" }
+  { id: "triage-status", title: dashboardText.allFailuresOutsideQuarantine, field: "status" },
+  { id: "triage-owner", title: dashboardText.owners, field: "owner" },
+  { id: "triage-tag", title: commonText.tags, field: "tag" },
+  { id: "triage-duration", title: dashboardText.slowestFailedOrBrokenTests, field: "duration" }
 ];
 
 export function launchWidget(
@@ -26,8 +28,8 @@ export function launchWidget(
     id,
     title,
     kind: order ? "table" : "bar",
-    entity: "Результаты тестов",
-    metric: "Количество",
+    entity: commonText.testResults,
+    metric: commonText.count,
     groupBy,
     thql:
       "from results" +
@@ -56,11 +58,13 @@ export function useFailureWidgets(launchId?: string) {
       defaultThql: failureFilter,
       customTitle: (draft) => {
         const filtered = draft.thql.trim() !== failureFilter;
-        if (field === "status") return filtered ? "Результаты по запросу" : title;
+        if (field === "status") return filtered ? dashboardText.resultsMatchingTheQuery : title;
         if (field === "duration") {
           if (draft.options.sort !== "duration desc")
-            return filtered ? "Проверки по запросу" : "Проверки со сбоем";
-          return filtered ? "Самые долгие проверки" : title;
+            return filtered
+              ? dashboardText.testsMatchingTheQuery
+              : dashboardText.failedOrBrokenTests;
+          return filtered ? dashboardText.slowestChecks : title;
         }
         return reportGroups.find(([id]) => id === draft.options.group)?.[1] ?? title;
       },
@@ -69,11 +73,11 @@ export function useFailureWidgets(launchId?: string) {
           ? [
               {
                 key: "display",
-                label: "Отображение",
+                label: dashboardText.display,
                 initial: "all",
                 choices: [
-                  ["all", "Итог и статусы"],
-                  ["total", "Только итог"]
+                  ["all", dashboardText.totalAndStatuses],
+                  ["total", dashboardText.totalOnly]
                 ]
               }
             ]
@@ -81,18 +85,18 @@ export function useFailureWidgets(launchId?: string) {
             ? [
                 {
                   key: "sort",
-                  label: "Сортировать по",
+                  label: commonText.sortBy,
                   initial: "duration desc",
                   choices: [
-                    ["duration desc", "Сначала долгие"],
-                    ["duration asc", "Сначала быстрые"],
-                    ["name asc", "Названию"],
-                    ["status asc", "Статусу"]
+                    ["duration desc", dashboardText.slowestFirst],
+                    ["duration asc", dashboardText.fastestFirst],
+                    ["name asc", commonText.byName],
+                    ["status asc", dashboardText.status]
                   ]
                 },
                 {
                   key: "limit",
-                  label: "Показывать результатов",
+                  label: dashboardText.resultsToShow,
                   initial: "10",
                   choices: [
                     ["5", "5"],
@@ -102,10 +106,15 @@ export function useFailureWidgets(launchId?: string) {
                 }
               ]
             : [
-                { key: "group", label: "Группировка", initial: field, choices: reportGroups },
+                {
+                  key: "group",
+                  label: dashboardText.groupBy,
+                  initial: field,
+                  choices: reportGroups
+                },
                 {
                   key: "limit",
-                  label: "Показывать групп",
+                  label: dashboardText.groupsToShow,
                   initial: "5",
                   choices: [
                     ["3", "3"],
@@ -148,18 +157,18 @@ export function useLaunchSummary(launchId?: string) {
   const config = useBoardWidget({
     id,
     source: "launch",
-    title: "Обзор выбранного запуска",
+    title: dashboardText.selectedLaunchOverview,
     includeMutedByDefault: true,
     launchId,
     options: [
       {
         key: "presentation",
-        label: "Отображение",
+        label: dashboardText.display,
         initial: "full",
         choices: [
-          ["full", "Статусы и шкала"],
-          ["counts", "Только счётчики"],
-          ["total", "Только итог"]
+          ["full", dashboardText.statusesAndProgressBar],
+          ["counts", dashboardText.countsOnly],
+          ["total", dashboardText.totalOnly]
         ]
       }
     ]

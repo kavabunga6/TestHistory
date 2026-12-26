@@ -1,4 +1,6 @@
-﻿import {
+import { attachmentsText } from "./i18n/attachmentsText.js";
+import { commonText } from "./i18n/commonText.js";
+import {
   Activity,
   AlertTriangle,
   Clock3,
@@ -29,10 +31,12 @@ import { sanitizeSafeText } from "./workspaceSanitizers.js";
 export function AttachmentPreviewRetentionPanel({
   apiState,
   compact = false,
+  showSchedule = false,
   context
 }: {
   apiState: ApiState;
   compact?: boolean;
+  showSchedule?: boolean;
   context: string;
 }) {
   const state = getAttachmentPreviewRetentionState(apiState);
@@ -40,11 +44,11 @@ export function AttachmentPreviewRetentionPanel({
   return (
     <section
       className={`attachment-retention-panel ${state.state} ${compact ? "compact" : ""}`}
-      aria-label={`${context}: хранение превью вложений`}
+      aria-label={attachmentsText.attachmentPreviewRetentionFor(context)}
     >
       <div className="section-heading compact">
         <div>
-          <span className="eyebrow">Хранение превью вложений</span>
+          <span className="eyebrow">{attachmentsText.attachmentPreviewRetention}</span>
           <h3>{attachmentRetentionTitle(state)}</h3>
         </div>
         <span className={`runtime-state ${attachmentRetentionRuntimeState(state.state)}`}>
@@ -57,31 +61,47 @@ export function AttachmentPreviewRetentionPanel({
       ) : state.state === "loading" ? (
         <ProjectionStateMessage
           icon={<Clock3 size={17} />}
-          title="Загрузка retention preview"
-          copy="Ожидаем модель чтения закрытого запуска перед показом счетчиков готовности дескрипторов."
+          title={attachmentsText.loadingRetention}
+          copy={attachmentsText.descriptorReadinessCountsWillAppear}
         />
       ) : state.state === "denied" ? (
         <ProjectionStateMessage
           icon={<ShieldCheck size={17} />}
-          title="Превью хранения запрещено"
-          copy={`${sanitizeSafeText(state.message)}. Имена вложений, object references и детали провайдера остаются скрытыми.`}
+          title={attachmentsText.accessRetentionPreviewDenied}
+          copy={attachmentsText.attachmentNamesObjectReferencesProvider(
+            sanitizeSafeText(state.message)
+          )}
         />
       ) : state.state === "error" ? (
         <ProjectionStateMessage
           icon={<AlertTriangle size={17} />}
-          title="Превью хранения недоступно"
-          copy={`${sanitizeSafeText(state.message)}. Существующий контент запуска и вложений остается видимым без выполнения очистки.`}
+          title={attachmentsText.retentionPreviewUnavailable}
+          copy={attachmentsText.existingLaunchDataAttachmentsRemain(
+            sanitizeSafeText(state.message)
+          )}
         />
       ) : null}
 
-      {context === "Запуски" || context === "Вложения" ? (
+      {showSchedule ? (
         <AttachmentPreviewRetentionDryRunSchedulePanel apiState={apiState} compact={compact} />
       ) : null}
 
-      <div className="retention-actions" aria-label={`${context}: действия превью хранения`}>
-        <ReadOnlyAction icon={<Activity size={16} />} label="Превью хранения из API" />
-        <ReadOnlyAction icon={<SlidersHorizontal size={16} />} label="Политику выполняет worker" />
-        <ReadOnlyAction icon={<FileJson size={16} />} label="Данные отчета уже отредактированы" />
+      <div
+        className="retention-actions"
+        aria-label={attachmentsText.retentionPreviewActions(context)}
+      >
+        <ReadOnlyAction
+          icon={<Activity size={16} />}
+          label={attachmentsText.retentionPreviewFromApi}
+        />
+        <ReadOnlyAction
+          icon={<SlidersHorizontal size={16} />}
+          label={attachmentsText.workerEnforcesPolicy}
+        />
+        <ReadOnlyAction
+          icon={<FileJson size={16} />}
+          label={attachmentsText.reportDataAlreadyRedacted}
+        />
       </div>
     </section>
   );
@@ -103,11 +123,11 @@ function AttachmentPreviewRetentionDryRunSchedulePanel({
   return (
     <section
       className={`retention-schedule-panel ${state.state} ${compact ? "compact" : ""}`}
-      aria-label="Доказательства расписания dry-run для превью вложений"
+      aria-label={attachmentsText.dryRunScheduleEvidenceAttachment}
     >
       <div className="retention-schedule-heading">
         <div>
-          <span className="eyebrow">Доказательства расписания dry-run</span>
+          <span className="eyebrow">{attachmentsText.dryRunScheduleEvidence}</span>
           <h4>{attachmentRetentionScheduleTitle(state)}</h4>
         </div>
         <span className={`runtime-state ${attachmentRetentionScheduleRuntimeState(state.state)}`}>
@@ -120,20 +140,24 @@ function AttachmentPreviewRetentionDryRunSchedulePanel({
       ) : state.state === "loading" ? (
         <ProjectionStateMessage
           icon={<Clock3 size={17} />}
-          title="Загрузка dry-run schedule"
-          copy="Ожидаем доказательства расписания worker в режиме чтения перед показом метаданных батчей дескрипторов."
+          title={attachmentsText.loadingSchedule}
+          copy={attachmentsText.descriptorBatchMetadataWillAppear}
         />
       ) : state.state === "denied" ? (
         <ProjectionStateMessage
           icon={<ShieldCheck size={17} />}
-          title="Расписание dry-run запрещено"
-          copy={`${sanitizeSafeText(state.message)}. Скоуп расписания и ссылки дескрипторов остаются скрытыми.`}
+          title={attachmentsText.accessDryRunScheduleDenied}
+          copy={attachmentsText.scheduleScopeDescriptorReferencesRemain(
+            sanitizeSafeText(state.message)
+          )}
         />
       ) : state.state === "error" ? (
         <ProjectionStateMessage
           icon={<AlertTriangle size={17} />}
-          title="Расписание dry-run недоступно"
-          copy={`${sanitizeSafeText(state.message)}. Настройки хранения остаются выключенными, путь выполнения удаления не отображается.`}
+          title={attachmentsText.dryRunScheduleUnavailable}
+          copy={attachmentsText.retentionSettingsRemainDisabledDeletion(
+            sanitizeSafeText(state.message)
+          )}
         />
       ) : null}
     </section>
@@ -156,61 +180,86 @@ function AttachmentPreviewRetentionDryRunScheduleReadout({
 
   return (
     <>
-      <div className="retention-schedule-grid" aria-label="Контракт расписания dry-run">
-        <RetentionFact label="Скоуп" value={sanitizeRetentionScheduleValue(data.boundary.scope)} />
-        <RetentionFact label="Запуск" value={sanitizeRetentionScheduleValue(data.scope.launchId)} />
-        <RetentionFact label="Батчи" value={`${data.page.returned} из ${data.page.total}`} />
-        <RetentionFact label="Запланировано" value={data.summary.scheduledDescriptorCount ?? 0} />
+      <div className="retention-schedule-grid" aria-label={attachmentsText.dryRunScheduleContract}>
         <RetentionFact
-          label="Исходные данные"
-          value={data.boundary.rawMaterialReturned ? "заблокирован" : "скрыт"}
+          label={attachmentsText.scope}
+          value={sanitizeRetentionScheduleValue(data.boundary.scope)}
         />
         <RetentionFact
-          label="Режим чтения"
+          label={commonText.launch}
+          value={sanitizeRetentionScheduleValue(data.scope.launchId)}
+        />
+        <RetentionFact
+          label={attachmentsText.batches}
+          value={attachmentsText.of(data.page.returned, data.page.total)}
+        />
+        <RetentionFact
+          label={attachmentsText.scheduled}
+          value={data.summary.scheduledDescriptorCount ?? 0}
+        />
+        <RetentionFact
+          label={commonText.rawData}
           value={
-            data.execution.readOnly && data.execution.dryRun
-              ? "dry-run только для чтения"
-              : "заблокирован"
+            data.boundary.rawMaterialReturned ? attachmentsText.blocked : attachmentsText.hidden
           }
         />
         <RetentionFact
-          label="Выполнение удаления"
-          value={data.execution.workerExecutionAllowed ? "заблокировано" : "нет"}
+          label={commonText.readMode}
+          value={
+            data.execution.readOnly && data.execution.dryRun
+              ? attachmentsText.readOnlyDryRun
+              : attachmentsText.blocked
+          }
         />
         <RetentionFact
-          label="Мутации провайдера"
-          value={data.execution.providerActions ? "заблокированы" : "нет"}
+          label={attachmentsText.deletion}
+          value={
+            data.execution.workerExecutionAllowed ? commonText.blocked : commonText.noLowercase
+          }
+        />
+        <RetentionFact
+          label={attachmentsText.providerChanges}
+          value={
+            data.execution.providerActions
+              ? attachmentsText.blockedLowercase
+              : commonText.noLowercase
+          }
         />
       </div>
 
-      <div className="retention-schedule-copy">
-        Метаданные dry-run только по дескрипторам ограничены дескрипторами превью вложений закрытого
-        запуска. Разрушительные мутации, runtime execution, доступ к object storage, исходные
-        данные, пути, подписанные ссылки и учетные данные не попадают в эту модель чтения.
-      </div>
+      <div className="retention-schedule-copy">{attachmentsText.dryRunMetadataCoversOnly}</div>
 
       {visibleDescriptorSteps.length > 0 ? (
-        <div className="retention-schedule-steps" aria-label="Шаги дескрипторов dry-run">
+        <div
+          className="retention-schedule-steps"
+          aria-label={attachmentsText.dryRunDescriptorSteps}
+        >
           {visibleDescriptorSteps.map((step) => (
             <span key={step}>{step}</span>
           ))}
         </div>
       ) : null}
 
-      <div className="retention-schedule-batches" aria-label="Батчи расписания dry-run">
+      <div
+        className="retention-schedule-batches"
+        aria-label={attachmentsText.dryRunScheduleBatches}
+      >
         {visibleBatches.map((batch) => (
           <AttachmentPreviewRetentionDryRunBatchRow batch={batch} key={batch.batchDigest} />
         ))}
         {visibleBatches.length === 0 ? (
           <EmptyState
-            title="Нет батчей расписания dry-run"
-            copy="В расписание dry-run по дескрипторам для этого закрытого запуска не попали подходящие preview descriptors."
+            title={attachmentsText.noBatchesDryRunSchedule}
+            copy={attachmentsText.descriptorOnlyDryRunSchedule}
           />
         ) : null}
       </div>
 
       {visibleDiagnostics.length > 0 ? (
-        <div className="retention-schedule-diagnostics" aria-label="Диагностика расписания dry-run">
+        <div
+          className="retention-schedule-diagnostics"
+          aria-label={attachmentsText.dryRunScheduleDiagnostics}
+        >
           {visibleDiagnostics.map((diagnostic, index) => (
             <AttachmentPreviewRetentionDryRunDiagnosticRow
               diagnostic={diagnostic}
@@ -237,15 +286,18 @@ function AttachmentPreviewRetentionDryRunBatchRow({
     <article className="retention-schedule-batch">
       <Clock3 size={17} />
       <span>
-        <strong>Батч {batch.index + 1}</strong>
+        <strong>
+          {attachmentsText.batch} {batch.index + 1}
+        </strong>
         <small>
-          {batch.descriptorCount} дескрипторов / задержка {batch.scheduledAfterMinutes ?? 0} мин. /
-          лимит {batch.maxCount ?? "ограничен"}
+          {batch.descriptorCount} {attachmentsText.descriptorsDelay}{" "}
+          {batch.scheduledAfterMinutes ?? 0} {attachmentsText.minLimit}{" "}
+          {batch.maxCount ?? attachmentsText.capped}
         </small>
         <small>
           {visibleRefs.length > 0
             ? visibleRefs.join(", ")
-            : `${batch.omittedDescriptorRefCount ?? 0} ссылок скрыто`}
+            : attachmentsText.referencesHidden(batch.omittedDescriptorRefCount ?? 0)}
         </small>
       </span>
       <em>{sanitizeRetentionScheduleValue(batch.batchDigest)}</em>
@@ -264,10 +316,12 @@ function AttachmentPreviewRetentionDryRunDiagnosticRow({
       <span>
         <strong>{sanitizeRetentionScheduleValue(diagnostic.code)}</strong>
         <small>
-          {sanitizeRetentionScheduleValue(diagnostic.message ?? "диагностика отредактирована")}
+          {sanitizeRetentionScheduleValue(
+            diagnostic.message ?? attachmentsText.diagnosticDetailsRedacted
+          )}
         </small>
       </span>
-      <em>{diagnostic.retryable ? "повторяемо" : "стабильно"}</em>
+      <em>{diagnostic.retryable ? attachmentsText.retryable : attachmentsText.stable}</em>
     </article>
   );
 }
@@ -281,50 +335,70 @@ function AttachmentPreviewRetentionReadout({
 
   return (
     <>
-      <div className="retention-summary-grid" aria-label="Счетчики хранения превью вложений">
-        <RetentionFact label="Дескрипторы" value={data.summary.descriptorCount} />
+      <div
+        className="retention-summary-grid"
+        aria-label={attachmentsText.attachmentPreviewRetentionCounts}
+      >
+        <RetentionFact label={attachmentsText.descriptors} value={data.summary.descriptorCount} />
         <RetentionFact
-          label="Подходят для очистки"
+          label={attachmentsText.eligibleForCleanup}
           value={data.summary.cleanupEligibleDescriptorCount}
         />
-        <RetentionFact label="Сохранено" value={data.summary.retainedDescriptorCount} />
-        <RetentionFact label="Защищено" value={data.summary.preservedDescriptorCount} />
         <RetentionFact
-          label="Доказательства сохранены"
+          label={attachmentsText.retained}
+          value={data.summary.retainedDescriptorCount}
+        />
+        <RetentionFact
+          label={attachmentsText.protected}
+          value={data.summary.preservedDescriptorCount}
+        />
+        <RetentionFact
+          label={attachmentsText.evidencePreserved}
           value={data.summary.evidenceDescriptorCount}
         />
-        <RetentionFact label="Невалидные дескрипторы" value={data.summary.invalidDescriptorCount} />
-      </div>
-
-      <div className="retention-contract-grid" aria-label="Контракт чтения превью хранения">
-        <RetentionFact label="Скоуп" value={data.boundary.scope} />
-        <RetentionFact label="Статус запуска" value={data.boundary.eligibleLaunchStatus} />
-        <RetentionFact label="Доступ чтения" value={data.access.scope} />
-        <RetentionFact label="Мутации" value={data.access.mutation ? "включены" : "выключены"} />
         <RetentionFact
-          label="Очистка запущена"
-          value={data.execution.deletionStarted ? "да" : "нет"}
-        />
-        <RetentionFact
-          label="Действия провайдера"
-          value={data.execution.providerActions ? "да" : "нет"}
+          label={attachmentsText.invalidDescriptors}
+          value={data.summary.invalidDescriptorCount}
         />
       </div>
 
-      <div className="retention-copy">
-        Превью хранения для закрытых запусков показывает ограниченные счетчики дескрипторов и
-        готовность к очистке; выполнение очистки, действия провайдера, исходные данные, пути и
-        подписанные ссылки не отображаются.
+      <div
+        className="retention-contract-grid"
+        aria-label={attachmentsText.retentionPreviewReadContract}
+      >
+        <RetentionFact label={attachmentsText.scope} value={data.boundary.scope} />
+        <RetentionFact
+          label={attachmentsText.launchStatus}
+          value={data.boundary.eligibleLaunchStatus}
+        />
+        <RetentionFact label={attachmentsText.readAccess} value={data.access.scope} />
+        <RetentionFact
+          label={attachmentsText.changes}
+          value={data.access.mutation ? attachmentsText.enabled : attachmentsText.disabled}
+        />
+        <RetentionFact
+          label={attachmentsText.cleanupStarted}
+          value={data.execution.deletionStarted ? commonText.yesLowercase : commonText.noLowercase}
+        />
+        <RetentionFact
+          label={attachmentsText.providerActions}
+          value={data.execution.providerActions ? commonText.yesLowercase : commonText.noLowercase}
+        />
       </div>
 
-      <div className="retention-item-list" aria-label="Готовность превью вложений к хранению">
+      <div className="retention-copy">{attachmentsText.retentionPreviewClosedLaunchesShows}</div>
+
+      <div
+        className="retention-item-list"
+        aria-label={attachmentsText.attachmentPreviewRetentionReadiness}
+      >
         {visibleItems.map((item) => (
           <AttachmentPreviewRetentionItemRow item={item} key={item.id} />
         ))}
         {visibleItems.length === 0 ? (
           <EmptyState
-            title="Нет кандидатов хранения"
-            copy="Для preview закрытого запуска не вернулись дескрипторы вложений."
+            title={attachmentsText.noRetentionCandidates}
+            copy={attachmentsText.previewClosedLaunchReturnedNo}
           />
         ) : null}
       </div>
@@ -358,14 +432,16 @@ function AttachmentPreviewRetentionItemRow({ item }: { item: AttachmentPreviewRe
           {sanitizeSafeText(item.retention.policyClass)}
         </small>
         <small>
-          {item.retention.cleanupEligibility.eligible ? "подходит" : "сохранен"} по причине{" "}
-          {sanitizeSafeText(item.retention.cleanupEligibility.reason)}; очистка{" "}
-          {item.cleanupEligibleAt ?? "не запланирована"}
+          {item.retention.cleanupEligibility.eligible
+            ? attachmentsText.eligible
+            : attachmentsText.retainedLowercase}{" "}
+          {attachmentsText.dueTo} {sanitizeSafeText(item.retention.cleanupEligibility.reason)}
+          {attachmentsText.cleanup} {item.cleanupEligibleAt ?? attachmentsText.notScheduled}
         </small>
       </span>
       <em>
-        {formatBytes(item.descriptor.previewBytes)} preview /{" "}
-        {formatBytes(item.descriptor.originalBytes)} оригинал
+        {formatBytes(item.descriptor.previewBytes)} {attachmentsText.previewPrefix}{" "}
+        {formatBytes(item.descriptor.originalBytes)} {attachmentsText.original}
       </em>
     </article>
   );
@@ -456,19 +532,19 @@ function emptyAttachmentPreviewRetentionRead(): AttachmentPreviewRetentionPrevie
 
 function attachmentRetentionTitle(state: AttachmentPreviewRetentionApiState): string {
   if (state.state === "ready") {
-    return "Превью хранения готово";
+    return attachmentsText.retentionPreviewReady;
   }
   if (state.state === "loading") {
-    return "Загрузка превью хранения";
+    return attachmentsText.loadingRetentionPreview;
   }
   if (state.state === "error") {
-    return "Превью хранения недоступно";
+    return attachmentsText.retentionPreviewUnavailable;
   }
   if (state.state === "denied") {
-    return "Превью хранения запрещено";
+    return attachmentsText.accessRetentionPreviewDenied;
   }
 
-  return "Нет кандидатов хранения";
+  return attachmentsText.noRetentionCandidates;
 }
 
 function attachmentRetentionRuntimeState(
@@ -487,22 +563,22 @@ function attachmentRetentionScheduleTitle(
   state: AttachmentPreviewRetentionDryRunScheduleApiState
 ): string {
   if (state.state === "ready") {
-    return "Расписание dry-run готово";
+    return attachmentsText.dryRunScheduleReady;
   }
   if (state.state === "partial") {
-    return "Расписание dry-run частично доступно";
+    return attachmentsText.dryRunSchedulePartiallyAvailable;
   }
   if (state.state === "loading") {
-    return "Загрузка расписания dry-run";
+    return attachmentsText.loadingDryRunSchedule;
   }
   if (state.state === "error") {
-    return "Расписание dry-run недоступно";
+    return attachmentsText.dryRunScheduleUnavailable;
   }
   if (state.state === "denied") {
-    return "Расписание dry-run запрещено";
+    return attachmentsText.accessDryRunScheduleDenied;
   }
 
-  return "Нет батчей расписания dry-run";
+  return attachmentsText.noBatchesDryRunSchedule;
 }
 
 function attachmentRetentionScheduleRuntimeState(
@@ -534,10 +610,10 @@ function sanitizeRetentionScheduleValue(value: string): string {
 
 function formatAttachmentRetentionStatus(status: AttachmentPreviewRetentionItem["status"]): string {
   if (status === "cleanup_eligible") {
-    return "К очистке";
+    return attachmentsText.eligibleForRemoval;
   }
   if (status === "preserved") {
-    return "Защищен";
+    return attachmentsText.protectedStatus;
   }
-  return "Сохранен";
+  return attachmentsText.retainedStatus;
 }

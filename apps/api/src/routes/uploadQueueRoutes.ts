@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { type AppStore, type Launch } from "../store.js";
+import { ingestionJobs } from "../launchSummary.js";
 
 import {
   authorizeArchiveStatusRead,
@@ -13,9 +14,10 @@ import {
   jobProgress,
   queueWorkerStatus,
   serializeUploadJob,
-  expireLaunchSessions,
   toRuntimeUploadJob
 } from "./uploadSerialization.js";
+import { sweepUploadSessions } from "./uploadSessionLifecycle.js";
+import { findUploadJob, rememberPendingJob } from "./uploadSessionStore.js";
 import {
   defaultUploadJobQueueLimit,
   defaultUploadJobLeaseMs,
@@ -39,7 +41,10 @@ export async function registerUploadQueueRoutes(app: FastifyInstance, store: App
         }
       }
     },
-    async () => buildEnterpriseIngestionReadiness(store)
+    async () => {
+      await sweepUploadSessions(store);
+      return buildEnterpriseIngestionReadiness(store);
+    }
   );
 
   app.get<{ Params: { launchId: string } }>(
@@ -70,7 +75,7 @@ export async function registerUploadQueueRoutes(app: FastifyInstance, store: App
         return reply.code(403).send(denial);
       }
 
-      expireLaunchSessions(store, launch.id);
+      await sweepUploadSessions(store, launch.id);
       return buildLaunchIngestionStatus(store, launch);
     }
   );
@@ -110,7 +115,7 @@ export async function registerUploadQueueRoutes(app: FastifyInstance, store: App
         return reply.code(400).send({ message: pagination });
       }
 
-      const jobs = Array.from(store.uploadJobs.values())
+      const jobs = ingestionJobs(store)
         .filter((job) => request.query.status === undefined || job.status === request.query.status)
         .filter(
           (job) => request.query.source === undefined || job.source?.mode === request.query.source
@@ -208,6 +213,9 @@ export async function registerUploadQueueRoutes(app: FastifyInstance, store: App
         claimToken
       });
       const claimedJobs = claimedPage.items.map(toRuntimeUploadJob);
+      if (store.driver === "postgres") {
+        for (const job of claimedJobs) rememberPendingJob(store, job);
+      }
 
       return {
         kind: "upload-job-claim",
@@ -260,7 +268,7 @@ export async function registerUploadQueueRoutes(app: FastifyInstance, store: App
       }
     },
     async (request, reply) => {
-      const job = store.uploadJobs.get(request.params.uploadId);
+      const job = await findUploadJob(store, request.params.uploadId);
       if (!job) {
         return reply.code(404).send({ message: "Upload not found" });
       }

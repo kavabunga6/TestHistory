@@ -71,7 +71,7 @@ export async function createApiApp(store: AppStore = createAppStore()) {
 
   await registerApiRoutes(app, store);
   app.addHook("onClose", async () => {
-    store.closePersistence?.();
+    await store.closePersistence?.();
   });
 
   return app;

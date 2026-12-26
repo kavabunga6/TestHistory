@@ -1,7 +1,3 @@
-export function getSafeProjectionDeniedMessage(message: string): string {
-  return sanitizeProjectionText(message);
-}
-
 export function sanitizeSafeText(value: string): string {
   return sanitizeProjectionText(value);
 }

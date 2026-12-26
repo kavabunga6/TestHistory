@@ -5,7 +5,12 @@ import type {
   TestRailExtrasCursor
 } from "@testhistory/contracts";
 import type { AppStore } from "../store.js";
-import { invalidFileName, maxFileBytes, maxFiles, maxTotalBytes } from "../routes/testCaseFiles.js";
+import {
+  invalidFileName,
+  maxFileBytes,
+  maxFiles,
+  maxTotalBytes
+} from "../testManagement/limits.js";
 import {
   attachmentId,
   numeric,

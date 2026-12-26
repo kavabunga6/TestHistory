@@ -202,6 +202,7 @@ export class ProjectPreview {
     return {
       ...store,
       testCases,
+      unconfirmedCaseProjects: new Map(),
       repositories: this.overlay(store.repositories),
       transaction: (work) => store.transaction((repos) => work(this.overlay(repos)))
     };

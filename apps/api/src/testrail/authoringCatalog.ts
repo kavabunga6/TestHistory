@@ -118,11 +118,12 @@ async function commit(
       });
       store.flushPersistence?.();
     });
-    if (store.driver === "postgres") store.securityAuditEvents.push(event);
   } catch (error) {
     for (const undo of restore.reverse()) undo();
-    const index = store.securityAuditEvents.findIndex((e) => e.id === event.id);
-    if (index >= 0) store.securityAuditEvents.splice(index, 1);
+    if (store.driver !== "postgres") {
+      const index = store.securityAuditEvents.findIndex((e) => e.id === event.id);
+      if (index >= 0) store.securityAuditEvents.splice(index, 1);
+    }
     if (error instanceof RailError) throw error;
     if (error instanceof Error && error.message === "Library version conflict")
       throw new RailError("local_changes");

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { NormalizedTestResult } from "@testhistory/contracts";
 import type {
   PersistentArtifact,
   PersistentCleanupRule,
@@ -28,6 +29,7 @@ import type {
   LaunchRow,
   ProjectRow,
   SecurityAuditEventRow,
+  StartupResultRow,
   TestCaseHistoryVersionRow,
   TestCaseRow,
   UploadJobRow,
@@ -35,8 +37,6 @@ import type {
   UploadSessionFileRow,
   UploadSessionRow
 } from "./postgresRows.js";
-
-const inspectCustom = Symbol.for("nodejs.util.inspect.custom");
 
 export function launchSelect(config: PostgresPersistenceConfig): string {
   return `
@@ -170,15 +170,20 @@ export function toPersistentSecurityAuditEvent(
 }
 
 export function toPersistentLaunch(row: LaunchRow): PersistentLaunch {
-  const launch: PersistentLaunch = {
+  return { ...toLaunchFields(row), resultCount: Number(row.result_count) };
+}
+
+export function toLaunchFields(
+  row: Omit<LaunchRow, "result_count">
+): Omit<PersistentLaunch, "resultCount"> {
+  const launch: Omit<PersistentLaunch, "resultCount"> = {
     id: row.id,
     projectId: row.project_id,
     name: row.name,
     status: row.status,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
-    version: row.version,
-    resultCount: Number(row.result_count)
+    version: row.version
   };
   assignOptional(launch, "branch", optionalString(row.branch));
   assignOptional(launch, "commitSha", optionalString(row.commit_sha));
@@ -193,28 +198,35 @@ export function toPersistentLaunch(row: LaunchRow): PersistentLaunch {
 
 export function toPersistentLaunchResult(row: LaunchResultRow): PersistentLaunchResult {
   const result: PersistentLaunchResult = {
+    ...toNormalizedResult(row),
     id: row.id,
-    uuid: row.result_uuid,
     launchId: row.launch_id,
     projectId: row.project_id,
     resultUuid: row.result_uuid,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+    version: row.version
+  };
+  assignOptional(result, "source", row.source ?? undefined);
+  assignOptional(result, "deletedAt", optionalIso(row.deleted_at));
+  return result;
+}
+
+export function toNormalizedResult(row: StartupResultRow): NormalizedTestResult {
+  const result: NormalizedTestResult = {
+    uuid: row.result_uuid,
     name: row.name,
     status: row.status,
     labels: row.labels,
     parameters: row.parameters,
     attachments: row.attachments,
     steps: row.steps,
-    raw: row.raw,
-    createdAt: toIso(row.created_at),
-    updatedAt: toIso(row.updated_at),
-    version: row.version
+    raw: row.raw
   };
   assignOptional(result, "historyId", optionalString(row.history_id));
   assignOptional(result, "testCaseId", optionalString(row.test_case_id));
   assignOptional(result, "fullName", optionalString(row.full_name));
   assignOptional(result, "durationMs", row.duration_ms ?? undefined);
-  assignOptional(result, "source", row.source ?? undefined);
-  assignOptional(result, "deletedAt", optionalIso(row.deleted_at));
   return result;
 }
 
@@ -289,7 +301,7 @@ export async function hydrateUploadSessions(
   );
 }
 
-function toPersistentUploadSession(
+export function toPersistentUploadSession(
   row: UploadSessionRow,
   files: PersistentUploadSession["files"]
 ): PersistentUploadSession {
@@ -315,7 +327,7 @@ function toPersistentUploadSession(
   return session;
 }
 
-function toPersistentUploadSessionFile(
+export function toPersistentUploadSessionFile(
   row: UploadSessionFileRow,
   chunks: UploadSessionChunkRow[]
 ): PersistentUploadSession["files"][number] {
@@ -330,7 +342,7 @@ function toPersistentUploadSessionFile(
   return file;
 }
 
-function toPersistentUploadChunk(
+export function toPersistentUploadChunk(
   row: UploadSessionChunkRow
 ): PersistentUploadSession["files"][number]["chunks"][number] {
   const chunk: PersistentUploadSession["files"][number]["chunks"][number] = {
@@ -636,54 +648,4 @@ export function normalizeUuid(candidate: string, seed: string): string {
 
 export function uploadSessionFileId(sessionId: string, path: string): string {
   return normalizeUuid(`${sessionId}:${path}`, `${sessionId}:${path}`);
-}
-
-export function redactPostgresConnectionString(connectionString: string): string {
-  try {
-    const url = new URL(connectionString);
-    if (url.password.length > 0) {
-      url.password = "REDACTED";
-    }
-    return url.toString();
-  } catch {
-    return connectionString.replace(/(:\/\/[^:\s/?#]+:)([^@\s/?#]+)(@)/, "$1REDACTED$3");
-  }
-}
-
-export function sanitizeDatabaseError(
-  error: unknown,
-  message: string,
-  config: PostgresPersistenceConfig
-): Error {
-  const originalMessage = error instanceof Error ? error.message : String(error);
-  const redactedMessage = redactSecrets(originalMessage, config.connectionString);
-  return new Error(`${message} for ${describePostgresConfig(config)}: ${redactedMessage}`);
-}
-
-function redactSecrets(value: string, connectionString: string): string {
-  return value
-    .replaceAll(connectionString, redactPostgresConnectionString(connectionString))
-    .replace(/(:\/\/[^:\s/?#]+:)([^@\s/?#]+)(@)/g, "$1REDACTED$3");
-}
-
-function describePostgresConfig(config: PostgresPersistenceConfig): string {
-  return JSON.stringify(toRedactedConfig(config));
-}
-
-export function withRedactedInspect(config: PostgresPersistenceConfig): PostgresPersistenceConfig {
-  const redacted = () => toRedactedConfig(config);
-  Object.defineProperty(config, "toJSON", { value: redacted });
-  Object.defineProperty(config, inspectCustom, { value: redacted });
-  return config;
-}
-
-function toRedactedConfig(config: PostgresPersistenceConfig) {
-  return {
-    driver: config.driver,
-    connectionString: redactPostgresConnectionString(config.connectionString),
-    schema: config.schema,
-    migrationsTable: config.migrationsTable,
-    advisoryLockKey: config.advisoryLockKey,
-    requireSsl: config.requireSsl
-  };
 }

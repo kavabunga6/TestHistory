@@ -1,33 +1,37 @@
+import { locale } from "./i18n/language.js";
+import { defectsText } from "./i18n/defectsText.js";
+import {
+  mapTrace,
+  mapParameters,
+  mapAttachments,
+  mapApiSteps,
+  formatDuration
+} from "./m1ResultContent.js";
+import { commonText } from "./i18n/commonText.js";
+import { workspaceText } from "./i18n/workspaceText.js";
+import { projectQuarantine } from "./resultQuarantine.js";
 import type {
-  ArtifactPreviewDescriptor,
   Launch,
   LaunchListItem,
-  ResultAttachment,
-  ResultParameter,
   ResultStatus,
-  ResultTrace,
-  ScenarioStep,
   TestCaseHistoryPoint,
   TestResult
 } from "./m1WorkspaceTypes.js";
 import type {
   ApiDefectClusterReadModel,
   ApiAllureStatus,
-  ApiAttachmentReadModel,
   ApiHistoryComparePermissionAuditInvariantReadModel,
   ApiHistoryComparePermissionAuditReadModel,
   ApiLaunchReadModel,
   ApiNormalizedResultReadModel,
   ApiParameterReadModel,
   ApiResultDetailsReadModel,
-  ApiResultStepReadModel,
-  ApiStatusDetailsReadModel,
   ApiTestCaseSummaryReadModel,
   ApiTestCaseHistoryPageReadModel,
   ApiTestCaseHistoryPointReadModel
 } from "./m1WorkspaceApiTypes.js";
 import { mergeHistoryComparePermissionAuditRead } from "./m1WorkspacePermissionAudit.js";
-import { PREVIEW_MAX_BYTES } from "./m1WorkspaceMockPreview.js";
+
 import { collapseHistoryToFinalRunResults, mapCurrentLaunchAttempts } from "./resultHistory.js";
 import { selectLatestTestCaseResultPoint } from "./m1WorkspaceTestCaseEvidence.js";
 import { resultCaseId } from "./m1WorkspaceHistoryReads.js";
@@ -74,11 +78,12 @@ export function mapApiResult(
   historyRead: ApiTestCaseHistoryPageReadModel | undefined
 ): TestResult {
   const labels = details?.labels ?? result.labels ?? {};
-  const status = mapResultStatus(details?.status ?? result.status);
+  const status = details?.status ?? result.status;
   const links = details?.links ?? details?.raw?.links ?? result.raw?.links ?? [];
   const raw = details?.raw ?? result.raw;
   const trace = mapTrace(details?.statusDetails ?? result.statusDetails ?? raw?.statusDetails);
-  const quarantine = details?.quarantine ?? result.quarantine;
+  // The detail endpoint omits quarantine after it is lifted.
+  const quarantine = (details ?? result).quarantine;
   const historyCompare = mergeHistoryComparePermissionAuditRead(
     details?.historyCompare ?? result.historyCompare,
     permissionAuditRead,
@@ -98,7 +103,7 @@ export function mapApiResult(
           ? "historyId"
           : "resultUuid",
     name: details?.name ?? result.name,
-    suite: result.fullName ?? result.historyId ?? "Imported result",
+    suite: result.fullName ?? result.historyId ?? workspaceText.importedResult,
     status,
     duration: formatDuration(details?.durationMs ?? result.durationMs),
     owner: firstLabel(labels, "owner") ?? firstLabel(labels, "member") ?? "Unassigned",
@@ -122,41 +127,34 @@ export function mapApiResult(
         label: label.slice("custom_field:".length),
         value: values.join(", ")
       })),
-    muted: quarantine?.status === "active",
+    ...projectQuarantine(result.uuid, quarantine),
     history: mapHistoryStatuses(result, historyRead, status),
     historyPoints,
     retryAttempts: mapCurrentLaunchAttempts(historyPoints, result.uuid, details?.launchId),
     ...(historyCompare !== undefined ? { historyCompare } : {}),
-    steps: mapSteps(details?.steps),
+    steps: mapApiSteps(details?.steps),
     parameters: mapParameters(raw?.parameters),
     attachments: mapAttachments(details?.attachments ?? raw?.attachments),
     ...(raw?.description !== undefined ? { description: raw.description } : {}),
     ...(trace !== undefined ? { trace } : {}),
-    ...(quarantine?.status === "active"
-      ? {
-          defectMute: {
-            id: quarantine.id,
-            scope: "defect" as const,
-            reason: quarantine.reason ?? "Карантин результата",
-            actor:
-              quarantine.origin.type === "actor"
-                ? quarantine.origin.actorId
-                : quarantine.origin.systemId,
-            mutedAt: quarantine.mutedAt,
-            affectedTestCaseIds: quarantine.affectedTestIds ?? [result.uuid]
-          }
-        }
-      : {}),
     ...(labels.issue?.[0] !== undefined ? { defect: labels.issue[0] } : {})
   };
 }
 
 export function mapApiTestCaseSummary(
   summary: ApiTestCaseSummaryReadModel,
-  latestResult?: ApiResultDetailsReadModel,
+  details?: ApiResultDetailsReadModel,
   latest = selectLatestTestCaseResultPoint(summary.history ?? [], summary.lastSeenAt)
 ): TestResult {
   const metadata = summary.testCase;
+  // Only evidence from this exact attempt can describe the case’s most recent result.
+  const latestResult =
+    summary.totalResults > 0 &&
+    latest &&
+    details?.uuid === latest.resultUuid &&
+    (!details.launchId || details.launchId === latest.launchId)
+      ? details
+      : undefined;
   const manual = metadata?.manual === true;
   const status = summary.totalResults === 0 ? "unknown" : (latest?.status ?? summary.lastStatus);
   const latestKey = latest?.attemptKey ?? latest?.launchId;
@@ -169,6 +167,14 @@ export function mapApiTestCaseSummary(
           Number((left.attemptKey ?? left.launchId) === latestKey)
     );
   const trace = mapTrace(latestResult?.statusDetails ?? latestResult?.raw?.statusDetails);
+  const historyCompare =
+    latest &&
+    latestResult?.historyCompare?.to.launchId === latest.launchId &&
+    (!latest.testCaseId ||
+      !latestResult.testCaseId ||
+      latest.testCaseId === latestResult.testCaseId)
+      ? latestResult.historyCompare
+      : undefined;
 
   return {
     id: summary.id,
@@ -218,9 +224,12 @@ export function mapApiTestCaseSummary(
       label,
       value
     })),
-    muted: false,
+    ...projectQuarantine(latestResult?.uuid ?? "", latestResult?.quarantine),
+    ...(summary.totalResults > 0 && !latestResult ? { latestResultUnavailable: true } : {}),
+    ...(latest?.testCaseId ? { latestAutomationId: latest.testCaseId } : {}),
     history: collapseHistoryToFinalRunResults(historyPoints).map((point) => point.status),
     historyPoints,
+    ...(historyCompare ? { historyCompare } : {}),
     retryAttempts:
       latest === undefined
         ? []
@@ -237,7 +246,7 @@ export function mapApiTestCaseSummary(
     ...(metadata?.workflowStatus === "deprecated" || metadata?.workflowStatus === "archived"
       ? {
           deletedAt: metadata.updatedAt ?? summary.lastSeenAt ?? new Date(0).toISOString(),
-          deletedReason: "Тест-кейс переведён в архивный статус"
+          deletedReason: workspaceText.testCaseArchived
         }
       : {}),
     ...(metadata?.issues?.[0] !== undefined ? { defect: metadata.issues[0] } : {})
@@ -253,16 +262,14 @@ export function mapApiDefectCluster(cluster: ApiDefectClusterReadModel): TestRes
       ...(cluster.results ?? []).map((result) => result.testId)
     ])
   ].filter((testId) => testId.trim().length > 0);
-  const status = mapResultStatus(
-    firstResult?.status ?? (cluster.status === "closed" ? "passed" : "failed")
-  );
+  const status = firstResult?.status ?? (cluster.status === "closed" ? "passed" : "failed");
   const defectStatus = cluster.status === "closed" ? "closed" : "open";
 
   return {
     id: cluster.id,
     allureId: affectedTests[0] ?? cluster.signature?.hash ?? cluster.id,
     name: cluster.title,
-    suite: firstResult?.launchName ?? cluster.lifecycleState ?? "Defect cluster",
+    suite: firstResult?.launchName ?? cluster.lifecycleState ?? defectsText.defectCluster,
     status,
     duration: "n/a",
     owner: "Unassigned",
@@ -277,13 +284,14 @@ export function mapApiDefectCluster(cluster: ApiDefectClusterReadModel): TestRes
     issues: [cluster.id],
     testKeys: affectedTests,
     members: [],
-    customFields: [
-      { label: "Occurrences", value: String(cluster.occurrenceCount) },
-      { label: "First seen", value: cluster.firstSeenAt },
-      { label: "Last seen", value: cluster.lastSeenAt }
-    ],
+    customFields: [],
+    defectSummary: {
+      occurrences: cluster.occurrenceCount,
+      firstSeen: cluster.firstSeenAt,
+      lastSeen: cluster.lastSeenAt
+    },
     muted: false,
-    history: (cluster.results ?? []).map((result) => mapResultStatus(result.status)),
+    history: (cluster.results ?? []).map((result) => result.status),
     historyPoints: mapDefectClusterHistoryPoints(cluster, status),
     steps: [],
     parameters: [],
@@ -294,7 +302,7 @@ export function mapApiDefectCluster(cluster: ApiDefectClusterReadModel): TestRes
   };
 }
 
-export function mapHistoryStatuses(
+function mapHistoryStatuses(
   result: ApiNormalizedResultReadModel,
   historyRead: ApiTestCaseHistoryPageReadModel | undefined,
   fallbackStatus: ResultStatus
@@ -304,12 +312,12 @@ export function mapHistoryStatuses(
     return [fallbackStatus];
   }
 
-  const statuses = points.map((point) => mapResultStatus(point.status));
+  const statuses = points.map((point) => point.status);
 
   return statuses.length > 0 ? statuses : [fallbackStatus];
 }
 
-export function mapHistoryPoints(
+function mapHistoryPoints(
   result: ApiNormalizedResultReadModel,
   historyRead: ApiTestCaseHistoryPageReadModel | undefined,
   fallbackStatus: ResultStatus,
@@ -320,7 +328,7 @@ export function mapHistoryPoints(
     return [
       {
         launchId: "",
-        launchName: "Текущий запуск",
+        launchName: commonText.currentLaunch,
         resultUuid: fallbackResultUuid,
         startedAt: "",
         status: fallbackStatus,
@@ -350,7 +358,7 @@ function mapHistoryPoint(
     ...(point.attemptKey !== undefined ? { attemptKey: point.attemptKey } : {}),
     ...(variant ? { variant } : {}),
     startedAt: point.launchCreatedAt,
-    status: mapResultStatus(point.status),
+    status: point.status,
     duration: formatDuration(point.durationMs),
     retry: point.retry === true,
     flaky: point.flaky === true,
@@ -370,7 +378,7 @@ function describeHistoryVariant(parameters: ApiParameterReadModel[] | undefined)
   return label.length > 80 ? `${label.slice(0, 79)}…` : label;
 }
 
-export function selectHistoryPoints(
+function selectHistoryPoints(
   result: ApiNormalizedResultReadModel,
   historyRead: ApiTestCaseHistoryPageReadModel | undefined
 ): ApiTestCaseHistoryPointReadModel[] {
@@ -383,7 +391,7 @@ export function selectHistoryPoints(
   return stablePoints.length > 0 ? stablePoints : points;
 }
 
-export function matchesResultHistoryPoint(
+function matchesResultHistoryPoint(
   result: ApiNormalizedResultReadModel,
   point: ApiTestCaseHistoryPointReadModel
 ): boolean {
@@ -404,35 +412,7 @@ export function matchesResultHistoryPoint(
   return false;
 }
 
-export function mapSteps(steps: ApiResultStepReadModel[] | undefined): ScenarioStep[] {
-  return mapApiSteps(steps);
-}
-
-export function mapApiSteps(steps: ApiResultStepReadModel[] | undefined): ScenarioStep[] {
-  if (steps === undefined) {
-    return [];
-  }
-
-  if (steps.length === 0) {
-    return [];
-  }
-
-  return steps.map((step) => {
-    const trace = mapTrace(step.statusDetails);
-    return {
-      name: step.name,
-      status: mapResultStatus(step.status ?? "passed"),
-      duration: formatStepDuration(step),
-      ...(trace !== undefined ? { trace } : {}),
-      attachments: mapAttachments(step.attachments),
-      steps: mapApiSteps(step.steps)
-    };
-  });
-}
-
-export function mapCounters(
-  counters: Record<ApiAllureStatus, number>
-): Record<ResultStatus, number> {
+function mapCounters(counters: Record<ApiAllureStatus, number>): Record<ResultStatus, number> {
   return {
     passed: counters.passed ?? 0,
     failed: counters.failed ?? 0,
@@ -441,10 +421,6 @@ export function mapCounters(
     unknown: counters.unknown ?? 0,
     muted: 0
   };
-}
-
-export function mapResultStatus(status: ApiAllureStatus): ResultStatus {
-  return status;
 }
 
 function mapWorkflow(value: string | undefined): TestResult["workflow"] {
@@ -466,7 +442,7 @@ function mapDefectClusterHistoryPoints(
     return [
       {
         launchId: cluster.lastSeenLaunchId ?? "",
-        launchName: "Defect cluster",
+        launchName: defectsText.defectCluster,
         resultUuid: cluster.id,
         startedAt: cluster.lastSeenAt,
         status: fallbackStatus,
@@ -484,7 +460,7 @@ function mapDefectClusterHistoryPoints(
     resultUuid: result.resultUuid,
     testCaseId: result.testId,
     startedAt: result.launchCreatedAt,
-    status: mapResultStatus(result.status),
+    status: result.status,
     duration: "n/a",
     retry: false,
     flaky: cluster.lifecycleState === "recurring",
@@ -492,32 +468,32 @@ function mapDefectClusterHistoryPoints(
   }));
 }
 
-export function mapSeverity(value: string | undefined): TestResult["severity"] {
+function mapSeverity(value: string | undefined): TestResult["severity"] {
   if (value === "critical" || value === "normal" || value === "minor") {
     return value;
   }
   return "normal";
 }
 
-export function mapLayer(value: string | undefined): TestResult["layer"] {
+function mapLayer(value: string | undefined): TestResult["layer"] {
   if (value === "UI" || value === "API" || value === "E2E") {
     return value;
   }
   return "E2E";
 }
 
-export function firstLabel(labels: Record<string, string[]>, name: string): string | undefined {
+function firstLabel(labels: Record<string, string[]>, name: string): string | undefined {
   return labels[name]?.[0];
 }
 
-export function compact(values: Array<string | undefined>): string[] {
+function compact(values: Array<string | undefined>): string[] {
   const compacted = values.filter((value): value is string => value !== undefined && value !== "");
-  return compacted.length > 0 ? compacted : ["API launch"];
+  return compacted.length > 0 ? compacted : [workspaceText.apiLaunch];
 }
 
-export function formatDateTime(value: string | undefined): string {
+function formatDateTime(value: string | undefined): string {
   if (value === undefined) {
-    return "API runtime";
+    return workspaceText.apiRuntime;
   }
 
   const date = new Date(value);
@@ -525,168 +501,10 @@ export function formatDateTime(value: string | undefined): string {
     return value;
   }
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit"
   }).format(date);
-}
-
-export function formatDuration(durationMs: number | undefined): string {
-  if (durationMs === undefined) {
-    return "n/a";
-  }
-  if (durationMs < 1_000) {
-    return `${durationMs}ms`;
-  }
-  return `${(durationMs / 1_000).toFixed(2)}s`;
-}
-
-export function formatStepDuration(step: ApiResultStepReadModel): string {
-  if (step.start === undefined || step.stop === undefined) {
-    return "n/a";
-  }
-  return formatDuration(Math.max(0, step.stop - step.start));
-}
-
-export function mapParameters(parameters: ApiParameterReadModel[] | undefined): ResultParameter[] {
-  return (parameters ?? [])
-    .filter((parameter) => parameter.mode !== "hidden" && parameter.name?.trim())
-    .map((parameter) => {
-      const name = parameter.name!;
-      const masked = parameter.masked === true || parameter.mode === "masked";
-
-      return {
-        name,
-        value: masked ? "[redacted]" : stringifyParameterValue(parameter.value),
-        ...(parameter.excluded !== undefined ? { excluded: parameter.excluded } : {}),
-        ...(masked ? { masked: true } : {})
-      };
-    });
-}
-
-export function mapAttachments(
-  attachments: ApiAttachmentReadModel[] | undefined
-): ResultAttachment[] {
-  return (attachments ?? [])
-    .filter((attachment) => attachment.name !== undefined && attachment.name !== "")
-    .map((attachment) => {
-      const preview = mapAttachmentPreview(attachment.preview);
-
-      return {
-        name: attachment.name!,
-        mediaType: attachment.type ?? "application/octet-stream",
-        size: formatAttachmentSize(attachment.size),
-        source: attachment.source ?? attachment.name!,
-        retained: true,
-        ...(attachment.previewUrl !== undefined ? { previewUrl: attachment.previewUrl } : {}),
-        ...(preview !== undefined ? { preview } : {})
-      };
-    });
-}
-
-export function mapAttachmentPreview(
-  preview: ArtifactPreviewDescriptor | undefined
-): ArtifactPreviewDescriptor | undefined {
-  if (preview === undefined) {
-    return undefined;
-  }
-
-  const base = {
-    id: preview.id,
-    artifactId: preview.artifactId,
-    kind: preview.kind,
-    flavor: preview.flavor,
-    support: preview.support,
-    status: preview.status,
-    reason: preview.reason,
-    originalBytes: preview.originalBytes,
-    previewBytes: preview.previewBytes,
-    maxPreviewBytes: preview.maxPreviewBytes,
-    ...(preview.contentType !== undefined ? { contentType: preview.contentType } : {}),
-    sha256: preview.sha256,
-    safety: {
-      descriptorVersion: 1 as const,
-      bounded: true as const,
-      pathIncluded: false as const,
-      storageKeyIncluded: false as const,
-      rawPayloadIncluded: false as const,
-      blobIncluded: false as const,
-      signedUrlIncluded: false as const,
-      redactionApplied: preview.safety.redactionApplied
-    }
-  };
-
-  if (preview.body.type === "redacted-text") {
-    return {
-      ...base,
-      body: {
-        type: "redacted-text",
-        encoding: "utf8",
-        value: preview.body.value.slice(0, PREVIEW_MAX_BYTES),
-        lineCount: preview.body.lineCount,
-        truncated: preview.body.truncated || preview.body.value.length > PREVIEW_MAX_BYTES,
-        redacted: preview.body.redacted
-      }
-    };
-  }
-
-  if (preview.body.type === "image-metadata") {
-    return {
-      ...base,
-      body: {
-        type: "image-metadata",
-        mediaType: preview.body.mediaType,
-        inline: false,
-        downloadRequired: true
-      }
-    };
-  }
-
-  return {
-    ...base,
-    body: { type: "metadata-only" }
-  };
-}
-
-export function mapTrace(
-  statusDetails: ApiStatusDetailsReadModel | undefined
-): ResultTrace | undefined {
-  if (statusDetails?.message === undefined && statusDetails?.trace === undefined) {
-    return undefined;
-  }
-
-  return {
-    message: statusDetails.message ?? "Failure details captured",
-    stack: (statusDetails.trace ?? "")
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-  };
-}
-
-export function stringifyParameterValue(value: unknown): string {
-  if (value === undefined || value === null) {
-    return "";
-  }
-
-  if (typeof value === "string") {
-    return value;
-  }
-
-  return JSON.stringify(value);
-}
-
-export function formatAttachmentSize(bytes: number | undefined): string {
-  if (bytes === undefined) {
-    return "size unknown";
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`;
-  }
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

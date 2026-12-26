@@ -1,3 +1,4 @@
+import { archiveText } from "./i18n/archiveText.js";
 import type {
   ArchiveDiagnosticReplayFixtureApiState,
   ArchiveDiagnosticReplayFixtureListRead,
@@ -6,18 +7,19 @@ import type {
   ArchiveUploadStatusListRead
 } from "./apiTypes.js";
 import type { ApiLaunchRetentionReadModel, ApiProjectReadModel } from "./apiStateModels.js";
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import { PermissionDeniedHttpError, getSafeDeniedMessage } from "./apiPermissions.js";
 import { toUserErrorMessage } from "./userFacingErrors.js";
 
 export async function loadArchiveDiagnosticReplayFixtureState(
-  projectId?: string
+  projectId?: string,
+  reader = new WorkspaceReader()
 ): Promise<ArchiveDiagnosticReplayFixtureApiState> {
   try {
     const project =
       projectId !== undefined
         ? { id: projectId }
-        : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+        : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
     if (project === undefined) {
       return {
         data: emptyArchiveDiagnosticReplayFixtures("no-api-project"),
@@ -25,7 +27,7 @@ export async function loadArchiveDiagnosticReplayFixtureState(
       };
     }
 
-    const data = await getJson<ArchiveDiagnosticReplayFixtureListRead>(
+    const data = await reader.get<ArchiveDiagnosticReplayFixtureListRead>(
       `/api/v1/projects/${encodeURIComponent(
         project.id
       )}/archive/diagnostics/replay/fixtures/materialized?limit=3`,
@@ -48,6 +50,7 @@ export async function loadArchiveDiagnosticReplayFixtureState(
             : "ready"
     };
   } catch (error) {
+    reader.signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         message: getSafeDeniedMessage(error.denied),
@@ -56,20 +59,21 @@ export async function loadArchiveDiagnosticReplayFixtureState(
     }
 
     return {
-      message: toUserErrorMessage(error, "Не удалось загрузить диагностические записи архива."),
+      message: toUserErrorMessage(error, archiveText.couldntLoadArchiveDiagnosticEntries),
       state: "error"
     };
   }
 }
 
 export async function loadArchiveUploadStatusState(
-  projectId?: string
+  projectId?: string,
+  reader = new WorkspaceReader()
 ): Promise<ArchiveUploadStatusApiState> {
   try {
     const project =
       projectId !== undefined
         ? { id: projectId }
-        : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+        : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
     if (project === undefined) {
       return {
         data: emptyArchiveUploadStatus("no-api-project", "no-api-launch"),
@@ -77,7 +81,7 @@ export async function loadArchiveUploadStatusState(
       };
     }
 
-    const launchesPayload = await getJson<
+    const launchesPayload = await reader.get<
       ApiLaunchRetentionReadModel[] | { items: ApiLaunchRetentionReadModel[] }
     >(`/api/v1/projects/${encodeURIComponent(project.id)}/launches`);
     const launches = Array.isArray(launchesPayload) ? launchesPayload : launchesPayload.items;
@@ -89,7 +93,7 @@ export async function loadArchiveUploadStatusState(
       };
     }
 
-    const data = await getJson<ArchiveUploadStatusListRead>(
+    const data = await reader.get<ArchiveUploadStatusListRead>(
       `/api/v1/launches/${encodeURIComponent(
         launch.id
       )}/uploads/archive/status?limit=3&diagnosticsLimit=5`,
@@ -115,6 +119,7 @@ export async function loadArchiveUploadStatusState(
             : "ready"
     };
   } catch (error) {
+    reader.signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         message: getSafeDeniedMessage(error.denied),
@@ -123,7 +128,7 @@ export async function loadArchiveUploadStatusState(
     }
 
     return {
-      message: toUserErrorMessage(error, "Не удалось загрузить состояние архивных загрузок."),
+      message: toUserErrorMessage(error, archiveText.couldntLoadArchiveUploadStatus),
       state: "error"
     };
   }

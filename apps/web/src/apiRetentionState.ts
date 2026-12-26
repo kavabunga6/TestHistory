@@ -1,3 +1,4 @@
+import { attachmentsText } from "./i18n/attachmentsText.js";
 import type {
   AttachmentPreviewRetentionApiState,
   AttachmentPreviewRetentionDryRunScheduleApiState,
@@ -5,18 +6,20 @@ import type {
   AttachmentPreviewRetentionPreviewRead
 } from "./apiTypes.js";
 import type { ApiLaunchRetentionReadModel, ApiProjectReadModel } from "./apiStateModels.js";
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import { PermissionDeniedHttpError, getSafeDeniedMessage } from "./apiPermissions.js";
 import { toUserErrorMessage } from "./userFacingErrors.js";
 
 export async function loadAttachmentPreviewRetentionState(
-  projectId?: string
+  projectId?: string,
+  reader = new WorkspaceReader(),
+  launchId?: string
 ): Promise<AttachmentPreviewRetentionApiState> {
   try {
     const project =
       projectId !== undefined
         ? { id: projectId }
-        : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+        : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
     if (project === undefined) {
       return {
         data: emptyAttachmentPreviewRetention("no-api-project", "no-closed-launch"),
@@ -24,11 +27,7 @@ export async function loadAttachmentPreviewRetentionState(
       };
     }
 
-    const launchesPayload = await getJson<
-      ApiLaunchRetentionReadModel[] | { items: ApiLaunchRetentionReadModel[] }
-    >(`/api/v1/projects/${encodeURIComponent(project.id)}/launches`);
-    const launches = Array.isArray(launchesPayload) ? launchesPayload : launchesPayload.items;
-    const closedLaunch = launches.find((launch) => launch.status === "closed");
+    const closedLaunch = launchId ? { id: launchId } : await findClosedLaunch(project.id, reader);
     if (closedLaunch === undefined) {
       return {
         data: emptyAttachmentPreviewRetention(project.id, "no-closed-launch"),
@@ -36,7 +35,7 @@ export async function loadAttachmentPreviewRetentionState(
       };
     }
 
-    const data = await getJson<AttachmentPreviewRetentionPreviewRead>(
+    const data = await reader.get<AttachmentPreviewRetentionPreviewRead>(
       `/api/v1/launches/${encodeURIComponent(
         closedLaunch.id
       )}/attachment-previews/retention/preview?limit=3`,
@@ -48,11 +47,19 @@ export async function loadAttachmentPreviewRetentionState(
       }
     );
 
+    if (
+      launchId &&
+      (!safeRetention(data.access) ||
+        data.launch.id !== launchId ||
+        data.launch.projectId !== project.id)
+    )
+      throw new Error("Invalid retention preview scope");
     return {
       data,
       state: data.summary.descriptorCount === 0 && data.items.length === 0 ? "empty" : "ready"
     };
   } catch (error) {
+    reader.signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         message: getSafeDeniedMessage(error.denied),
@@ -61,20 +68,22 @@ export async function loadAttachmentPreviewRetentionState(
     }
 
     return {
-      message: toUserErrorMessage(error, "Не удалось загрузить правила хранения вложений."),
+      message: toUserErrorMessage(error, attachmentsText.couldntLoadAttachmentRetentionRules),
       state: "error"
     };
   }
 }
 
 export async function loadAttachmentPreviewRetentionDryRunScheduleState(
-  projectId?: string
+  projectId?: string,
+  reader = new WorkspaceReader(),
+  launchId?: string
 ): Promise<AttachmentPreviewRetentionDryRunScheduleApiState> {
   try {
     const project =
       projectId !== undefined
         ? { id: projectId }
-        : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+        : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
     if (project === undefined) {
       return {
         data: emptyAttachmentPreviewRetentionDryRunSchedule("no-api-project", "no-closed-launch"),
@@ -82,11 +91,7 @@ export async function loadAttachmentPreviewRetentionDryRunScheduleState(
       };
     }
 
-    const launchesPayload = await getJson<
-      ApiLaunchRetentionReadModel[] | { items: ApiLaunchRetentionReadModel[] }
-    >(`/api/v1/projects/${encodeURIComponent(project.id)}/launches`);
-    const launches = Array.isArray(launchesPayload) ? launchesPayload : launchesPayload.items;
-    const closedLaunch = launches.find((launch) => launch.status === "closed");
+    const closedLaunch = launchId ? { id: launchId } : await findClosedLaunch(project.id, reader);
     if (closedLaunch === undefined) {
       return {
         data: emptyAttachmentPreviewRetentionDryRunSchedule(project.id, "no-closed-launch"),
@@ -94,7 +99,7 @@ export async function loadAttachmentPreviewRetentionDryRunScheduleState(
       };
     }
 
-    const data = await getJson<AttachmentPreviewRetentionDryRunScheduleRead>(
+    const data = await reader.get<AttachmentPreviewRetentionDryRunScheduleRead>(
       `/api/v1/launches/${encodeURIComponent(
         closedLaunch.id
       )}/attachment-previews/retention/dry-run/schedule?limit=3`,
@@ -107,6 +112,13 @@ export async function loadAttachmentPreviewRetentionDryRunScheduleState(
       }
     );
 
+    if (
+      launchId &&
+      (!safeRetention(data.access) ||
+        data.scope.launchId !== launchId ||
+        data.scope.projectId !== project.id)
+    )
+      throw new Error("Invalid retention schedule scope");
     return {
       data,
       state:
@@ -117,6 +129,7 @@ export async function loadAttachmentPreviewRetentionDryRunScheduleState(
             : "ready"
     };
   } catch (error) {
+    reader.signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         message: getSafeDeniedMessage(error.denied),
@@ -125,10 +138,27 @@ export async function loadAttachmentPreviewRetentionDryRunScheduleState(
     }
 
     return {
-      message: toUserErrorMessage(error, "Не удалось загрузить расписание очистки вложений."),
+      message: toUserErrorMessage(error, attachmentsText.couldntLoadAttachmentCleanupSchedule),
       state: "error"
     };
   }
+}
+
+async function findClosedLaunch(projectId: string, reader: WorkspaceReader) {
+  const payload = await reader.get<
+    ApiLaunchRetentionReadModel[] | { items: ApiLaunchRetentionReadModel[] }
+  >("/api/v1/projects/" + encodeURIComponent(projectId) + "/launches");
+  const launches = Array.isArray(payload) ? payload : payload.items;
+  return launches.find((launch) => launch.status === "closed");
+}
+
+function safeRetention(access: AttachmentPreviewRetentionDryRunScheduleRead["access"]) {
+  return (
+    access.scope === "artifacts:read" &&
+    access.projectScoped === true &&
+    access.redacted === true &&
+    access.mutation === false
+  );
 }
 
 function emptyAttachmentPreviewRetention(

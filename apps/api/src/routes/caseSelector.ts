@@ -7,7 +7,7 @@ import {
 import type { AppStore } from "../store.js";
 import { loadProjectDefectMuteEvents } from "./defectMutations.js";
 import { readCaseCatalog, type TestCaseListItem } from "./testCaseCatalog.js";
-import { automationIds } from "./testCaseAutomations.js";
+import { automationIds } from "../testManagement/caseContent.js";
 import { compareTestCases, matchesTestCaseFilters } from "./testCaseRouteSupport.js";
 import { folderAncestors } from "./testCaseFolders.js";
 import { evaluateThql, getThqlFields, parseThql, type ThqlExpression } from "./thql.js";

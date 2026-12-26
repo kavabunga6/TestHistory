@@ -389,6 +389,8 @@ export type TestResult = {
   members: string[];
   customFields: Array<{ label: string; value: string }>;
   muted: boolean;
+  latestResultUnavailable?: boolean;
+  latestAutomationId?: string;
   history: ResultStatus[];
   historyPoints?: TestCaseHistoryPoint[];
   retryAttempts?: TestResultAttempt[];
@@ -399,6 +401,7 @@ export type TestResult = {
   description?: string;
   defect?: string;
   defectStatus?: "open" | "closed";
+  defectSummary?: { occurrences: number; firstSeen: string; lastSeen: string };
   deletedAt?: string;
   deletedReason?: string;
   defectHistory?: Array<{

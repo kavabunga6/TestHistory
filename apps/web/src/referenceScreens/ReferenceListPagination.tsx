@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { workspaceText } from "../i18n/workspaceText.js";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
@@ -70,11 +72,11 @@ export function ReferenceListPagination({
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
 
   return (
-    <footer className="reference-list-pagination" aria-label={`Навигация по списку: ${label}`}>
+    <footer className="reference-list-pagination" aria-label={workspaceText.listNavigation(label)}>
       <label className="reference-list-pagination__size">
-        <span>На странице</span>
+        <span>{commonText.perPage}</span>
         <select
-          aria-label={`Количество записей на странице: ${label}`}
+          aria-label={workspaceText.itemsPerPage(label)}
           value={pageSize}
           onChange={(event) =>
             onPageSizeChange(Number(event.target.value) as ReferenceListPageSize)
@@ -86,11 +88,11 @@ export function ReferenceListPagination({
         </select>
       </label>
       <span className="reference-list-pagination__range" aria-live="polite">
-        {first}–{last} из {count}
+        {first}–{last} {commonText.of} {count}
       </span>
       <div className="reference-list-pagination__actions">
         <button
-          aria-label={`Предыдущая страница: ${label}`}
+          aria-label={workspaceText.previousPage(label)}
           disabled={page === 0}
           type="button"
           onClick={() => onPageChange(page - 1)}
@@ -98,7 +100,7 @@ export function ReferenceListPagination({
           <ChevronLeft aria-hidden="true" size={16} />
         </button>
         <button
-          aria-label={`Следующая страница: ${label}`}
+          aria-label={workspaceText.nextPage(label)}
           disabled={page >= pageCount - 1}
           type="button"
           onClick={() => onPageChange(page + 1)}

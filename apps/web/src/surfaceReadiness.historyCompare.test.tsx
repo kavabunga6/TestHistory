@@ -1,74 +1,15 @@
-import { readFileSync } from "node:fs";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { getDeniedUiModel, m5DeniedApiState, m5DeniedPermissionDeniedError } from "./api.js";
-import type {
-  ApiState,
-  ArchiveDiagnosticReplayFixtureListRead,
-  ArchiveUploadStatusListRead,
-  AttachmentPreviewRetentionDryRunScheduleRead,
-  AttachmentPreviewRetentionPreviewRead,
-  DefectMuteProjectionRead,
-  DefectMuteReplayInvariantRead
-} from "./api.js";
+import { m5DeniedApiState } from "./testSupport/deniedAccess.js";
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
+import { mergeHistoryComparePermissionAuditRead, type M1Workspace } from "./m1Workspace.js";
+import { historyComparePermissionAuditBrowserSmokeGuidance } from "./testSupport/smokeGuidance.js";
+import { apiStates, onlineApiState } from "./surfaceReadiness.fixtures.js";
 import {
-  demoM1Workspace,
-  mergeHistoryComparePermissionAuditRead,
-  type M1Workspace,
-  type TestResult
-} from "./m1Workspace.js";
-import {
-  ResultTabContent,
-  archiveDiagnosticReplayFixtureBrowserSmokeGuidance,
-  attachmentRetentionScheduleBrowserSmokeGuidance,
-  defectMuteReplayInvariantBrowserSmokeGuidance,
-  filterLaunchItems,
-  filterTestCaseResults,
-  getModeFromHash,
-  getRouteFromHash,
-  getVisibleSelectedTestCase,
-  historyComparePermissionAuditBrowserSmokeGuidance,
-  resultDetailTabs,
-  readyWorkspaceModes
-} from "./testExports.js";
-import { buildDefectSummaries, filterDefects } from "./referenceScreens/DefectsReferenceScreen.js";
-import { LaunchesReferenceScreen } from "./referenceScreens/LaunchesReferenceScreen.js";
-import {
-  apiStates,
-  archiveFixtureReadyApiState,
-  archiveReadyApiState,
-  archiveStatusReadyApiState,
-  emptyProjectionApiState,
-  onlineApiState,
-  partialProjectionApiState,
-  projectionApiState,
-  readyArchiveDiagnosticReplayFixtures,
-  readyArchiveUploadStatus,
-  readyAttachmentPreviewRetention,
-  readyAttachmentPreviewRetentionSchedule,
-  readyDefectMuteProjection,
-  readyDefectMuteReplayInvariant,
-  retentionEmptyApiState,
-  retentionReadyApiState,
-  archiveMaterializedFixturePolicy
-} from "./surfaceReadiness.fixtures.js";
-import {
-  allButtons,
-  buildSyntheticWorkspace,
   buttonContaining,
-  buttonMarkupByLabel,
-  buttonsContainingText,
-  countMatches,
-  expectedStateCopy,
-  fakeLocalStorage,
-  modeLabelsForTest,
   renderSelectedCaseTab,
   renderSurface,
   renderWorkspaceSurface,
-  testGlobal,
-  visibleText,
-  withoutOptional
+  visibleText
 } from "./surfaceReadiness.helpers.js";
 
 describe("history compare surface readiness", () => {
@@ -319,13 +260,15 @@ describe("history compare surface readiness", () => {
     const caseText = visibleText(caseMarkup);
 
     expect(caseText).toContain("Инварианты аудита прав");
-    expect(caseText).toContain("Сохраненные summaries инвариантов");
+    expect(caseText).toContain("Сохраненные результаты проверок");
     expect(caseText).toContain("Инварианты частично доступны");
     expect(caseText).toContain("Автор инварианта actor-invariant-ui");
     expect(caseText).toContain("Проект инварианта project-invariant-ui");
     expect(caseText).toContain("Дайджест проекции sha256:rest-invariant-projection");
     expect(caseText).toContain("Дайджест пересчета sha256:rest-invariant-projection");
-    expect(caseText).toContain("5 исходных элементов сохранено, 2 дайджеста, сырые входы скрыты");
+    expect(caseText).toContain(
+      "5 исходных элементов сохранено, 2 дайджеста, исходные данные скрыты"
+    );
     expect(caseText).toContain("history-compare-permission:invariant-ready");
     expect(caseText).toContain("метаданные события скрыты");
     expect(caseText).not.toContain("raw-compare-input");
@@ -336,7 +279,7 @@ describe("history compare surface readiness", () => {
     expect(caseText).not.toContain("targetResultUuid");
 
     for (const label of [
-      "Инварианты из read model",
+      "Инварианты только для чтения",
       "Пересчет сверяется дайджестом",
       "Аудит открыт на странице"
     ]) {
@@ -352,7 +295,7 @@ describe("history compare surface readiness", () => {
         "Инварианты аудита прав"
       );
       expect(text, `${mode} should not render persisted invariant summaries`).not.toContain(
-        "Сохраненные summaries инвариантов"
+        "Сохраненные результаты проверок"
       );
       expect(text, `${mode} should not render selected-case invariant controls`).not.toContain(
         "Пересчитать аудит"
@@ -449,7 +392,7 @@ describe("history compare surface readiness", () => {
     const emptyText = visibleText(emptyMarkup);
     expect(emptyText).toContain("Инвариантов нет");
     expect(emptyText).toContain("Сохраненных событий инвариантов нет");
-    expect(emptyText).toContain("нет доступных событий replay-инвариантов");
+    expect(emptyText).toContain("нет доступных событий проверки инвариантов");
     expect(emptyText).not.toContain("Автор инварианта actor-invariant-empty");
     expect(emptyText).not.toContain("Проект инварианта project-invariant-empty");
     expect(buttonContaining(emptyMarkup, "Обновить инварианты")).toBeUndefined();
@@ -462,8 +405,8 @@ describe("history compare surface readiness", () => {
     );
     const loadingText = visibleText(loadingMarkup);
     expect(loadingText).toContain("Инварианты аудита прав загружаются");
-    expect(loadingText).toContain("Ждем сохраненные summaries инвариантов");
-    expect(loadingText).not.toContain("Сохраненные summaries инвариантов.");
+    expect(loadingText).toContain("Ждем сохраненные результаты проверок");
+    expect(loadingText).not.toContain("Сохраненные результаты проверок.");
     expect(buttonContaining(loadingMarkup, "Обновить инварианты")).toBeUndefined();
 
     const populatedMarkup = renderSelectedCaseTab(
@@ -474,9 +417,9 @@ describe("history compare surface readiness", () => {
     );
     const populatedText = visibleText(populatedMarkup);
     expect(populatedText).toContain("Инварианты готовы");
-    expect(populatedText).toContain("Сохраненные summaries инвариантов");
+    expect(populatedText).toContain("Сохраненные результаты проверок");
     for (const label of [
-      "Инварианты из read model",
+      "Инварианты только для чтения",
       "Пересчет сверяется дайджестом",
       "Аудит открыт на странице"
     ]) {
@@ -809,9 +752,9 @@ describe("history compare surface readiness", () => {
     expect(text).toContain("Автор аудита Скрыто правами");
     expect(text).toContain("Проект аудита Скрыто правами");
     expect(text).toContain("Причина доступа Скрыто правами");
-    expect(text).toContain("События replay 3");
+    expect(text).toContain("События аудита 3");
     expect(text).toContain("Раскрытие источника Чувствительные исходные данные скрыты");
-    expect(text).toContain("Причина: insufficient_scope");
+    expect(text).toContain("Недостаточно прав для сравнения");
     expect(text).not.toContain("Изменилась сигнатура дефекта");
     expect(text).not.toContain("raw-sensitive-actor");
     expect(text).not.toContain("raw-sensitive-project");
@@ -821,8 +764,8 @@ describe("history compare surface readiness", () => {
     expect(text).not.toContain("raw-sensitive-before");
     expect(text).not.toContain("raw-sensitive-after");
 
-    expect(markup).toContain("Сравнение из read model");
-    expect(buttonContaining(markup, "Сравнение из read model")).toBeUndefined();
+    expect(markup).toContain("Сравнение только для чтения");
+    expect(buttonContaining(markup, "Сравнение только для чтения")).toBeUndefined();
   });
 
   it("renders partial compare data and redaction messaging without leaking restricted fields", () => {
@@ -905,7 +848,7 @@ describe("history compare surface readiness", () => {
     expect(text).toContain("Редакция Редакция применена: labels.securityTier, defectSignature");
     expect(text).toContain("Аудит прав");
     expect(text).toContain("Аудит частично доступен");
-    expect(text).toContain("События replay 9");
+    expect(text).toContain("События аудита 9");
     expect(text).toContain("Причина доступа [redacted]");
     expect(text).toContain("Дайджест проекции [redacted]");
     expect(text).toContain("Раскрытие источника Чувствительные исходные данные скрыты");

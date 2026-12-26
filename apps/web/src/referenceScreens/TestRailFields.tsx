@@ -1,3 +1,5 @@
+import { analyzerText } from "../i18n/analyzerText.js";
+import { commonText } from "../i18n/commonText.js";
 import type { TestRailField } from "@testhistory/contracts";
 import { useEffect, useState } from "react";
 import { getJson } from "../apiHttp.js";
@@ -11,18 +13,18 @@ type Props = {
 };
 
 const types: Record<number, string> = {
-  1: "Строка",
-  2: "Целое число",
-  3: "Текст",
-  4: "Ссылка",
-  5: "Флажок",
-  6: "Список",
-  7: "Пользователь",
-  8: "Дата",
-  9: "Майлстоун",
-  10: "Шаги",
-  12: "Множественный выбор",
-  13: "Сценарий BDD",
+  1: analyzerText.string,
+  2: analyzerText.integer,
+  3: commonText.text,
+  4: commonText.link,
+  5: analyzerText.checkbox,
+  6: analyzerText.dropdown,
+  7: commonText.user,
+  8: analyzerText.date,
+  9: commonText.milestone,
+  10: commonText.steps,
+  12: analyzerText.multiSelect,
+  13: analyzerText.bddScenario,
   15: "AI Automation"
 };
 const pageSize = 25;
@@ -42,21 +44,15 @@ function FieldList({ projectId, onAdd, full }: Props) {
       })
       .catch((cause) => {
         if (!controller.signal.aborted)
-          setError(
-            toUserErrorMessage(
-              cause,
-              "Не удалось загрузить поля TestRail. Закройте справочник и откройте снова."
-            )
-          );
+          setError(toUserErrorMessage(cause, analyzerText.couldntLoadTestrailFieldsClose));
       });
     return () => controller.abort();
   }, [projectId]);
 
   if (error) return <p role="alert">{error}</p>;
-  if (!fields) return <p role="status">Загружаем справочник…</p>;
+  if (!fields) return <p role="status">{analyzerText.loadingDirectory}</p>;
   const available = onAdd ? fields.filter((field) => field.key) : fields;
-  if (!available.length)
-    return <p>Нет доступных полей TestRail. Проверьте импорт в настройках проекта.</p>;
+  if (!available.length) return <p>{analyzerText.noTestrailFieldsAvailableCheck}</p>;
   const term = query.trim().toLowerCase();
   const matches = term
     ? available.filter((field) =>
@@ -70,7 +66,7 @@ function FieldList({ projectId, onAdd, full }: Props) {
   return (
     <div className="rail-fields__body">
       <label>
-        Поиск по названию или ID поля
+        {analyzerText.searchByFieldNameOr}
         <input
           type="search"
           value={query}
@@ -92,27 +88,43 @@ function FieldList({ projectId, onAdd, full }: Props) {
               <li key={field.id}>
                 <div>
                   <strong>{field.label}</strong> · #{field.fieldId} ·{" "}
-                  {types[field.typeId] ?? "Тип #" + field.typeId}
-                  {field.required && " · Обязательное в TestRail"}
+                  {types[field.typeId] ?? analyzerText.typeNumber + field.typeId}
+                  {field.required && " " + analyzerText.requiredInTestrail}
                   <p>
-                    Проект #{field.sourceProjectId} · {field.systemName}
+                    {analyzerText.project}
+                    {field.sourceProjectId} · {field.systemName}
                   </p>
-                  {key && key !== field.label && <p>В кейсе — {key}</p>}
-                  {field.description && <p>{field.description}</p>}
-                  {field.defaultValue && <p>По умолчанию — {field.defaultValue}</p>}
-                  {!!field.options?.length && (
-                    <p>Варианты — {field.options.map(({ label }) => label).join(", ")}</p>
+                  {key && key !== field.label && (
+                    <p>
+                      {analyzerText.inTheTestCase} {key}
+                    </p>
                   )}
-                  {!!field.templateIds?.length && <p>Шаблоны — #{field.templateIds.join(", #")}</p>}
+                  {field.description && <p>{field.description}</p>}
+                  {field.defaultValue && (
+                    <p>
+                      {analyzerText.default} {field.defaultValue}
+                    </p>
+                  )}
+                  {!!field.options?.length && (
+                    <p>
+                      {analyzerText.options} {field.options.map(({ label }) => label).join(", ")}
+                    </p>
+                  )}
+                  {!!field.templateIds?.length && (
+                    <p>
+                      {analyzerText.templates}
+                      {field.templateIds.join(", #")}
+                    </p>
+                  )}
                 </div>
                 {onAdd && key && (
                   <button
                     type="button"
                     disabled={full}
-                    aria-label={"Добавить «" + key + "»"}
+                    aria-label={analyzerText.add + key + "»"}
                     onClick={() => onAdd(key, field.defaultValue ?? "")}
                   >
-                    Добавить
+                    {commonText.add}
                   </button>
                 )}
               </li>
@@ -120,7 +132,7 @@ function FieldList({ projectId, onAdd, full }: Props) {
           })}
         </ul>
       ) : (
-        <p role="status">Совпадений нет.</p>
+        <p role="status">{analyzerText.noMatches}</p>
       )}
       {matches.length > pageSize && (
         <div className="rail-fields__pages">
@@ -130,7 +142,7 @@ function FieldList({ projectId, onAdd, full }: Props) {
             disabled={!offset}
             onClick={() => setOffset(offset - pageSize)}
           >
-            Назад
+            {commonText.previous}
           </button>
           <button
             type="button"
@@ -138,10 +150,11 @@ function FieldList({ projectId, onAdd, full }: Props) {
             disabled={offset + pageSize >= matches.length}
             onClick={() => setOffset(offset + pageSize)}
           >
-            Далее
+            {commonText.next}
           </button>
           <span role="status">
-            {offset + 1}–{Math.min(offset + pageSize, matches.length)} из {matches.length}
+            {offset + 1}–{Math.min(offset + pageSize, matches.length)} {commonText.of}{" "}
+            {matches.length}
           </span>
         </div>
       )}
@@ -153,7 +166,7 @@ export function TestRailFields(props: Props) {
   const [open, setOpen] = useState(false);
   return (
     <details className="rail-fields" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Справочник полей TestRail</summary>
+      <summary>{analyzerText.testrailFieldDirectory}</summary>
       {open && <FieldList key={props.projectId} {...props} />}
     </details>
   );

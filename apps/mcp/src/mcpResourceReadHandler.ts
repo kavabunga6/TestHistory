@@ -42,6 +42,11 @@ import {
   isRecord
 } from "./mcpValueUtils.js";
 
+type ResourceRequest = Exclude<ReturnType<typeof parseTestHistoryUri>, string> & {
+  id: JsonRpcResponse["id"];
+  uri: string;
+};
+
 export async function readResource(
   id: string | number | null,
   params: unknown
@@ -56,537 +61,319 @@ export async function readResource(
     return invalidParams(id, parsed);
   }
 
-  const { apiUrl, parts, searchParams, options } = parsed;
-  let value: unknown;
+  const request = { ...parsed, id, uri };
+  const { parts, apiUrl } = parsed;
+  switch (parts[0]) {
+    case "projects":
+      return readProjectResource(request);
+    case "launches":
+      return readLaunchResource(request);
+    case "test-cases":
+      return readTestCaseResource(request);
+    case "security":
+      return readSecurityResource(request);
+    case "uploads":
+      if (parts.length === 4 && parts[2] === "archive" && parts[3] === "status") {
+        return readArchiveStatus(request, { uploadId: parts[1] ?? "" });
+      }
+      break;
+    case "defect-mutes":
+      if (parts.length === 1) return readDefectMuteStatus(request);
+      break;
+    case "defects":
+      if (parts.length === 1) {
+        return resourceTextResult(id, uri, await fetchApiValue(apiUrl, "/api/v1/defects"));
+      }
+      break;
+  }
+  return unsupportedResource(request);
+}
 
-  if (parts.length === 1 && parts[0] === "projects") {
-    value = await fetchApiValue(apiUrl, "/api/v1/projects");
-  } else if (parts.length === 3 && parts[0] === "projects" && parts[2] === "launches") {
-    const projectId = parts[1] ?? "";
-    value = await fetchApiValue(
+// Match decoded segments separately so an encoded slash cannot introduce a new segment.
+function matchesPath(path: string[], ...expected: string[]) {
+  return path.length === expected.length && expected.every((part, index) => path[index] === part);
+}
+
+function unsupportedResource({ id, uri }: ResourceRequest) {
+  return invalidParams(id, `Unsupported TestHistory resource URI: ${uri}`);
+}
+
+// Only the specialized readers use strings for validation errors. The API can return JSON strings.
+function checkedResource({ id, uri }: ResourceRequest, payload: unknown) {
+  return typeof payload === "string"
+    ? invalidParams(id, payload)
+    : resourceTextResult(id, uri, payload);
+}
+
+function scopedReadOptions({ apiUrl, searchParams, options }: ResourceRequest) {
+  return {
+    apiUrl,
+    actorId: optionalString(searchParams.get("actorId")),
+    limit: options.limit,
+    cursor: options.cursor
+  };
+}
+
+async function readProjectResource(request: ResourceRequest): Promise<JsonRpcResponse> {
+  const { id, uri, apiUrl, parts, searchParams } = request;
+  if (parts.length === 1) {
+    return resourceTextResult(id, uri, await fetchApiValue(apiUrl, "/api/v1/projects"));
+  }
+  const [, projectId = "", ...path] = parts;
+  if (matchesPath(path, "launches")) {
+    const launches = await fetchApiValue(
       apiUrl,
       withQuery(`/api/v1/projects/${encodeURIComponent(projectId)}/launches`, {
         status: optionalString(searchParams.get("status")),
         branch: optionalString(searchParams.get("branch"))
       })
     );
-  } else if (parts.length === 2 && parts[0] === "launches") {
-    const launchId = parts[1] ?? "";
-    value = summarizeLaunchRead(
-      await fetchApiValue(apiUrl, `/api/v1/launches/${encodeURIComponent(launchId)}`),
-      options
-    );
-  } else if (parts.length === 3 && parts[0] === "launches" && parts[2] === "results") {
-    const launchId = parts[1] ?? "";
-    value = summarizeLaunchResultsRead(
-      await fetchApiValue(apiUrl, `/api/v1/launches/${encodeURIComponent(launchId)}`),
-      options
-    );
-  } else if (parts.length === 4 && parts[0] === "launches" && parts[2] === "results") {
-    const launchId = parts[1] ?? "";
-    const resultUuid = parts[3] ?? "";
-    value = summarizeResultDetailRead(
-      await fetchApiValue(
-        apiUrl,
-        `/api/v1/launches/${encodeURIComponent(launchId)}/results/${encodeURIComponent(resultUuid)}`
-      ),
-      options
-    );
-  } else if (
-    parts.length === 5 &&
-    parts[0] === "launches" &&
-    parts[2] === "results" &&
-    parts[4] === "attachments"
-  ) {
-    const launchId = parts[1] ?? "";
-    const resultUuid = parts[3] ?? "";
-    value = summarizeAttachmentPreviewsRead(
-      await fetchApiValue(
-        apiUrl,
-        `/api/v1/launches/${encodeURIComponent(launchId)}/results/${encodeURIComponent(resultUuid)}`
-      ),
-      options
-    );
-  } else if (
-    parts.length === 4 &&
-    parts[0] === "launches" &&
-    parts[2] === "quality-gate" &&
-    parts[3] === "mute-effects"
-  ) {
-    const launchId = parts[1] ?? "";
-    value = summarizeQualityGateMuteEffectsRead(
-      await fetchApiValue(apiUrl, `/api/v1/launches/${encodeURIComponent(launchId)}/quality-gate`),
-      options,
-      { launchId }
-    );
-  } else if (parts.length === 3 && parts[0] === "launches" && parts[2] === "quality-gate") {
-    const launchId = parts[1] ?? "";
-    value = await fetchApiValue(
-      apiUrl,
-      `/api/v1/launches/${encodeURIComponent(launchId)}/quality-gate`
-    );
-  } else if (parts.length === 1 && parts[0] === "test-cases") {
-    value = await fetchApiValue(
-      apiUrl,
-      withQuery("/api/v1/test-cases", {
-        projectId: optionalString(searchParams.get("projectId"))
-      })
-    );
-  } else if (parts.length === 2 && parts[0] === "test-cases") {
-    const testCaseId = parts[1] ?? "";
-    value = summarizeTestCaseRead(
-      await fetchApiValue(
-        apiUrl,
-        withQuery(`/api/v1/test-cases/${encodeURIComponent(testCaseId)}`, {
-          projectId: optionalString(searchParams.get("projectId"))
-        })
-      ),
-      options
-    );
-  } else if (parts.length === 3 && parts[0] === "test-cases" && parts[2] === "history") {
-    const testCaseId = parts[1] ?? "";
-    value = summarizeHistoryRead(
-      await fetchApiValue(
-        apiUrl,
-        withQuery(`/api/v1/test-cases/${encodeURIComponent(testCaseId)}/history`, {
-          projectId: optionalString(searchParams.get("projectId")),
-          limit: String(options.limit),
-          cursor: options.cursor
-        })
-      ),
-      options
-    );
-  } else if (
-    parts.length === 4 &&
-    parts[0] === "test-cases" &&
-    parts[2] === "history" &&
-    parts[3] === "compare"
-  ) {
-    const payload = await historyCompareRead({
-      apiUrl,
-      testCaseId: parts[1] ?? "",
-      projectId: optionalString(searchParams.get("projectId")),
-      baseResultUuid: optionalString(searchParams.get("baseResultUuid")),
-      targetResultUuid: optionalString(searchParams.get("targetResultUuid")),
-      includeUnchanged: optionalBooleanString(searchParams.get("includeUnchanged")),
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 5 &&
-    parts[0] === "test-cases" &&
-    parts[2] === "history" &&
-    parts[3] === "compare" &&
-    parts[4] === "permission-audit"
-  ) {
-    const payload = await historyComparePermissionAuditRead({
-      apiUrl,
-      testCaseId: parts[1] ?? "",
-      projectId: optionalString(searchParams.get("projectId")),
-      baseResultUuid: optionalString(searchParams.get("baseResultUuid")),
-      targetResultUuid: optionalString(searchParams.get("targetResultUuid")),
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 7 &&
-    parts[0] === "test-cases" &&
-    parts[2] === "history" &&
-    parts[3] === "compare" &&
-    parts[4] === "permission-audit" &&
-    parts[5] === "replay" &&
-    parts[6] === "invariants"
-  ) {
-    const payload = await historyComparePermissionAuditInvariantRead({
-      apiUrl,
-      testCaseId: parts[1] ?? "",
-      projectId: optionalString(searchParams.get("projectId")),
-      baseResultUuid: optionalString(searchParams.get("baseResultUuid")),
-      targetResultUuid: optionalString(searchParams.get("targetResultUuid")),
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 8 &&
-    parts[0] === "test-cases" &&
-    parts[2] === "history" &&
-    parts[3] === "compare" &&
-    parts[4] === "permission-audit" &&
-    parts[5] === "replay" &&
-    parts[6] === "invariants" &&
-    parts[7] === "persisted"
-  ) {
-    const payload = await historyComparePermissionAuditInvariantRead(
-      {
-        apiUrl,
-        testCaseId: parts[1] ?? "",
-        projectId: optionalString(searchParams.get("projectId")),
-        baseResultUuid: optionalString(searchParams.get("baseResultUuid")),
-        targetResultUuid: optionalString(searchParams.get("targetResultUuid")),
-        actorId: optionalString(searchParams.get("actorId")),
-        limit: options.limit,
-        cursor: options.cursor
-      },
-      "persisted"
-    );
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 4 &&
-    parts[0] === "projects" &&
-    parts[2] === "identity-corrections" &&
-    parts[3] === "audit"
-  ) {
-    const payload = await identityCorrectionAuditRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      originType: optionalString(searchParams.get("originType")),
-      kind: optionalString(searchParams.get("kind")),
-      beforeId: optionalString(searchParams.get("beforeId")),
-      afterId: optionalString(searchParams.get("afterId")),
-      parameterVariantSignature: optionalString(searchParams.get("parameterVariantSignature")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (parts.length === 1 && parts[0] === "defect-mutes") {
-    const projectId = optionalString(searchParams.get("projectId"));
-    if (projectId === undefined) {
-      return invalidParams(id, "projectId is required for defect mute status reads");
-    }
-    value = summarizeDefectMuteStatusRead(
-      await fetchApiValue(
-        apiUrl,
-        withQuery("/api/v1/defects", {
-          projectId
-        })
-      ),
-      options,
-      { projectId }
-    );
-  } else if (
-    parts.length === 4 &&
-    parts[0] === "projects" &&
-    parts[2] === "defect-mutes" &&
-    parts[3] === "projection"
-  ) {
-    const payload = await defectMuteProjectionRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      launchId: optionalString(searchParams.get("launchId")),
-      status: optionalString(searchParams.get("status")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 5 &&
-    parts[0] === "projects" &&
-    parts[2] === "defect-mutes" &&
-    parts[3] === "projection" &&
-    parts[4] === "replay"
-  ) {
-    const payload = await defectMuteProjectionRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      launchId: optionalString(searchParams.get("launchId")),
-      status: optionalString(searchParams.get("status")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 6 &&
-    parts[0] === "projects" &&
-    parts[2] === "defect-mutes" &&
-    parts[3] === "projection" &&
-    parts[4] === "replay" &&
-    parts[5] === "invariants"
-  ) {
-    const payload = await defectMuteProjectionInvariantRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 7 &&
-    parts[0] === "projects" &&
-    parts[2] === "defect-mutes" &&
-    parts[3] === "projection" &&
-    parts[4] === "replay" &&
-    parts[5] === "invariants" &&
-    parts[6] === "materialized"
-  ) {
-    const payload = await defectMuteProjectionInvariantMaterializedRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (parts.length === 2 && parts[0] === "security" && parts[1] === "audit") {
-    const payload = await securityAuditRead({
-      apiUrl,
-      projectId: optionalString(searchParams.get("projectId")),
-      type: optionalString(searchParams.get("type")),
-      outcome: optionalString(searchParams.get("outcome")),
-      severity: optionalString(searchParams.get("severity")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 4 &&
-    parts[0] === "security" &&
-    parts[1] === "audit" &&
-    parts[2] === "export" &&
-    parts[3] === "evaluate"
-  ) {
-    const payload = await securityAuditExportEvaluateRead({
-      apiUrl,
-      request: securityAuditExportRequestFromSearch(searchParams),
-      policy: jsonSearchParam(searchParams, "policy")
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 8 &&
-    parts[0] === "projects" &&
-    parts[2] === "security" &&
-    parts[3] === "audit" &&
-    parts[4] === "export" &&
-    parts[5] === "lifecycle" &&
-    parts[6] === "replay" &&
-    parts[7] === "invariants"
-  ) {
-    const payload = await securityAuditExportLifecycleReplayInvariantRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 9 &&
-    parts[0] === "projects" &&
-    parts[2] === "security" &&
-    parts[3] === "audit" &&
-    parts[4] === "export" &&
-    parts[5] === "lifecycle" &&
-    parts[6] === "replay" &&
-    parts[7] === "invariants" &&
-    parts[8] === "materialized"
-  ) {
-    const payload = await securityAuditExportLifecycleReplayInvariantRead(
-      {
-        apiUrl,
-        projectId: parts[1] ?? "",
-        actorId: optionalString(searchParams.get("actorId")),
-        limit: options.limit,
-        cursor: options.cursor
-      },
-      "materialized"
-    );
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 5 &&
-    parts[0] === "launches" &&
-    parts[2] === "uploads" &&
-    parts[3] === "archive" &&
-    parts[4] === "status"
-  ) {
-    const payload = await archiveStatusRead({
-      apiUrl,
-      projectId: optionalString(searchParams.get("projectId")),
-      actorId: optionalString(searchParams.get("actorId")),
-      launchId: parts[1] ?? "",
-      status: optionalString(searchParams.get("status")),
-      limit: options.limit,
-      cursor: options.cursor,
-      diagnosticsLimit: numberSearchParam(searchParams, "diagnosticsLimit"),
-      diagnosticsCursor: optionalString(searchParams.get("diagnosticsCursor"))
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 5 &&
-    parts[0] === "launches" &&
-    parts[2] === "archive" &&
-    parts[3] === "diagnostics" &&
-    parts[4] === "replay"
-  ) {
-    const payload = await archiveDiagnosticsReplayRead({
-      apiUrl,
-      launchId: parts[1] ?? "",
-      projectId: optionalString(searchParams.get("projectId")),
-      actorId: optionalString(searchParams.get("actorId")),
-      archiveRef: optionalString(searchParams.get("archiveRef")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 6 &&
-    parts[0] === "projects" &&
-    parts[2] === "archive" &&
-    parts[3] === "diagnostics" &&
-    parts[4] === "replay" &&
-    parts[5] === "fixtures"
-  ) {
-    const payload = await archiveDiagnosticReplayFixturesRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 7 &&
-    parts[0] === "projects" &&
-    parts[2] === "archive" &&
-    parts[3] === "diagnostics" &&
-    parts[4] === "replay" &&
-    parts[5] === "fixtures" &&
-    parts[6] === "materialized"
-  ) {
-    const payload = await archiveDiagnosticReplayMaterializedFixturesRead({
-      apiUrl,
-      projectId: parts[1] ?? "",
-      actorId: optionalString(searchParams.get("actorId")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 5 &&
-    parts[0] === "launches" &&
-    parts[2] === "attachment-previews" &&
-    parts[3] === "retention" &&
-    parts[4] === "preview"
-  ) {
-    const payload = await attachmentPreviewRetentionRead({
-      apiUrl,
-      launchId: parts[1] ?? "",
-      projectId: optionalString(searchParams.get("projectId")),
-      actorId: optionalString(searchParams.get("actorId")),
-      status: optionalString(searchParams.get("status")),
-      limit: options.limit,
-      cursor: options.cursor,
-      batchSize: numberSearchParam(searchParams, "batchSize")
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 6 &&
-    parts[0] === "launches" &&
-    parts[2] === "attachment-previews" &&
-    parts[3] === "retention" &&
-    parts[4] === "dry-run" &&
-    parts[5] === "schedule"
-  ) {
-    const payload = await attachmentPreviewRetentionScheduleRead({
-      apiUrl,
-      launchId: parts[1] ?? "",
-      projectId: optionalString(searchParams.get("projectId")),
-      actorId: optionalString(searchParams.get("actorId")),
-      scheduleDigest: optionalString(searchParams.get("scheduleDigest")),
-      limit: options.limit,
-      cursor: options.cursor
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (
-    parts.length === 4 &&
-    parts[0] === "uploads" &&
-    parts[2] === "archive" &&
-    parts[3] === "status"
-  ) {
-    const payload = await archiveStatusRead({
-      apiUrl,
-      projectId: optionalString(searchParams.get("projectId")),
-      actorId: optionalString(searchParams.get("actorId")),
-      uploadId: parts[1] ?? "",
-      limit: options.limit,
-      cursor: options.cursor,
-      diagnosticsLimit: numberSearchParam(searchParams, "diagnosticsLimit"),
-      diagnosticsCursor: optionalString(searchParams.get("diagnosticsCursor"))
-    });
-    if (typeof payload === "string") {
-      return invalidParams(id, payload);
-    }
-    value = payload;
-  } else if (parts.length === 1 && parts[0] === "defects") {
-    value = await fetchApiValue(apiUrl, "/api/v1/defects");
-  } else {
-    return invalidParams(id, `Unsupported TestHistory resource URI: ${uri}`);
+    return resourceTextResult(id, uri, launches);
   }
 
-  return resourceTextResult(id, uri, value);
+  const scope = { ...scopedReadOptions(request), projectId };
+  if (matchesPath(path, "identity-corrections", "audit")) {
+    return checkedResource(
+      request,
+      await identityCorrectionAuditRead({
+        ...scope,
+        originType: optionalString(searchParams.get("originType")),
+        kind: optionalString(searchParams.get("kind")),
+        beforeId: optionalString(searchParams.get("beforeId")),
+        afterId: optionalString(searchParams.get("afterId")),
+        parameterVariantSignature: optionalString(searchParams.get("parameterVariantSignature"))
+      })
+    );
+  }
+  if (
+    matchesPath(path, "defect-mutes", "projection") ||
+    matchesPath(path, "defect-mutes", "projection", "replay")
+  ) {
+    return checkedResource(
+      request,
+      await defectMuteProjectionRead({
+        ...scope,
+        launchId: optionalString(searchParams.get("launchId")),
+        status: optionalString(searchParams.get("status"))
+      })
+    );
+  }
+  if (matchesPath(path, "defect-mutes", "projection", "replay", "invariants")) {
+    return checkedResource(request, await defectMuteProjectionInvariantRead(scope));
+  }
+  if (matchesPath(path, "defect-mutes", "projection", "replay", "invariants", "materialized")) {
+    return checkedResource(request, await defectMuteProjectionInvariantMaterializedRead(scope));
+  }
+  const auditPath = ["security", "audit", "export", "lifecycle", "replay", "invariants"];
+  if (matchesPath(path, ...auditPath)) {
+    return checkedResource(request, await securityAuditExportLifecycleReplayInvariantRead(scope));
+  }
+  if (matchesPath(path, ...auditPath, "materialized")) {
+    return checkedResource(
+      request,
+      await securityAuditExportLifecycleReplayInvariantRead(scope, "materialized")
+    );
+  }
+  if (matchesPath(path, "archive", "diagnostics", "replay", "fixtures")) {
+    return checkedResource(request, await archiveDiagnosticReplayFixturesRead(scope));
+  }
+  if (matchesPath(path, "archive", "diagnostics", "replay", "fixtures", "materialized")) {
+    return checkedResource(request, await archiveDiagnosticReplayMaterializedFixturesRead(scope));
+  }
+  return unsupportedResource(request);
+}
+
+async function readLaunchResource(request: ResourceRequest): Promise<JsonRpcResponse> {
+  const { id, uri, apiUrl, parts, searchParams, options } = request;
+  const [, launchId, ...path] = parts;
+  if (launchId === undefined) return unsupportedResource(request);
+  const launchPath = `/api/v1/launches/${encodeURIComponent(launchId)}`;
+  if (path.length === 0 || matchesPath(path, "results")) {
+    const launch = await fetchApiValue(apiUrl, launchPath);
+    const value =
+      path.length === 0
+        ? summarizeLaunchRead(launch, options)
+        : summarizeLaunchResultsRead(launch, options);
+    return resourceTextResult(id, uri, value);
+  }
+
+  if (
+    path[0] === "results" &&
+    (path.length === 2 || (path.length === 3 && path[2] === "attachments"))
+  ) {
+    const resultUuid = path[1] ?? "";
+    const result = await fetchApiValue(
+      apiUrl,
+      `${launchPath}/results/${encodeURIComponent(resultUuid)}`
+    );
+    const value =
+      path.length === 2
+        ? summarizeResultDetailRead(result, options)
+        : summarizeAttachmentPreviewsRead(result, options);
+    return resourceTextResult(id, uri, value);
+  }
+
+  if (matchesPath(path, "quality-gate") || matchesPath(path, "quality-gate", "mute-effects")) {
+    const gate = await fetchApiValue(apiUrl, `${launchPath}/quality-gate`);
+    const value =
+      path.length === 1 ? gate : summarizeQualityGateMuteEffectsRead(gate, options, { launchId });
+    return resourceTextResult(id, uri, value);
+  }
+  if (matchesPath(path, "uploads", "archive", "status")) {
+    return readArchiveStatus(request, { launchId });
+  }
+
+  const scope = {
+    ...scopedReadOptions(request),
+    launchId,
+    projectId: optionalString(searchParams.get("projectId"))
+  };
+  if (matchesPath(path, "archive", "diagnostics", "replay")) {
+    return checkedResource(
+      request,
+      await archiveDiagnosticsReplayRead({
+        ...scope,
+        archiveRef: optionalString(searchParams.get("archiveRef"))
+      })
+    );
+  }
+  if (matchesPath(path, "attachment-previews", "retention", "preview")) {
+    return checkedResource(
+      request,
+      await attachmentPreviewRetentionRead({
+        ...scope,
+        status: optionalString(searchParams.get("status")),
+        batchSize: numberSearchParam(searchParams, "batchSize")
+      })
+    );
+  }
+  if (matchesPath(path, "attachment-previews", "retention", "dry-run", "schedule")) {
+    return checkedResource(
+      request,
+      await attachmentPreviewRetentionScheduleRead({
+        ...scope,
+        scheduleDigest: optionalString(searchParams.get("scheduleDigest"))
+      })
+    );
+  }
+  return unsupportedResource(request);
+}
+
+async function readArchiveStatus(
+  request: ResourceRequest,
+  target: { launchId: string } | { uploadId: string }
+) {
+  const { searchParams } = request;
+  return checkedResource(
+    request,
+    await archiveStatusRead({
+      ...scopedReadOptions(request),
+      ...target,
+      projectId: optionalString(searchParams.get("projectId")),
+      ...("launchId" in target ? { status: optionalString(searchParams.get("status")) } : {}),
+      diagnosticsLimit: numberSearchParam(searchParams, "diagnosticsLimit"),
+      diagnosticsCursor: optionalString(searchParams.get("diagnosticsCursor"))
+    })
+  );
+}
+
+async function readTestCaseResource(request: ResourceRequest): Promise<JsonRpcResponse> {
+  const { id, uri, apiUrl, parts, searchParams, options } = request;
+  const projectId = optionalString(searchParams.get("projectId"));
+  if (parts.length === 1) {
+    const cases = await fetchApiValue(apiUrl, withQuery("/api/v1/test-cases", { projectId }));
+    return resourceTextResult(id, uri, cases);
+  }
+
+  const [, testCaseId = "", ...path] = parts;
+  const casePath = `/api/v1/test-cases/${encodeURIComponent(testCaseId)}`;
+  if (path.length === 0) {
+    const record = await fetchApiValue(apiUrl, withQuery(casePath, { projectId }));
+    return resourceTextResult(id, uri, summarizeTestCaseRead(record, options));
+  }
+  if (matchesPath(path, "history")) {
+    const history = await fetchApiValue(
+      apiUrl,
+      withQuery(`${casePath}/history`, {
+        projectId,
+        limit: String(options.limit),
+        cursor: options.cursor
+      })
+    );
+    return resourceTextResult(id, uri, summarizeHistoryRead(history, options));
+  }
+
+  const comparison = {
+    ...scopedReadOptions(request),
+    testCaseId,
+    projectId,
+    baseResultUuid: optionalString(searchParams.get("baseResultUuid")),
+    targetResultUuid: optionalString(searchParams.get("targetResultUuid"))
+  };
+  if (matchesPath(path, "history", "compare")) {
+    return checkedResource(
+      request,
+      await historyCompareRead({
+        ...comparison,
+        includeUnchanged: optionalBooleanString(searchParams.get("includeUnchanged"))
+      })
+    );
+  }
+  if (matchesPath(path, "history", "compare", "permission-audit")) {
+    return checkedResource(request, await historyComparePermissionAuditRead(comparison));
+  }
+  const invariantsPath = ["history", "compare", "permission-audit", "replay", "invariants"];
+  if (matchesPath(path, ...invariantsPath)) {
+    return checkedResource(request, await historyComparePermissionAuditInvariantRead(comparison));
+  }
+  if (matchesPath(path, ...invariantsPath, "persisted")) {
+    return checkedResource(
+      request,
+      await historyComparePermissionAuditInvariantRead(comparison, "persisted")
+    );
+  }
+  return unsupportedResource(request);
+}
+
+async function readDefectMuteStatus(request: ResourceRequest) {
+  const { id, uri, apiUrl, searchParams, options } = request;
+  const projectId = optionalString(searchParams.get("projectId"));
+  if (projectId === undefined) {
+    return invalidParams(id, "projectId is required for defect mute status reads");
+  }
+  const defects = await fetchApiValue(apiUrl, withQuery("/api/v1/defects", { projectId }));
+  return resourceTextResult(
+    id,
+    uri,
+    summarizeDefectMuteStatusRead(defects, options, { projectId })
+  );
+}
+
+async function readSecurityResource(request: ResourceRequest) {
+  const { apiUrl, parts, searchParams, options } = request;
+  if (matchesPath(parts, "security", "audit")) {
+    return checkedResource(
+      request,
+      await securityAuditRead({
+        apiUrl,
+        projectId: optionalString(searchParams.get("projectId")),
+        type: optionalString(searchParams.get("type")),
+        outcome: optionalString(searchParams.get("outcome")),
+        severity: optionalString(searchParams.get("severity")),
+        limit: options.limit,
+        cursor: options.cursor
+      })
+    );
+  }
+  if (matchesPath(parts, "security", "audit", "export", "evaluate")) {
+    return checkedResource(
+      request,
+      await securityAuditExportEvaluateRead({
+        apiUrl,
+        request: securityAuditExportRequestFromSearch(searchParams),
+        policy: jsonSearchParam(searchParams, "policy")
+      })
+    );
+  }
+  return unsupportedResource(request);
 }

@@ -2,7 +2,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { demoM1Workspace, type TestResult } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
+import { type TestResult } from "../m1Workspace.js";
 import { getResultDiagnostic, ResultDiagnostics } from "./LaunchesResultDiagnostics.js";
 
 const baseResult = demoM1Workspace.results[0]!;

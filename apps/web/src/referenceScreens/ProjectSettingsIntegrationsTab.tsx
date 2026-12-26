@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { integrationsText } from "../i18n/integrationsText.js";
 import { Link2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -5,6 +7,7 @@ import { ConfirmDeleteDialog, useModalDialog } from "../AppDialogs.js";
 import type {
   IntegrationLinkProvider,
   LinkProviderSourceKind,
+  ProjectAccessChange,
   ProjectSettings
 } from "../projectSettings.js";
 import { Badge, PanelTitle, SwitchControl } from "./ProjectSettingsReferenceCommon.js";
@@ -15,26 +18,26 @@ import {
 
 export function IntegrationsTab({
   canEdit,
+  saving = false,
   onSave,
   settings
 }: {
   canEdit: boolean;
+  saving?: boolean;
   settings: ProjectSettings;
-  onSave: (settings: ProjectSettings) => void;
+  onSave: (change: ProjectAccessChange) => void;
 }) {
-  const [providers, setProviders] = useState(settings.integrationProviders);
+  const providers = settings.integrationProviders;
   const [editingProvider, setEditingProvider] = useState<IntegrationLinkProvider | undefined>();
   const [deletingProvider, setDeletingProvider] = useState<IntegrationLinkProvider | undefined>();
   const exampleProvider = providers.find((provider) => provider.enabled) ?? providers[0];
   useEffect(() => {
-    setProviders(settings.integrationProviders);
     setEditingProvider(undefined);
     setDeletingProvider(undefined);
   }, [settings.integrationProviders]);
 
   const persistProviders = (nextProviders: IntegrationLinkProvider[]) => {
-    setProviders(nextProviders);
-    onSave({ ...settings, integrationProviders: nextProviders });
+    onSave({ section: "integrationProviders", integrationProviders: nextProviders });
   };
   const addProvider = () => {
     const id = `provider-${Date.now()}`;
@@ -70,25 +73,25 @@ export function IntegrationsTab({
   };
 
   return (
-    <section className="project-settings__panel">
+    <section className="project-settings__panel" aria-busy={saving} inert={saving}>
       <div className="project-settings__panel-row">
-        <PanelTitle icon={<Link2 size={18} />} title="Провайдеры ссылок" />
+        <PanelTitle icon={<Link2 size={18} />} title={integrationsText.linkProviders} />
         {canEdit ? (
           <div className="project-settings__actions">
             <button className="project-settings__button" type="button" onClick={addProvider}>
               <Plus aria-hidden="true" size={16} />
-              <span>Добавить</span>
+              <span>{commonText.add}</span>
             </button>
           </div>
         ) : null}
       </div>
       {exampleProvider ? (
         <div className="project-settings__integration-example">
-          <span>В результате теста:</span>
+          <span>{integrationsText.inTheTestResult}</span>
           <code>
             {formatProviderSource(exampleProvider)} = {exampleProvider.previewValue}
           </code>
-          <span>Ссылка:</span>
+          <span>{integrationsText.link}</span>
           <code>
             {getProviderLinkTemplate(exampleProvider).replace(
               "{value}",
@@ -102,18 +105,18 @@ export function IntegrationsTab({
           canEdit ? "" : "project-settings__integrations-table--readonly"
         }`}
         role="table"
-        aria-label="Провайдеры ссылок"
+        aria-label={integrationsText.linkProviders}
       >
         <div className="project-settings__integrations-table-head" role="row">
-          <span role="columnheader">Название</span>
-          <span role="columnheader">Источник</span>
-          <span role="columnheader">Шаблон ссылки</span>
-          <span role="columnheader">Статус</span>
-          {canEdit ? <span role="columnheader">Действия</span> : null}
+          <span role="columnheader">{commonText.title}</span>
+          <span role="columnheader">{commonText.source}</span>
+          <span role="columnheader">{integrationsText.linkTemplate}</span>
+          <span role="columnheader">{commonText.status}</span>
+          {canEdit ? <span role="columnheader">{commonText.actions}</span> : null}
         </div>
         {providers.length === 0 ? (
           <div className="project-settings__empty-row" role="row">
-            <span role="cell">Провайдеры ссылок ещё не настроены</span>
+            <span role="cell">{integrationsText.noLinkProvidersConfiguredYet}</span>
           </div>
         ) : null}
         {providers.map((provider) => (
@@ -121,41 +124,53 @@ export function IntegrationsTab({
             <div className="project-settings__provider-row-main" role="cell">
               <strong>{provider.name}</strong>
             </div>
-            <div className="project-settings__provider-row-value" role="cell">
+            <div
+              data-label={commonText.source}
+              className="project-settings__provider-row-value"
+              role="cell"
+            >
               <code>{formatProviderSource(provider)}</code>
             </div>
-            <div className="project-settings__provider-row-template" role="cell">
+            <div
+              data-label={integrationsText.linkTemplate}
+              className="project-settings__provider-row-template"
+              role="cell"
+            >
               <code>{getProviderLinkTemplate(provider)}</code>
             </div>
-            <div className="project-settings__provider-row-check" role="cell">
+            <div
+              data-label={commonText.status}
+              className="project-settings__provider-row-check"
+              role="cell"
+            >
               {canEdit ? (
                 <SwitchControl
                   checked={provider.enabled}
-                  accessibleName={`Интеграция ${provider.name}`}
-                  label={provider.enabled ? "Активна" : "Выключена"}
+                  accessibleName={integrationsText.integration(provider.name)}
+                  label={provider.enabled ? integrationsText.active : integrationsText.disabled}
                   onChange={() => toggleProvider(provider)}
                 />
               ) : (
                 <Badge tone={provider.enabled ? "green" : "gray"}>
-                  {provider.enabled ? "Активна" : "Выключена"}
+                  {provider.enabled ? integrationsText.active : integrationsText.disabled}
                 </Badge>
               )}
             </div>
             {canEdit ? (
               <div className="project-settings__provider-row-actions" role="cell">
                 <button
-                  aria-label={`Редактировать интеграцию ${provider.name}`}
+                  aria-label={integrationsText.editNamedIntegration(provider.name)}
                   className="project-settings__icon-button"
-                  title="Редактировать интеграцию"
+                  title={integrationsText.editIntegration}
                   type="button"
                   onClick={() => setEditingProvider({ ...provider })}
                 >
                   <Pencil aria-hidden="true" size={15} />
                 </button>
                 <button
-                  aria-label={`Удалить интеграцию ${provider.name}`}
+                  aria-label={integrationsText.deleteNamedIntegration(provider.name)}
                   className="project-settings__icon-button danger"
-                  title="Удалить интеграцию"
+                  title={integrationsText.deleteIntegration}
                   type="button"
                   onClick={() => setDeletingProvider(provider)}
                 >
@@ -180,9 +195,9 @@ export function IntegrationsTab({
           deletingProvider === undefined
             ? undefined
             : {
-                body: `Провайдер «${deletingProvider.name}» будет удалён из настроек проекта.`,
-                confirmLabel: "Удалить",
-                title: "Удалить интеграцию?",
+                body: integrationsText.willRemoveProviderFromProject(deletingProvider.name),
+                confirmLabel: commonText.delete,
+                title: integrationsText.confirmDeleteIntegration,
                 onConfirm: () => deleteProvider(deletingProvider.id)
               }
         }
@@ -214,7 +229,7 @@ function ProviderDialog({
   const dialogRef = useModalDialog<HTMLElement>(onClose);
   const [submitted, setSubmitted] = useState(false);
   const validationError = getProviderValidationError(provider);
-  const title = isNew ? "Добавление интеграции" : "Редактирование интеграции";
+  const title = isNew ? integrationsText.addIntegration : integrationsText.editIntegrationTitle;
   const invalid = submitted ? validationError?.field : undefined;
   const fieldProps = (field: ProviderField) => ({
     name: field,
@@ -241,7 +256,7 @@ function ProviderDialog({
         <header>
           <h2 id="provider-dialog-title">{title}</h2>
           <button
-            aria-label={`Закрыть ${title.toLocaleLowerCase()}`}
+            aria-label={integrationsText.close(title.toLocaleLowerCase())}
             className="project-settings__icon-button"
             type="button"
             onClick={onClose}
@@ -251,18 +266,18 @@ function ProviderDialog({
         </header>
         <div className="project-settings__dialog-body">
           <label>
-            <span>Название *</span>
+            <span>{integrationsText.name}</span>
             <input
               required
               {...fieldProps("name")}
-              placeholder="Например, Jira"
+              placeholder={integrationsText.eGJira}
               value={provider.name}
               onChange={(event) => onChange({ name: event.target.value })}
             />
             {fieldError("name")}
           </label>
           <label>
-            <span>Тип источника</span>
+            <span>{integrationsText.sourceType}</span>
             <select
               value={provider.source.kind}
               onChange={(event) =>
@@ -283,7 +298,7 @@ function ProviderDialog({
           </label>
           <label>
             <span>
-              Имя источника
+              {integrationsText.sourceName}
               {provider.source.kind === "label" || provider.source.kind === "customField"
                 ? " *"
                 : ""}
@@ -291,7 +306,7 @@ function ProviderDialog({
             <input
               required={provider.source.kind === "label" || provider.source.kind === "customField"}
               {...fieldProps("source")}
-              placeholder="Например, JIRA_ISSUE"
+              placeholder={integrationsText.eGJiraIssue}
               value={provider.source.name ?? ""}
               onChange={(event) =>
                 onChange({
@@ -302,11 +317,11 @@ function ProviderDialog({
                 })
               }
             />
-            <small>Для лейбла укажите ключ из allure-results, например JIRA_ISSUE.</small>
+            <small>{integrationsText.labelEnterKeyFromAllure}</small>
             {fieldError("source")}
           </label>
           <label>
-            <span>Шаблон ссылки *</span>
+            <span>{integrationsText.requiredLinkTemplate}</span>
             <input
               required
               {...fieldProps("template")}
@@ -314,13 +329,15 @@ function ProviderDialog({
               value={getProviderLinkTemplate(provider)}
               onChange={(event) => onChange(patchProviderLinkTemplate(event.target.value))}
             />
-            <small>Укажите полный адрес с {"{value}"} в месте идентификатора задачи.</small>
+            <small>
+              {integrationsText.enterFullUrl} {"{value}"} {integrationsText.placeIssueId}
+            </small>
             {fieldError("template")}
           </label>
           <label>
-            <span>Пример значения</span>
+            <span>{integrationsText.sampleValue}</span>
             <input
-              placeholder="Например, EXAMPLE-123"
+              placeholder={integrationsText.eGExample123}
               value={provider.previewValue}
               onChange={(event) => onChange({ previewValue: event.target.value })}
             />
@@ -328,14 +345,14 @@ function ProviderDialog({
           <div className="project-settings__dialog-check-row">
             <SwitchControl
               checked={provider.enabled}
-              label="Интеграция включена"
+              label={integrationsText.integrationEnabled}
               onChange={() => onChange({ enabled: !provider.enabled })}
             />
           </div>
         </div>
         <footer>
           <button className="project-settings__button" type="button" onClick={onClose}>
-            <span>Отмена</span>
+            <span>{commonText.cancel}</span>
           </button>
           <button
             className="project-settings__button project-settings__button--primary"
@@ -353,7 +370,7 @@ function ProviderDialog({
               onSave();
             }}
           >
-            <span>{isNew ? "Добавить" : "Сохранить"}</span>
+            <span>{isNew ? commonText.add : commonText.save}</span>
           </button>
         </footer>
       </section>
@@ -367,44 +384,44 @@ function getProviderValidationError(
   provider: IntegrationLinkProvider
 ): { field: ProviderField; message: string } | undefined {
   if (!provider.name.trim()) {
-    return { field: "name", message: "Укажите название интеграции." };
+    return { field: "name", message: integrationsText.enterAnIntegrationName };
   }
   if (
     (provider.source.kind === "label" || provider.source.kind === "customField") &&
     !provider.source.name?.trim()
   ) {
-    return { field: "source", message: "Укажите имя источника значения." };
+    return { field: "source", message: integrationsText.enterNameValueSource };
   }
   if (!provider.suffixTemplate.includes("{value}")) {
-    return { field: "template", message: "Добавьте {value} в шаблон ссылки." };
+    return { field: "template", message: integrationsText.addLinkTemplate };
   }
   try {
     const url = new URL(provider.baseUrl);
     if (url.username || url.password) {
-      return { field: "template", message: "Уберите логин и пароль из адреса интеграции." };
+      return { field: "template", message: integrationsText.removeUsernamePasswordFromIntegration };
     }
     if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
-      return { field: "template", message: "Используйте адрес HTTPS." };
+      return { field: "template", message: integrationsText.useAnHttpsUrl };
     }
     if (/token|secret|signature|password|api[-_]?key/i.test(url.search)) {
-      return { field: "template", message: "Уберите секрет из параметров ссылки." };
+      return { field: "template", message: integrationsText.removeSecretFromUrlParameters };
     }
     return undefined;
   } catch {
-    return { field: "template", message: "Укажите корректный полный адрес ссылки." };
+    return { field: "template", message: integrationsText.enterValidCompleteUrl };
   }
 }
 
 const providerSourceLabels: Record<LinkProviderSourceKind, string> = {
-  label: "Лейбл Allure",
-  customField: "Кастомное поле",
-  issue: "Задача",
-  testKey: "Ключ теста",
-  link: "Ссылка",
-  testCaseId: "ID тест-кейса",
-  historyId: "ID истории",
-  fullName: "Полное имя теста",
-  name: "Название теста"
+  label: integrationsText.allureLabel,
+  customField: integrationsText.customField,
+  issue: commonText.issue,
+  testKey: integrationsText.testKey,
+  link: commonText.link,
+  testCaseId: commonText.testCaseId,
+  historyId: integrationsText.historyId,
+  fullName: integrationsText.fullTestName,
+  name: commonText.testName
 };
 
 function formatProviderSource(provider: IntegrationLinkProvider): string {

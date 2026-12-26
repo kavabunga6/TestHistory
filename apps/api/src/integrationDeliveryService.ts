@@ -78,7 +78,7 @@ export async function enqueueNotificationDeliveries(input: {
       delivery.id
     );
     if (existing !== undefined) continue;
-    await saveDelivery(store, delivery);
+    await store.repositories.integrationDeliveries.save(delivery);
     deliveries.push(delivery);
   }
   if (deliveries.length > 0) {
@@ -155,7 +155,7 @@ export async function enqueueIssueDelivery(input: {
       ...(input.labels !== undefined ? { labels: input.labels } : {})
     }
   });
-  await saveDelivery(input.store, delivery);
+  await input.store.repositories.integrationDeliveries.save(delivery);
   await auditDeliveries(
     input.store,
     [delivery],
@@ -217,7 +217,7 @@ export async function dispatchIntegrationDelivery(
       parseExternalReference(responseText, integration.provider) ?? request.url.toString();
     delete delivery.lastError;
     delete delivery.lease;
-    await saveDelivery(store, delivery);
+    await store.repositories.integrationDeliveries.save(delivery);
     await auditDeliveries(store, [delivery], "integration-delivery.delivered", "allowed", {
       type: "system",
       systemId: "integration-dispatcher"
@@ -248,8 +248,6 @@ export async function claimAndDispatchIntegrationDeliveries(input: {
     leaseExpiresAt: new Date(Date.parse(now) + 30_000).toISOString(),
     leaseToken: randomUUID()
   });
-  for (const delivery of claimed.items)
-    input.store.integrationDeliveries.set(delivery.id, delivery);
   return Promise.all(
     claimed.items.map((delivery) => dispatchIntegrationDelivery(input.store, delivery, input))
   );
@@ -361,7 +359,7 @@ async function failDelivery(
   delivery.lastError = redactSensitiveText(message).slice(0, 500);
   if (responseStatus !== undefined) delivery.responseStatus = responseStatus;
   delete delivery.lease;
-  await saveDelivery(store, delivery);
+  await store.repositories.integrationDeliveries.save(delivery);
   await auditDeliveries(store, [delivery], "integration-delivery.failed", "failed", {
     type: "system",
     systemId: "integration-dispatcher"
@@ -386,11 +384,6 @@ function newDelivery(
     updatedAt: now,
     version: 1
   };
-}
-
-async function saveDelivery(store: AppStore, delivery: PersistentIntegrationDelivery) {
-  await store.repositories.integrationDeliveries.save(delivery);
-  store.integrationDeliveries.set(delivery.id, delivery);
 }
 
 async function auditDeliveries(

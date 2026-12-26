@@ -1,3 +1,4 @@
+import { launchOverviewText } from "../i18n/launchOverviewText.js";
 import { useCallback, useEffect, useState } from "react";
 import { getJson } from "../apiHttp.js";
 import type { LaunchListItem } from "../m1Workspace.js";
@@ -63,7 +64,7 @@ export function useLaunchProblems(launch: LaunchListItem, enabled: boolean) {
         data.items.length !== data.page.returned ||
         !data.items.every((item) => item.status === "failed" || item.status === "broken")
       ) {
-        throw new Error("Сервер вернул неполный список проблемных результатов");
+        throw new Error(launchOverviewText.serverReturnedIncompleteListResults);
       }
       return {
         page: data.page,

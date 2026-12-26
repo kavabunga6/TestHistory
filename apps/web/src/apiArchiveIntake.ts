@@ -1,3 +1,5 @@
+import { archiveText } from "./i18n/archiveText.js";
+import { commonText } from "./i18n/commonText.js";
 import type {
   ApiState,
   ArchiveDiagnosticReplayFixtureApiState,
@@ -31,7 +33,9 @@ export function getArchiveIntakeUiModel(apiState: ApiState): ArchiveIntakeUiMode
     archiveStatus?.state === "partial"
       ? archiveStatus.data
       : undefined;
-  const archiveValue = archiveAdvertised ? "архив запланирован" : "не объявлено";
+  const archiveValue = archiveAdvertised
+    ? archiveText.archiveScheduled
+    : commonText.unspecifiedLowercase;
   const readDiagnostics = archiveStatusData?.diagnostics.items ?? [];
   const readDiagnosticLimit = archiveStatusData?.diagnostics.page.limit ?? 0;
 
@@ -43,41 +47,41 @@ export function getArchiveIntakeUiModel(apiState: ApiState): ArchiveIntakeUiMode
     diagnostics: [
       {
         id: "archive-mode",
-        label: "Режим архива",
+        label: archiveText.archiveMode,
         value: archiveValue,
         detail: archiveAdvertised
-          ? "Возможности API объявляют прием архивов как запланированный режим."
-          : "Возможности API пока не объявляют прием архивов.",
+          ? archiveText.apiListsArchiveIntakePlanned
+          : archiveText.apiDoesntListArchiveIntake,
         state:
           archiveAdvertised && apiReady ? "ready" : intakeState === "error" ? "blocked" : "waiting"
       },
       {
         id: "compression-policy",
-        label: "Порог сжатия",
+        label: archiveText.compressionThreshold,
         value: formatBytes(summary.compressionMinBytes),
-        detail: "Политика сжатия архива читается из публичного контракта capabilities.",
+        detail: archiveText.publicApiCapabilitiesContractSpecifies,
         state: summary.compressionMinBytes > 0 && apiReady ? "ready" : "waiting"
       },
       {
         id: "upload-concurrency",
-        label: "Параллельность загрузки",
+        label: archiveText.concurrentUploads,
         value: summary.maxUploadConcurrency
           ? `${summary.maxUploadConcurrency} worker`
-          : "не объявлено",
-        detail: "Ограничение параллельности приема приходит из метаданных политики ingestion.",
+          : commonText.unspecifiedLowercase,
+        detail: archiveText.ingestionPolicyMetadataSpecifiesUpload,
         state: summary.maxUploadConcurrency > 0 && apiReady ? "ready" : "waiting"
       },
       {
         id: "archive-status-read",
-        label: "Чтение статуса",
+        label: archiveText.statusRead,
         value: archiveStatusData
-          ? `${archiveStatusData.summary.total} задач`
+          ? archiveText.jobs(archiveStatusData.summary.total)
           : archiveStatus?.state === "error" || archiveStatus?.state === "denied"
             ? archiveStatus.state
-            : "ожидаем",
+            : archiveText.pending,
         detail: archiveStatusData
-          ? "REST-чтение статуса архива ограничено проектом, участником и режимом чтения."
-          : "Ожидаем проекцию REST-чтения статуса архива.",
+          ? archiveText.restApiLimitsArchiveStatus
+          : archiveText.waitingArchiveStatusViewFrom,
         state:
           archiveStatus?.state === "error" || archiveStatus?.state === "denied"
             ? "blocked"
@@ -87,15 +91,15 @@ export function getArchiveIntakeUiModel(apiState: ApiState): ArchiveIntakeUiMode
       },
       {
         id: "archive-diagnostic-page",
-        label: "Страница диагностики",
+        label: archiveText.diagnosticsPage,
         value: archiveStatusData
           ? `${readDiagnostics.length}/${archiveStatusData.diagnostics.page.total}`
           : readDiagnosticLimit > 0
-            ? `лимит ${readDiagnosticLimit}`
-            : "не загружено",
+            ? archiveText.limit(readDiagnosticLimit)
+            : archiveText.notLoaded,
         detail: archiveStatusData
-          ? "Диагностика worker постраничная и ограничена перед отображением."
-          : "Страница диагностики worker еще не вернулась.",
+          ? archiveText.workerDiagnosticsArePaginatedCapped
+          : archiveText.workerDiagnosticsPageHasntLoaded,
         state:
           archiveStatusData !== undefined
             ? archiveStatusData.diagnostics.page.hasMore || archiveStatus?.state === "partial"
@@ -163,32 +167,32 @@ function getArchiveFixtureEvidenceState(
 
 function getArchiveFixtureEvidenceLabel(state: ArchiveIntakeUiState): string {
   if (state === "ready") {
-    return "Синтетические фикстуры replay готовы";
+    return archiveText.syntheticReplayFixturesReady;
   }
   if (state === "partial") {
-    return "Синтетические фикстуры replay загружены частично";
+    return archiveText.syntheticReplayFixturesPartiallyLoaded;
   }
   if (state === "empty") {
-    return "Синтетические фикстуры replay не найдены";
+    return archiveText.noSyntheticReplayFixturesFound;
   }
   if (state === "denied") {
-    return "Доступ к синтетическим фикстурам replay закрыт";
+    return archiveText.accessSyntheticReplayFixturesDenied;
   }
   if (state === "error") {
-    return "Синтетические фикстуры replay недоступны";
+    return archiveText.syntheticReplayFixturesUnavailable;
   }
 
-  return "Загружаем синтетические фикстуры replay";
+  return archiveText.loadingSyntheticReplayFixtures;
 }
 
 function formatArchiveFixtureState(state: ArchiveIntakeUiState): string {
   const labels: Record<ArchiveIntakeUiState, string> = {
-    denied: "доступ закрыт",
-    empty: "пусто",
-    error: "ошибка",
-    loading: "загрузка",
-    partial: "частично",
-    ready: "готово"
+    denied: commonText.accessDenied,
+    empty: commonText.empty,
+    error: commonText.errorLowercase,
+    loading: commonText.loading,
+    partial: commonText.partial,
+    ready: commonText.readyLowercase
   };
 
   return labels[state];
@@ -200,32 +204,34 @@ function getArchiveFixtureEvidenceCopy(
   apiError?: string
 ): string {
   if (state === "ready" || state === "partial") {
-    return "Материализованные сводки фикстур подтверждают совместимость replay архива только по отредактированным синтетическим контрактам.";
+    return archiveText.materializedFixtureSummariesConfirmArchive;
   }
   if (state === "empty") {
-    return "Материализованная модель чтения не вернула synthetic-сводки для этого проекта.";
+    return archiveText.materializedReadModelReturnedNo;
   }
   if (state === "denied") {
     const deniedMessage =
       fixtureState?.state === "denied"
-        ? sanitizeArchiveText(fixtureState.message, "Доступ к фикстуре закрыт")
+        ? sanitizeArchiveText(fixtureState.message, commonText.fixtureAccessDenied)
         : undefined;
-    return `${deniedMessage ?? "Доступ к фикстуре закрыт"}. Скоуп проекта и участника остается отредактированным.`;
+    return archiveText.projectActorScopesRemainRedacted(
+      deniedMessage ?? commonText.fixtureAccessDenied
+    );
   }
   if (state === "error") {
     const message =
       fixtureState?.state === "error"
-        ? sanitizeArchiveText(fixtureState.message, "Чтение фикстуры завершилось ошибкой")
+        ? sanitizeArchiveText(fixtureState.message, archiveText.couldntReadTheFixture)
         : undefined;
     return (
       message ??
       (apiError?.toLowerCase().includes("fetch")
-        ? "Чтение фикстуры недоступно из-за сети."
-        : "Чтение фикстуры завершилось ошибкой.")
+        ? archiveText.networkErrorPreventedFixtureFrom
+        : archiveText.couldntReadTheFixtureLabel)
     );
   }
 
-  return "Ждем ограниченную материализованную модель чтения перед показом доказательств replay архива.";
+  return archiveText.archiveReplayEvidenceWillAppear;
 }
 
 function getArchiveFixtureEvidenceSummary(
@@ -237,23 +243,25 @@ function getArchiveFixtureEvidenceSummary(
       fixtures:
         fixtureState?.state === "error" || fixtureState?.state === "denied"
           ? formatArchiveFixtureState(fixtureState.state)
-          : "ожидаем",
-      digests: "дайджест ожидается",
-      entries: "ожидаем",
-      attempts: "ожидаем",
-      readOnly: "режим чтения ожидается",
-      payload: "скрыты",
-      bounds: "фикстуры ожидаются"
+          : archiveText.pending,
+      digests: archiveText.digestPending,
+      entries: archiveText.pending,
+      attempts: archiveText.pending,
+      readOnly: archiveText.readModePending,
+      payload: archiveText.hidden,
+      bounds: archiveText.fixturesPending
     };
   }
 
   return {
-    fixtures: `${data.summary.materializedRecordCount} фикстур`,
-    digests: `${getArchiveFixtureDigestCount(data)} дайджест`,
-    entries: `${data.summary.supportedFiles} поддержано / ${data.summary.ignoredFiles} проигнорировано`,
-    attempts: `${data.summary.attemptGroups} групп попыток`,
+    fixtures: archiveText.fixtures(data.summary.materializedRecordCount),
+    digests: archiveText.digests(getArchiveFixtureDigestCount(data)),
+    entries: archiveText.supportedIgnored(data.summary.supportedFiles, data.summary.ignoredFiles),
+    attempts: archiveText.attemptGroups(data.summary.attemptGroups),
     readOnly:
-      data.summary.readOnly && !data.summary.mutation ? "только чтение" : "мутации недоступны",
+      data.summary.readOnly && !data.summary.mutation
+        ? commonText.readOnlyLowercase
+        : archiveText.changesUnavailable,
     payload:
       data.summary.rawArchivePayloadsIncluded ||
       data.summary.manifestEntriesIncluded ||
@@ -262,9 +270,9 @@ function getArchiveFixtureEvidenceSummary(
       data.summary.storageRefsIncluded ||
       data.summary.signedUrlsIncluded ||
       data.summary.tokensIncluded
-        ? "отредактированы"
-        : "не включены",
-    bounds: `${data.page.returned} из ${data.page.total}, лимит ${data.page.limit}`
+        ? archiveText.redacted
+        : archiveText.notIncluded,
+    bounds: archiveText.ofLimit(data.page.returned, data.page.total, data.page.limit)
   };
 }
 
@@ -278,17 +286,21 @@ function getArchiveFixtureCards(
   return data.items
     .slice(0, Math.max(0, Math.min(data.page.limit, data.page.returned)))
     .map((fixture) => ({
-      id: sanitizeArchiveText(fixture.materializedRef, "фикстура отредактирована"),
-      name: sanitizeArchiveText(fixture.name, "фикстура отредактирована"),
-      scenario: sanitizeArchiveText(fixture.scenario, "сценарий отредактирован"),
-      digest: sanitizeArchiveText(fixture.recordDigest, "дайджест отредактирован"),
-      expected: `${fixture.evidence.supportedFiles} поддержано, ${fixture.evidence.attachmentFiles} вложений, ${fixture.evidence.parseErrors} ошибок парсинга`,
+      id: sanitizeArchiveText(fixture.materializedRef, archiveText.fixtureRedacted),
+      name: sanitizeArchiveText(fixture.name, archiveText.fixtureRedacted),
+      scenario: sanitizeArchiveText(fixture.scenario, archiveText.scenarioRedacted),
+      digest: sanitizeArchiveText(fixture.recordDigest, archiveText.digestRedacted),
+      expected: archiveText.supportedAttachmentsParsingErrors(
+        fixture.evidence.supportedFiles,
+        fixture.evidence.attachmentFiles,
+        fixture.evidence.parseErrors
+      ),
       replay: [
-        fixture.evidence.deterministic ? "детерминировано" : "не детерминировано",
-        fixture.evidence.retryAware ? "с учетом ретраев" : undefined,
-        fixture.evidence.duplicateAware ? "с учетом дублей" : undefined,
-        fixture.evidence.deniedFixture ? "безопасный denied-path" : undefined,
-        fixture.status === "denied" ? "материализация закрыта" : undefined
+        fixture.evidence.deterministic ? archiveText.deterministic : archiveText.nondeterministic,
+        fixture.evidence.retryAware ? archiveText.accountsForRetries : undefined,
+        fixture.evidence.duplicateAware ? archiveText.accountsForDuplicates : undefined,
+        fixture.evidence.deniedFixture ? archiveText.handlesAccessDenialSafely : undefined,
+        fixture.status === "denied" ? archiveText.materializationDenied : undefined
       ]
         .filter((part): part is string => part !== undefined)
         .join(" / "),
@@ -301,8 +313,8 @@ function getArchiveFixtureCards(
         !fixture.materialization.storageRefsIncluded &&
         !fixture.materialization.signedUrlsIncluded &&
         !fixture.materialization.tokensIncluded
-          ? "материализованная сводка отредактирована"
-          : "исходные данные отредактированы",
+          ? archiveText.materializedSummaryRedacted
+          : archiveText.rawDataRedacted,
       state: archiveFixtureCardState(fixture)
     }));
 }
@@ -339,8 +351,8 @@ function getArchiveWorkerDiagnostics(
     return archiveStatusData.diagnostics.items.map((diagnostic, index) => ({
       id: `archive-read-diagnostic-${index}`,
       label: sanitizeArchiveText(diagnostic.code, "archive.diagnostic"),
-      value: sanitizeArchiveText(diagnostic.severity, "отредактировано"),
-      detail: sanitizeArchiveText(diagnostic.message, "детали диагностики отредактированы"),
+      value: sanitizeArchiveText(diagnostic.severity, archiveText.redactedLowercase),
+      detail: sanitizeArchiveText(diagnostic.message, archiveText.diagnosticDetailsRedacted),
       state: archiveDiagnosticState(diagnostic.severity),
       wip: false
     }));
@@ -351,29 +363,27 @@ function getArchiveWorkerDiagnostics(
       {
         id: "archive-status-read-empty",
         label: "archive.status.read",
-        value: `${archiveStatusData.summary.total} задач`,
+        value: archiveText.jobs(archiveStatusData.summary.total),
         detail:
           archiveStatusData.summary.total === 0
-            ? "Чтение статуса архива подключено и не вернуло задач загрузки архива."
-            : "Чтение статуса архива подключено; на этой странице нет диагностики worker.",
+            ? archiveText.archiveStatusRequestSucceededReturned
+            : archiveText.archiveStatusRequestSucceededPage,
         state: archiveStatusData.page.hasMore ? "waiting" : "ready",
         wip: false
       },
       {
         id: "archive-diagnostics-empty",
         label: "archive.diagnostics.read",
-        value: `${archiveStatusData.diagnostics.page.total} диагностик`,
-        detail:
-          "Страница диагностики worker ограничена, отредактирована и пуста для текущего чтения статуса архива.",
+        value: archiveText.diagnosticEntries(archiveStatusData.diagnostics.page.total),
+        detail: archiveText.workerDiagnosticsPageEmptyArchive,
         state: archiveStatusData.diagnostics.page.hasMore ? "waiting" : "ready",
         wip: false
       },
       {
         id: "archive-status-safety",
         label: "archive.safety",
-        value: "только чтение",
-        detail:
-          "UI статуса архива не показывает исходные данные, локальные пути, ссылки хранения, подписанные ссылки, токены или мутации.",
+        value: commonText.readOnlyLowercase,
+        detail: archiveText.archiveStatusViewHidesRaw,
         state: "ready",
         wip: false
       }
@@ -384,33 +394,32 @@ function getArchiveWorkerDiagnostics(
     {
       id: "archive-receive",
       label: "archive.receive",
-      value: archiveAdvertised ? "API-граница" : "недоступно",
-      detail:
-        "Загрузки архивов принимаются через документированную API-границу; панель показывает только диагностику чтения.",
+      value: archiveAdvertised ? archiveText.apiEndpoint : archiveText.unavailableLowercase,
+      detail: archiveText.documentedApiEndpointAcceptsArchive,
       state: archiveAdvertised && apiReady ? "waiting" : "blocked",
       wip: false
     },
     {
       id: "archive-unpack",
       label: "archive.unpack",
-      value: "только чтение",
-      detail: "Прогресс распаковки worker представлен ограниченной проекцией статуса архива.",
+      value: commonText.readOnlyLowercase,
+      detail: archiveText.archiveStatusViewShowsLimited,
       state: apiReady ? "waiting" : "blocked",
       wip: false
     },
     {
       id: "archive-validate",
       label: "archive.validate",
-      value: "ограничено",
-      detail: "Диагностика валидации ограничена и не показывает исходное содержимое архива.",
+      value: archiveText.limited,
+      detail: archiveText.validationDiagnosticsAreLimitedExclude,
       state: apiReady ? "waiting" : "blocked",
       wip: false
     },
     {
       id: "archive-persist",
       label: "archive.persist",
-      value: "отредактировано",
-      detail: "Диагностика сохранения показывает только безопасные счетчики и метаданные архива.",
+      value: archiveText.redactedLowercase,
+      detail: archiveText.storageDiagnosticsShowOnlySafe,
       state: apiReady ? "waiting" : "blocked",
       wip: false
     }
@@ -448,22 +457,22 @@ function getArchiveIntakeState(
 
 function getArchiveIntakeLabel(state: ArchiveIntakeUiState): string {
   if (state === "ready") {
-    return "Прием архивов запланирован";
+    return archiveText.archiveIntakePlanned;
   }
   if (state === "partial") {
-    return "Прием архивов частично доступен";
+    return archiveText.archiveIntakePartiallyAvailable;
   }
   if (state === "loading") {
-    return "Загрузка приема архивов";
+    return archiveText.loadingArchiveIntakeStatus;
   }
   if (state === "error") {
-    return "Прием архивов недоступен";
+    return archiveText.archiveIntakeUnavailable;
   }
   if (state === "denied") {
-    return "Доступ к приему архивов закрыт";
+    return archiveText.accessArchiveIntakeDenied;
   }
 
-  return "Прием архивов не объявлен";
+  return archiveText.archiveIntakeNotAdvertised;
 }
 
 function getArchiveIntakeCopy(
@@ -472,42 +481,42 @@ function getArchiveIntakeCopy(
   archiveStatus?: ArchiveUploadStatusApiState
 ): string {
   if (state === "ready") {
-    return "Диагностика архива читается из ограниченной проекции статуса; мутации выполняются через документированные границы API и worker.";
+    return archiveText.archiveDiagnosticsComeFromLimited;
   }
   if (state === "partial") {
-    return "Диагностика архива частично доступна: лимиты страниц или задачи с ошибками скрывают дополнительные доказательства чтения.";
+    return archiveText.onlySomeArchiveDiagnosticsAre;
   }
   if (state === "loading") {
-    return "Ожидаем capabilities перед показом готовности приема архивов.";
+    return archiveText.archiveIntakeReadinessWillAppear;
   }
   if (state === "error") {
     const statusMessage =
       archiveStatus?.state === "error"
-        ? sanitizeArchiveText(archiveStatus.message, "Чтение статуса архива завершилось ошибкой")
+        ? sanitizeArchiveText(archiveStatus.message, archiveText.couldntReadArchiveStatus)
         : undefined;
     if (statusMessage !== undefined) {
-      return `${statusMessage}. Локальный контекст capability архива остается видимым.`;
+      return archiveText.localArchiveCapabilityDetailsRemain(statusMessage);
     }
     return error?.toLowerCase().includes("fetch")
-      ? "Диагностика приема архивов offline, пока API-соединение не восстановится."
-      : "Диагностика приема архивов недоступна, потому что API вернул ошибку.";
+      ? archiveText.archiveIntakeDiagnosticsAreOffline
+      : archiveText.archiveIntakeDiagnosticsAreUnavailable;
   }
   if (state === "denied") {
     const deniedMessage =
       archiveStatus?.state === "denied"
-        ? sanitizeArchiveText(archiveStatus.message, "Доступ к статусу архива закрыт")
+        ? sanitizeArchiveText(archiveStatus.message, archiveText.accessArchiveStatusDenied)
         : undefined;
     if (deniedMessage !== undefined) {
-      return `${deniedMessage}. Данные участника и проекта остаются отредактированными.`;
+      return archiveText.actorProjectDetailsRemainRedacted(deniedMessage);
     }
-    return "Диагностика приема архивов скрыта контрактом PermissionDeniedError.";
+    return archiveText.permissiondeniederrorContractHidesArchiveIntake;
   }
 
   if (archiveStatus?.state === "empty") {
-    return "Чтение статуса архива не вернуло задач загрузки архива для этого запуска.";
+    return archiveText.archiveStatusRequestReturnedNo;
   }
 
-  return "Задачи архива не показаны, потому что capabilities не объявляет прием архивов.";
+  return archiveText.archiveJobsAreHiddenBecause;
 }
 
 function getArchiveReadMetadata(
@@ -516,12 +525,12 @@ function getArchiveReadMetadata(
 ): ArchiveReadMetadata {
   if (globallyDenied) {
     return {
-      project: "Скрыто правами",
-      actor: "Скрыто правами",
-      access: "запрещено / отредактировано",
-      launch: "Скрыто правами",
-      readOnly: "запрос чтения заблокирован",
-      bounded: "диагностика скрыта"
+      project: commonText.hiddenByPermissions,
+      actor: commonText.hiddenByPermissions,
+      access: archiveText.deniedRedacted,
+      launch: commonText.hiddenByPermissions,
+      readOnly: archiveText.readRequestBlocked,
+      bounded: archiveText.diagnosticsHidden
     };
   }
 
@@ -533,52 +542,56 @@ function getArchiveReadMetadata(
     const data = archiveStatus.data;
     const scopes = data.access.requiredScopes.map((scope) => sanitizeArchiveText(scope, "scope"));
     return {
-      project: sanitizeArchiveText(data.launch.projectId, "Проект отредактирован"),
-      actor: data.access.actorScoped ? "archive-status-ui" : "все участники",
-      access: `${scopes.join(" + ")} / скоуп проекта / отредактировано`,
-      launch: `${sanitizeArchiveText(data.launch.id, "Запуск отредактирован")} (${sanitizeArchiveText(
+      project: sanitizeArchiveText(data.launch.projectId, archiveText.projectRedacted),
+      actor: data.access.actorScoped ? "archive-status-ui" : archiveText.allActors,
+      access: archiveText.projectScopeRedacted(scopes.join(" + ")),
+      launch: `${sanitizeArchiveText(data.launch.id, archiveText.launchRedacted)} (${sanitizeArchiveText(
         data.launch.status,
-        "статус отредактирован"
+        archiveText.statusRedacted
       )})`,
       readOnly:
         data.access.mutation ||
         data.processing.payloadsAcceptedOnThisEndpoint ||
         data.processing.storesArchivePayload
-          ? "мутации недоступны"
-          : "только чтение; без исходных данных архива и объектов хранения",
-      bounded: `${data.diagnostics.page.returned} из ${data.diagnostics.page.total} диагностик, лимит ${data.diagnostics.page.limit}`
+          ? archiveText.changesUnavailable
+          : archiveText.readOnlyExcludesRawArchive,
+      bounded: archiveText.ofDiagnosticEntriesLimit(
+        data.diagnostics.page.returned,
+        data.diagnostics.page.total,
+        data.diagnostics.page.limit
+      )
     };
   }
 
   if (archiveStatus?.state === "denied") {
     return {
-      project: "Скрыто правами",
-      actor: "Скрыто правами",
-      access: "запрещено / отредактировано",
-      launch: "Скрыто правами",
-      readOnly: "запрос чтения заблокирован",
-      bounded: "диагностика скрыта"
+      project: commonText.hiddenByPermissions,
+      actor: commonText.hiddenByPermissions,
+      access: archiveText.deniedRedacted,
+      launch: commonText.hiddenByPermissions,
+      readOnly: archiveText.readRequestBlocked,
+      bounded: archiveText.diagnosticsHidden
     };
   }
 
   if (archiveStatus?.state === "error") {
     return {
-      project: "Недоступно",
+      project: archiveText.unavailable,
       actor: "archive-status-ui",
-      access: "чтение упало / отредактировано",
-      launch: "Недоступно",
-      readOnly: "запрос чтения завершился ошибкой",
-      bounded: "диагностика недоступна"
+      access: archiveText.readFailedRedacted,
+      launch: archiveText.unavailable,
+      readOnly: archiveText.readRequestFailed,
+      bounded: archiveText.diagnosticsUnavailable
     };
   }
 
   return {
-    project: "Текущий проект",
+    project: commonText.currentProject,
     actor: "archive-status-ui",
-    access: "uploads:read + launches:read / только чтение",
-    launch: "Выбранный запуск",
-    readOnly: "диагностика только для чтения; мутации используют границы API и worker",
-    bounded: "диагностика ожидается"
+    access: archiveText.uploadsReadLaunchesReadRead,
+    launch: commonText.selectedLaunch,
+    readOnly: archiveText.readOnlyDiagnosticsChangesGo,
+    bounded: archiveText.diagnosticsPending
   };
 }
 
@@ -595,12 +608,12 @@ function getArchiveJobReadCards(
   );
 
   return visibleItems.map((item) => ({
-    id: sanitizeArchiveText(item.id, "Upload redacted"),
+    id: sanitizeArchiveText(item.id, archiveText.uploadRedacted),
     status: sanitizeArchiveText(item.status, "status redacted"),
     phase: sanitizeArchiveText(item.phase, "phase redacted"),
     archiveName: sanitizeArchiveText(
       item.archive.name ?? "archive metadata",
-      "Archive name redacted"
+      archiveText.archiveRedacted
     ),
     entries: `${item.archive.supportedFiles}/${item.archive.totalEntries} accepted, ${item.archive.ignoredFiles} ignored`,
     progress: `${Math.round(item.progress)}%`,

@@ -2,7 +2,7 @@ import { buildDefectClusters, buildTestCaseHistoryCompareDecision } from "@testh
 import type { FastifyInstance } from "fastify";
 import type { AppStore } from "../store.js";
 import { readTestCase } from "./testCaseCatalog.js";
-import { automationIds } from "./testCaseAutomations.js";
+import { automationIds } from "../testManagement/caseContent.js";
 import {
   actorIdHeader,
   buildHistoryPoints,

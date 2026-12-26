@@ -1,3 +1,5 @@
+import { commonText } from "./i18n/commonText.js";
+import { workspaceText } from "./i18n/workspaceText.js";
 import type {
   AuthTokenScope,
   DeniedUiModel,
@@ -9,38 +11,39 @@ import type {
 export const M5_DENIED_SURFACES: DeniedUiSurface[] = [
   {
     id: "project",
-    title: "Доступ к проекту закрыт",
-    badge: "Готово",
-    copy: "Метаданные проекта, участники и настройки скрыты, пока права доступа не выданы.",
-    actionLabel: "Запросить доступ"
+    title: workspaceText.projectAccessDenied,
+    badge: commonText.ready,
+    copy: workspaceText.projectMetadataMembersSettingsAre,
+    actionLabel: workspaceText.requestAccess
   },
   {
     id: "launch",
-    title: "Запуски скрыты",
-    badge: "Готово",
-    copy: "Списки запусков, результаты, трассы и служебные сведения не отображаются без доступа.",
-    actionLabel: "Открыть запуск"
+    title: workspaceText.launchesHidden,
+    badge: commonText.ready,
+    copy: workspaceText.launchListsResultsTracesDiagnostics,
+    actionLabel: commonText.openLaunch
   },
   {
     id: "artifact",
-    title: "Вложения закрыты",
-    badge: "Готово",
-    copy: "Имена файлов, ссылки на скачивание и данные хранения остаются недоступны.",
-    actionLabel: "Скачать вложение"
+    title: workspaceText.attachmentsRestricted,
+    badge: commonText.ready,
+    copy: workspaceText.fileNamesDownloadLinksStorage,
+    actionLabel: commonText.downloadAttachment
   },
   {
     id: "mutation",
-    title: "Изменения отключены",
-    badge: "Готово",
-    copy: "Редактирование, загрузка и изменение гейтов недоступны в режиме закрытого доступа.",
-    actionLabel: "Сохранить изменение"
+    title: workspaceText.changesDisabled,
+    badge: commonText.ready,
+    copy: workspaceText.editingUploadingChangingQualityGates,
+    actionLabel: workspaceText.saveChange
   }
 ];
 
 export function getDeniedUiModel(denied: PermissionDeniedError): DeniedUiModel {
   return {
     shape: "PermissionDeniedError",
-    title: denied.reason === "missing_token" ? "Нужна авторизация" : "Доступ закрыт",
+    title:
+      denied.reason === "missing_token" ? workspaceText.signInRequired : workspaceText.accessDenied,
     message: getSafeDeniedMessage(denied),
     reason: formatDeniedReason(denied.reason),
     resource: formatDeniedResource(denied.resource?.type ?? "project"),
@@ -54,50 +57,50 @@ export function getSafeDeniedMessage(denied: PermissionDeniedError): string {
 
 function deniedCopyForReason(reason: PermissionDeniedReason): string {
   if (reason === "missing_token") {
-    return "Для этой рабочей области нет активной авторизованной сессии.";
+    return workspaceText.thereNoActiveSessionWorkspace;
   }
   if (reason === "invalid_token") {
-    return "Текущая авторизация не принята сервисом.";
+    return workspaceText.serviceRejectedCredentials;
   }
   if (reason === "insufficient_scope") {
-    return "Текущие права не позволяют открыть этот раздел.";
+    return workspaceText.youDoNotHavePermission;
   }
   if (reason === "project_access_denied") {
-    return "Доступ к проекту закрыт";
+    return workspaceText.projectAccessDenied;
   }
 
-  return "Доступ закрыт";
+  return workspaceText.accessDenied;
 }
 
 function formatDeniedReason(reason: PermissionDeniedReason): string {
   if (reason === "missing_token") {
-    return "нет авторизованной сессии";
+    return workspaceText.noActiveSession;
   }
   if (reason === "invalid_token") {
-    return "авторизация отклонена";
+    return workspaceText.authenticationFailed;
   }
   if (reason === "insufficient_scope") {
-    return "недостаточно прав";
+    return workspaceText.insufficientPermissions;
   }
   if (reason === "project_access_denied") {
-    return "доступ к проекту закрыт";
+    return workspaceText.projectAccessDeniedLowercase;
   }
 
-  return "доступ закрыт";
+  return commonText.accessDenied;
 }
 
 function formatDeniedResource(resource: string): string {
   if (resource === "project") {
-    return "проект";
+    return workspaceText.project;
   }
   if (resource === "launch") {
-    return "запуск";
+    return commonText.launchOne;
   }
   if (resource === "artifact") {
-    return "вложение";
+    return workspaceText.attachment;
   }
 
-  return "ресурс";
+  return workspaceText.resourceLowercase;
 }
 
 export async function readPermissionDeniedError(

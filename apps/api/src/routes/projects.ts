@@ -1,31 +1,42 @@
 import type { AuthTokenScope, ProjectRole } from "@testhistory/contracts";
-import type { Project, ProjectApiTokenRecord } from "@testhistory/domain";
-import { createSecurityAuditEvent } from "@testhistory/domain";
-import type { FastifyInstance, FastifyRequest } from "fastify";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { Project } from "@testhistory/domain";
+import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
+import { randomUUID } from "node:crypto";
 import type { AppStore } from "../store.js";
 import { toPersistentProject } from "../storeMappers.js";
 import { authenticateUser } from "./auth.js";
 import {
+  actorIdHeader,
+  authorizeProjectScope,
   authorizeProjectVisibilityRead,
   hasProjectAuthSignals,
+  parseBearerToken,
+  parseHeaderList,
+  principalMembership,
   requiresProjectAuth
 } from "./project-auth.js";
 import {
-  appendStoreSecurityAuditEvents,
-  buildRoleChangedEvents,
   defaultProjectArtifactRetentionSettings,
   getProjectAccessSettings,
-  serializeApiToken,
   serializeProjectAccessSettings,
   serializeProjectArtifactSettings,
-  validateAccessSettingsPatch,
-  validateApiTokenCreateRequest,
-  validateArtifactSettingsPatch,
+  serializeProjectSummary,
   type AccessSettingsPatch,
   type ApiTokenCreateRequest,
   type ArtifactSettingsPatch
 } from "./projectSettings.js";
+import {
+  patchProjectAccess,
+  patchProjectArtifacts,
+  createProjectToken,
+  revokeProjectToken
+} from "./projectSettingsMutations.js";
+import {
+  type ProjectChange,
+  readProjectSettings,
+  recoverUnconfirmedProjects,
+  writeProjectSettings
+} from "./projectSettingsWrite.js";
 
 const settingsReadScope: AuthTokenScope = "settings:read";
 const settingsWriteScope: AuthTokenScope = "settings:write";
@@ -41,6 +52,7 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
       }
     },
     async (request, reply) => {
+      if (store.unconfirmedProjectIds.size) await recoverUnconfirmedProjects(store);
       const projects = Array.from(store.projects.values());
       if (!hasProjectAuthSignals(request)) {
         if (requiresProjectAuth()) {
@@ -51,12 +63,15 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
             requiredScopes: ["projects:read"]
           });
         }
-        return projects;
+        return projects.map(serializeProjectSummary);
       }
 
-      return projects.filter(
-        (project) => authorizeProjectVisibilityRead(request, project, "projects:read") === undefined
-      );
+      return projects
+        .filter(
+          (project) =>
+            authorizeProjectVisibilityRead(request, project, "projects:read") === undefined
+        )
+        .map(serializeProjectSummary);
     }
   );
 
@@ -128,11 +143,11 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
         artifactRetention: defaultProjectArtifactRetentionSettings(now)
       };
 
-      store.projects.set(project.id, project);
       if (store.driver === "postgres") {
         await store.repositories.projects.save(toPersistentProject(project));
       }
-      return reply.code(201).send(project);
+      store.projects.set(project.id, project);
+      return reply.code(201).send(serializeProjectSummary(project));
     }
   );
 
@@ -154,7 +169,7 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
       }
     },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (project === undefined) {
         return reply.code(404).send({ message: "Project not found" });
       }
@@ -181,6 +196,7 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
           type: "object",
           additionalProperties: false,
           properties: {
+            expectedVersion: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
             attachmentRetentionDays: { type: "integer", minimum: 1, maximum: 3650 },
             cleanupGraceDays: { type: "integer", minimum: 0, maximum: 365 },
             compressRetainedTextArtifacts: { type: "boolean" },
@@ -214,39 +230,15 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
           200: { type: "object", additionalProperties: true },
           400: { type: "object", additionalProperties: true },
           403: { type: "object", additionalProperties: true },
-          404: { type: "object", additionalProperties: true }
+          404: { type: "object", additionalProperties: true },
+          409: { type: "object", additionalProperties: true }
         }
       }
     },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-      const denied = authorizeProjectSettings(request, project, settingsWriteScope, store);
-      if (denied !== undefined) {
-        return reply.code(403).send(denied);
-      }
-
-      const validationError = validateArtifactSettingsPatch(request.body);
-      if (validationError !== undefined) {
-        return reply.code(400).send({ message: validationError });
-      }
-
-      const now = new Date().toISOString();
-      const current = project.artifactRetention ?? defaultProjectArtifactRetentionSettings(now);
-      project.artifactRetention = {
-        ...current,
-        ...request.body,
-        updatedAt: now
-      };
-      store.projects.set(project.id, project);
-      if (store.driver === "postgres") {
-        await store.repositories.projects.save(toPersistentProject(project));
-      }
-
-      return serializeProjectArtifactSettings(project);
-    }
+    (request, reply) =>
+      changeSettings(store, request, reply, (project) =>
+        patchProjectArtifacts(project, request.body)
+      )
   );
 
   app.get<{ Params: { projectId: string } }>(
@@ -267,7 +259,7 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
       }
     },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (project === undefined) {
         return reply.code(404).send({ message: "Project not found" });
       }
@@ -294,6 +286,7 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
           type: "object",
           additionalProperties: false,
           properties: {
+            expectedVersion: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
             visibility: { type: "string", enum: ["private", "internal", "public-demo"] },
             memberships: { type: "array", items: { type: "object", additionalProperties: true } },
             visibilityPolicies: {
@@ -314,49 +307,15 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
           200: { type: "object", additionalProperties: true },
           400: { type: "object", additionalProperties: true },
           403: { type: "object", additionalProperties: true },
-          404: { type: "object", additionalProperties: true }
+          404: { type: "object", additionalProperties: true },
+          409: { type: "object", additionalProperties: true }
         }
       }
     },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-      const denied = authorizeProjectSettings(request, project, settingsWriteScope, store);
-      if (denied !== undefined) {
-        return reply.code(403).send(denied);
-      }
-
-      const validationError = validateAccessSettingsPatch(request.body);
-      if (validationError !== undefined) {
-        return reply.code(400).send({ message: validationError, redacted: true });
-      }
-
-      const now = new Date().toISOString();
-      const current = getProjectAccessSettings(project, now);
-      const roleChangedEvents = buildRoleChangedEvents({
-        actorId: getActorId(request),
-        nextMemberships: request.body.memberships,
-        now,
-        previousMemberships: current.memberships,
-        projectId: project.id,
-        route: "/api/v1/projects/:projectId/settings/access"
-      });
-      project.accessSettings = {
-        ...current,
-        ...request.body,
-        apiTokens: current.apiTokens,
-        updatedAt: now
-      };
-      store.projects.set(project.id, project);
-      if (store.driver === "postgres") {
-        await store.repositories.projects.save(toPersistentProject(project));
-      }
-      await appendStoreSecurityAuditEvents(store, roleChangedEvents);
-
-      return serializeProjectAccessSettings(project);
-    }
+    (request, reply) =>
+      changeSettings(store, request, reply, (project) =>
+        patchProjectAccess(project, request.body, actorIdHeader(request) ?? "system")
+      )
   );
 
   app.post<{ Params: { projectId: string }; Body: ApiTokenCreateRequest }>(
@@ -388,78 +347,10 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
         }
       }
     },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-      const denied = authorizeProjectSettings(request, project, settingsWriteScope, store);
-      if (denied !== undefined) {
-        return reply.code(403).send(denied);
-      }
-
-      const validationError = validateApiTokenCreateRequest(request.body);
-      if (validationError !== undefined) {
-        return reply.code(400).send({ message: validationError, redacted: true });
-      }
-
-      const now = new Date().toISOString();
-      const current = getProjectAccessSettings(project, now);
-      const prefix = `th_live_${randomBytes(4).toString("hex")}`;
-      const secret = `${prefix}_${randomBytes(24).toString("base64url")}`;
-      const token: ProjectApiTokenRecord = {
-        createdAt: now,
-        createdBy: getActorId(request),
-        fingerprint: createHash("sha256").update(secret).digest("hex").slice(0, 16),
-        id: crypto.randomUUID(),
-        name: request.body.name.trim(),
-        ownerSubject: request.body.ownerSubject.trim(),
-        prefix,
-        scopes: request.body.scopes,
-        secretHash: hashApiTokenSecret(secret),
-        status: "active",
-        updatedAt: now,
-        ...(request.body.expiresAt !== undefined ? { expiresAt: request.body.expiresAt } : {})
-      };
-      project.accessSettings = {
-        ...current,
-        apiTokens: [token, ...current.apiTokens],
-        updatedAt: now
-      };
-      store.projects.set(project.id, project);
-      if (store.driver === "postgres") {
-        await store.repositories.projects.save(toPersistentProject(project));
-      }
-      await appendStoreSecurityAuditEvents(store, [
-        createSecurityAuditEvent({
-          actor: { type: "actor", actorId: getActorId(request) },
-          metadata: {
-            fingerprint: token.fingerprint,
-            ownerSubject: token.ownerSubject,
-            prefix: token.prefix,
-            scopes: token.scopes,
-            status: token.status
-          },
-          occurredAt: now,
-          outcome: "allowed",
-          projectId: project.id,
-          request: {
-            method: "POST",
-            route: "/api/v1/projects/:projectId/settings/access/tokens"
-          },
-          resource: { type: "api-token", id: token.id, name: token.name },
-          type: "auth.token.created"
-        })
-      ]);
-
-      return reply.code(201).send({
-        kind: "project-api-token-created",
-        projectId: project.id,
-        token: serializeApiToken(token),
-        secret,
-        secretShownOnce: true
-      });
-    }
+    (request, reply) =>
+      changeSettings(store, request, reply, (project) =>
+        createProjectToken(project, request.body, actorIdHeader(request) ?? "system")
+      )
   );
 
   app.delete<{ Params: { projectId: string; tokenId: string } }>(
@@ -479,72 +370,23 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
         }
       }
     },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) {
-        return reply.code(404).send({ message: "Project not found" });
-      }
-      const denied = authorizeProjectSettings(request, project, settingsWriteScope, store);
-      if (denied !== undefined) {
-        return reply.code(403).send(denied);
-      }
-
-      const now = new Date().toISOString();
-      const current = getProjectAccessSettings(project, now);
-      const token = current.apiTokens.find((item) => item.id === request.params.tokenId);
-      if (token === undefined) {
-        return reply.code(404).send({ message: "API token not found" });
-      }
-
-      project.accessSettings = {
-        ...current,
-        apiTokens: current.apiTokens.map((item) =>
-          item.id === token.id
-            ? {
-                ...item,
-                revokedAt: now,
-                revokedBy: getActorId(request),
-                status: "revoked",
-                updatedAt: now
-              }
-            : item
-        ),
-        updatedAt: now
-      };
-      store.projects.set(project.id, project);
-      if (store.driver === "postgres") {
-        await store.repositories.projects.save(toPersistentProject(project));
-      }
-
-      const revoked = project.accessSettings.apiTokens.find((item) => item.id === token.id)!;
-      await appendStoreSecurityAuditEvents(store, [
-        createSecurityAuditEvent({
-          actor: { type: "actor", actorId: getActorId(request) },
-          metadata: {
-            fingerprint: revoked.fingerprint,
-            ownerSubject: revoked.ownerSubject,
-            prefix: revoked.prefix,
-            scopes: revoked.scopes,
-            status: revoked.status
-          },
-          occurredAt: now,
-          outcome: "allowed",
-          projectId: project.id,
-          request: {
-            method: "DELETE",
-            route: "/api/v1/projects/:projectId/settings/access/tokens/:tokenId"
-          },
-          resource: { type: "api-token", id: revoked.id, name: revoked.name },
-          type: "auth.token.revoked"
-        })
-      ]);
-      return {
-        kind: "project-api-token-revoked",
-        projectId: project.id,
-        token: serializeApiToken(revoked)
-      };
-    }
+    (request, reply) =>
+      changeSettings(store, request, reply, (project) =>
+        revokeProjectToken(project, request.params.tokenId, actorIdHeader(request) ?? "system")
+      )
   );
+}
+
+function changeSettings(
+  store: AppStore,
+  request: FastifyRequest<{ Params: { projectId: string } }>,
+  reply: FastifyReply,
+  apply: (project: Project) => ProjectChange
+) {
+  return writeProjectSettings(store, request.params.projectId, reply, (project) => {
+    const denied = authorizeProjectSettings(request, project, settingsWriteScope, store);
+    return denied ? { status: 403, body: denied } : apply(project);
+  });
 }
 
 function authorizeProjectSettings(
@@ -554,101 +396,43 @@ function authorizeProjectSettings(
   store: AppStore
 ) {
   const principal = authenticateUser(request, store);
-  if (principal?.user.role === "admin") {
-    return undefined;
-  }
-
-  const bearerToken = parseBearerToken(request.headers.authorization);
-  if (bearerToken !== undefined) {
-    const now = new Date().toISOString();
-    const settings = getProjectAccessSettings(project, now);
-    const token = settings.apiTokens.find(
-      (item) => item.secretHash === hashApiTokenSecret(bearerToken)
-    );
-    if (token === undefined) {
+  if (principal?.method === "session" && principal.user.role === "admin") return;
+  if (principal === undefined) {
+    if (parseBearerToken(request.headers.authorization) !== undefined) {
+      return authorizeProjectScope(request, project, requiredScope);
+    }
+    const scopes = parseHeaderList(request.headers["x-testhistory-scopes"]);
+    const projects = parseHeaderList(request.headers["x-testhistory-project-scope"]);
+    if (
+      !scopes.includes(requiredScope) ||
+      (!projects.includes(project.id) && !projects.includes("*"))
+    ) {
       return {
         error: "PermissionDeniedError",
-        message: "API token is invalid",
+        message: !scopes.includes(requiredScope)
+          ? `Missing required ${requiredScope} scope`
+          : "Actor is not allowed to manage settings for this project",
         projectId: project.id,
         redacted: true,
         requiredScopes: [requiredScope]
       };
     }
-    if (token.status !== "active" || (token.expiresAt !== undefined && token.expiresAt <= now)) {
-      return {
-        error: "PermissionDeniedError",
-        message: "API token is not active",
-        projectId: project.id,
-        redacted: true,
-        requiredScopes: [requiredScope]
-      };
-    }
-    if (!token.scopes.includes(requiredScope)) {
-      return {
-        error: "PermissionDeniedError",
-        message: `Missing required ${requiredScope} scope`,
-        projectId: project.id,
-        redacted: true,
-        requiredScopes: [requiredScope]
-      };
-    }
-
-    project.accessSettings = {
-      ...settings,
-      apiTokens: settings.apiTokens.map((item) =>
-        item.id === token.id ? { ...item, lastUsedAt: now, updatedAt: now } : item
-      ),
-      updatedAt: settings.updatedAt
-    };
-    return undefined;
   }
 
-  const projectId = project.id;
-  const scopes = parseHeaderList(request.headers["x-testhistory-scopes"]);
-  const projectScopes = parseHeaderList(request.headers["x-testhistory-project-scope"]);
-  if (!scopes.includes(requiredScope)) {
-    return {
-      error: "PermissionDeniedError",
-      message: `Missing required ${requiredScope} scope`,
-      projectId,
-      redacted: true,
-      requiredScopes: [requiredScope]
-    };
-  }
-  if (!projectScopes.includes(projectId) && !projectScopes.includes("*")) {
-    return {
-      error: "PermissionDeniedError",
-      message: "Actor is not allowed to manage settings for this project",
-      projectId,
-      redacted: true,
-      requiredScopes: [requiredScope]
-    };
-  }
-
-  const actorId = getActorId(request);
-  const roleDenial = authorizeProjectSettingsRole(project, actorId, requiredScope);
-  if (roleDenial !== undefined) {
-    return roleDenial;
-  }
-
-  return undefined;
-}
-
-function authorizeProjectSettingsRole(
-  project: Project,
-  actorId: string,
-  requiredScope: AuthTokenScope
-) {
-  const now = new Date().toISOString();
-  const settings = getProjectAccessSettings(project, now);
   const allowedRoles =
     requiredScope === settingsWriteScope ? settingsWriteRoles : settingsReadRoles;
-  const membership = settings.memberships.find(
-    (item) => item.subject === actorId && item.status === "active"
-  );
-  if (membership !== undefined && allowedRoles.includes(membership.role)) {
-    return undefined;
-  }
+  const membership =
+    principal?.method === "session"
+      ? principalMembership(project, principal.user.id, principal.user.email)
+      : getProjectAccessSettings(project, project.createdAt).memberships.find(
+          (item) => item.subject === actorIdHeader(request) && item.status === "active"
+        );
+  if (
+    membership &&
+    allowedRoles.includes(membership.role) &&
+    principal?.method !== "personal-token"
+  )
+    return;
 
   return {
     error: "PermissionDeniedError",
@@ -661,37 +445,4 @@ function authorizeProjectSettingsRole(
     requiredRoles: [...allowedRoles],
     requiredScopes: [requiredScope]
   };
-}
-
-function parseHeaderList(value: FastifyRequest["headers"][string]): string[] {
-  if (Array.isArray(value)) {
-    return value.flatMap((item) => parseHeaderList(item));
-  }
-  if (typeof value !== "string") {
-    return [];
-  }
-
-  return value
-    .split(/[,\s]+/)
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-}
-
-function parseBearerToken(value: FastifyRequest["headers"]["authorization"]): string | undefined {
-  if (Array.isArray(value)) {
-    return parseBearerToken(value[0]);
-  }
-  if (typeof value !== "string") {
-    return undefined;
-  }
-  const match = /^Bearer\s+(.+)$/i.exec(value.trim());
-  return match?.[1];
-}
-
-function getActorId(request: FastifyRequest): string {
-  return parseHeaderList(request.headers["x-testhistory-actor-id"])[0] ?? "system";
-}
-
-function hashApiTokenSecret(secret: string): string {
-  return `sha256:${createHash("sha256").update(secret).digest("hex")}`;
 }

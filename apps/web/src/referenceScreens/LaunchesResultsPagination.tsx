@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { locale } from "../i18n/language.js";
+import { resultText } from "../i18n/resultText.js";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { LaunchResultPage } from "../m1Workspace.js";
@@ -29,11 +33,11 @@ export function LaunchesResultsPagination({
   const nextDisabled = loading || !page.hasMore || onPageIndexChange === undefined;
 
   return (
-    <nav className="launches-results-pagination" aria-label="Страницы результатов тестов">
+    <nav className="launches-results-pagination" aria-label={resultText.testResultPages}>
       <label className="launches-results-pagination-size">
-        <span>На странице</span>
+        <span>{commonText.perPage}</span>
         <select
-          aria-label="Результатов на странице"
+          aria-label={resultText.resultsPerPage}
           disabled={loading || onPageSizeChange === undefined}
           value={pageSize}
           onChange={(event) => onPageSizeChange?.(Number(event.target.value))}
@@ -46,23 +50,23 @@ export function LaunchesResultsPagination({
         </select>
       </label>
       <span className="launches-results-pagination-range" aria-live="polite">
-        {first.toLocaleString("ru-RU")}–{last.toLocaleString("ru-RU")} из{" "}
-        {page.total.toLocaleString("ru-RU")}
+        {first.toLocaleString(locale)}–{last.toLocaleString(locale)} {commonText.of}{" "}
+        {page.total.toLocaleString(locale)}
       </span>
       <span className="launches-results-pagination-actions">
         <button
-          aria-label="Предыдущая страница результатов"
+          aria-label={resultText.previousPageOfResults}
           disabled={previousDisabled}
-          title="Предыдущая страница"
+          title={launchCommonText.previousPage}
           type="button"
           onClick={() => onPageIndexChange?.(pageIndex - 1)}
         >
           <ChevronLeft aria-hidden="true" size={17} />
         </button>
         <button
-          aria-label="Следующая страница результатов"
+          aria-label={resultText.nextPageOfResults}
           disabled={nextDisabled}
-          title="Следующая страница"
+          title={launchCommonText.nextPage}
           type="button"
           onClick={() => onPageIndexChange?.(pageIndex + 1)}
         >

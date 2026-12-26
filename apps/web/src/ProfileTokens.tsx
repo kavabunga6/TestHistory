@@ -1,104 +1,93 @@
+import { accountText } from "./i18n/accountText.js";
+import { commonText } from "./i18n/commonText.js";
 import { Copy, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import {
-  createPersonalToken,
-  loadPersonalTokens,
-  personalTokenStatus,
-  revokePersonalToken,
-  type PersonalApiToken
-} from "./auth.js";
+import { personalTokenStatus, type PersonalApiToken } from "./auth.js";
 import { copyText } from "./copyText.js";
 import { formatSettingsDate } from "./referenceScreens/ProjectSettingsReferenceCommon.js";
-import { toUserErrorMessage, UserFacingRequestError } from "./userFacingErrors.js";
 import type { ProfileActions } from "./ProfileDialog.js";
-import { useAccountList } from "./useAccountList.js";
+import { usePersonalTokens } from "./usePersonalTokens.js";
 import "./ProfileTokens.css";
 
-type TokenAction =
-  | { kind: "create" }
-  | { kind: "revoke"; token: PersonalApiToken }
-  | { kind: "created"; secret: string };
+type TokenAction = { kind: "create" } | { kind: "revoke"; token: PersonalApiToken };
 
-export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileActions) {
-  const {
-    items: tokens,
-    setItems: setTokens,
-    placeholder,
-    invalidate
-  } = useAccountList(loadPersonalTokens, onUnauthorized);
+export function ProfileTokens({ busy: profileBusy, onBusyChange, onUnauthorized }: ProfileActions) {
+  const personal = usePersonalTokens({ onBusyChange, onUnauthorized });
+  const { items: tokens, error, setError, secret, loadError, reload } = personal;
+  const busy = profileBusy || personal.busy;
   const [action, setAction] = useState<TokenAction>();
-  const [error, setError] = useState("");
 
   function changeAction(next?: TokenAction) {
     setAction(next);
     setError("");
   }
 
-  async function mutate(submit: () => Promise<void>) {
-    if (busy) return;
-    setError("");
-    onBusyChange(true);
-    try {
-      await submit();
-      window.dispatchEvent(new Event("testhistory-personal-tokens-changed"));
-    } catch (cause) {
-      if (cause instanceof UserFacingRequestError && cause.status === 401) return onUnauthorized();
-      if (cause instanceof UserFacingRequestError && cause.kind !== "http") {
-        // A lost response can mean a token was issued without delivering the secret.
-        changeAction();
-        invalidate(
-          "Сервер не подтвердил операцию. Обновите список. Если токен создан, но вы не получили его значение, отзовите его."
-        );
-        return;
-      }
-      setError(toUserErrorMessage(cause, "Не удалось изменить список токенов."));
-    } finally {
-      onBusyChange(false);
-    }
-  }
-
-  function create(event: FormEvent<HTMLFormElement>) {
+  async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const name = String(form.get("name") ?? "").trim();
-    if (!name) return setError("Укажите название токена.");
+    if (!name) return setError(accountText.enterATokenName);
     const until = String(form.get("expiresAt") ?? "");
     const expiresAt = until ? new Date(until) : undefined;
     if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now())) {
-      return setError("Укажите дату и время в будущем.");
+      return setError(accountText.enterFutureDateTime);
     }
-    void mutate(async () => {
-      const { token, secret } = await createPersonalToken({
+    if (
+      await personal.create({
         name,
         scopes: ["profile:read", ...form.getAll("scope").map(String)],
         ...(expiresAt && { expiresAt: expiresAt.toISOString() })
-      });
-      setTokens((items) => [token, ...(items ?? [])]);
-      changeAction({ kind: "created", secret });
-    });
-  }
-
-  function revoke(id: string) {
-    void mutate(async () => {
-      const revoked = await revokePersonalToken(id);
-      setTokens((items) => items?.map((item) => (item.id === id ? revoked : item)));
+      })
+    )
       changeAction();
-    });
   }
 
-  if (!tokens) return <div className="account-panel">{placeholder}</div>;
+  async function revoke(id: string) {
+    if (!busy && (await personal.revoke(id))) changeAction();
+  }
 
-  if (action?.kind === "created") {
-    return <TokenSecret secret={action.secret} onDone={() => changeAction()} />;
+  if (!tokens) {
+    return (
+      <div className="account-panel">
+        {loadError ? (
+          <>
+            <p role="alert" className="account-error">
+              {loadError}
+            </p>
+            <div>
+              <button
+                type="button"
+                className="account-button"
+                onClick={() => {
+                  changeAction();
+                  reload();
+                }}
+              >
+                {commonText.refreshList}
+              </button>
+            </div>
+          </>
+        ) : (
+          <p role="status" className="account-note">
+            {commonText.loadingProgress}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (secret) {
+    return <TokenSecret secret={secret.value} onDone={personal.dismiss} />;
   }
 
   if (action?.kind === "create") {
     return (
-      <form className="account-panel profile-tokens" onSubmit={create}>
-        <h3 className="account-section-title">Новый токен</h3>
+      <form className="account-panel profile-tokens" onSubmit={(event) => void create(event)}>
+        <h3 className="account-section-title">{accountText.newToken}</h3>
         <div className="profile-tokens__fields">
           <label className="account-field">
-            Название
+            {commonText.title}
             <input
               autoFocus
               autoComplete="off"
@@ -109,24 +98,24 @@ export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileAct
             />
           </label>
           <label className="account-field">
-            Действует до
+            {accountText.expires}
             <input type="datetime-local" name="expiresAt" disabled={busy} />
           </label>
-          <p className="account-note">Оставьте дату пустой, чтобы создать бессрочный токен.</p>
+          <p className="account-note">{accountText.leaveDateBlankCreateToken}</p>
         </div>
         <fieldset className="profile-tokens__scopes" disabled={busy}>
-          <legend>Права доступа</legend>
+          <legend>{commonText.accessPermissions}</legend>
           <label>
             <input type="checkbox" checked readOnly disabled />
-            Просмотр профиля
+            {accountText.viewProfile}
           </label>
           <label>
             <input type="checkbox" name="scope" value="tokens:read" />
-            Просмотр списка токенов
+            {accountText.listTokens}
           </label>
           <label>
             <input type="checkbox" name="scope" value="tokens:write" />
-            Создание и отзыв токенов
+            {accountText.createAndRevokeTokens}
           </label>
         </fieldset>
         {error && (
@@ -141,10 +130,10 @@ export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileAct
             disabled={busy}
             onClick={() => changeAction()}
           >
-            Отмена
+            {commonText.cancel}
           </button>
           <button type="submit" className="account-button primary" disabled={busy}>
-            {busy ? "Создаём…" : "Создать"}
+            {busy ? accountText.creating : commonText.create}
           </button>
         </div>
       </form>
@@ -154,10 +143,11 @@ export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileAct
   if (action?.kind === "revoke") {
     return (
       <div className="account-panel profile-tokens">
-        <h3 className="account-section-title">Отозвать токен «{action.token.name}»?</h3>
-        <p className="account-note">
-          Приложения с этим токеном потеряют доступ. Восстановить токен нельзя.
-        </p>
+        <h3 className="account-section-title">
+          {accountText.revokeTokenPrefix}
+          {action.token.name}»?
+        </h3>
+        <p className="account-note">{accountText.appsUsingTokenWillLose}</p>
         {error && (
           <p role="alert" className="account-error">
             {error}
@@ -171,15 +161,15 @@ export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileAct
             disabled={busy}
             onClick={() => changeAction()}
           >
-            Отмена
+            {commonText.cancel}
           </button>
           <button
             type="button"
             className="account-button danger"
             disabled={busy}
-            onClick={() => revoke(action.token.id)}
+            onClick={() => void revoke(action.token.id)}
           >
-            {busy ? "Отзываем…" : "Отозвать"}
+            {busy ? accountText.revoking : accountText.revoke}
           </button>
         </div>
       </div>
@@ -189,16 +179,20 @@ export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileAct
   return (
     <div className="account-panel profile-tokens">
       <div className="profile-tokens__heading">
-        <h3 className="account-section-title">Личные токены ({tokens.length})</h3>
+        <h3 className="account-section-title">
+          {accountText.personalTokenCount}
+          {tokens.length})
+        </h3>
         <button
           type="button"
           className="account-button primary"
+          disabled={busy}
           onClick={() => changeAction({ kind: "create" })}
         >
-          <Plus aria-hidden="true" size={16} /> Создать токен
+          <Plus aria-hidden="true" size={16} /> {commonText.createToken}
         </button>
       </div>
-      {tokens.length === 0 && <p className="account-note">Личных токенов пока нет.</p>}
+      {tokens.length === 0 && <p className="account-note">{accountText.noPersonalTokensMessage}</p>}
       {tokens.map((token) => {
         const status = personalTokenStatus(token);
         const revoked = status === "revoked";
@@ -210,25 +204,30 @@ export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileAct
               <div className="profile-tokens__name">
                 <strong>{token.name}</strong>
                 <span className={active ? "is-active" : undefined}>
-                  {revoked ? "Отозван" : expired ? "Истёк" : "Активен"}
+                  {revoked
+                    ? accountText.revoked
+                    : expired
+                      ? accountText.expired
+                      : commonText.enabled}
                 </span>
               </div>
               <span className="account-note">
-                <code>{token.prefix}…</code> · Создан {formatSettingsDate(token.createdAt)}
+                <code>{token.prefix}…</code> {accountText.created}{" "}
+                {formatSettingsDate(token.createdAt)}
                 {token.lastUsedAt &&
-                  ` · Последнее использование ${formatSettingsDate(token.lastUsedAt)}`}
+                  " " + accountText.lastUsedAt(formatSettingsDate(token.lastUsedAt))}
               </span>
               {revoked ? (
                 token.revokedAt && (
                   <span className="account-note">
-                    Дата отзыва {formatSettingsDate(token.revokedAt)}
+                    {accountText.revokedOn} {formatSettingsDate(token.revokedAt)}
                   </span>
                 )
               ) : (
                 <span className="account-note">
                   {token.expiresAt
-                    ? `Срок действия до ${formatSettingsDate(token.expiresAt)}`
-                    : "Без срока действия"}
+                    ? accountText.expiresWithValue(formatSettingsDate(token.expiresAt))
+                    : accountText.neverExpires}
                 </span>
               )}
               <code className="account-note">{token.scopes.join(", ")}</code>
@@ -237,10 +236,11 @@ export function ProfileTokens({ busy, onBusyChange, onUnauthorized }: ProfileAct
               <button
                 type="button"
                 className="account-button danger"
-                aria-label={`Отозвать токен ${token.name}`}
+                aria-label={accountText.revokeToken(token.name)}
+                disabled={busy}
                 onClick={() => changeAction({ kind: "revoke", token })}
               >
-                Отозвать
+                {accountText.revoke}
               </button>
             )}
           </div>
@@ -262,23 +262,21 @@ function TokenSecret({ secret, onDone }: { secret: string; onDone: () => void })
   }
   return (
     <div className="account-panel profile-tokens">
-      <h3 className="account-section-title">Токен создан</h3>
-      <p className="account-note">
-        Сохраните токен сейчас. После закрытия его нельзя будет посмотреть снова.
-      </p>
+      <h3 className="account-section-title">{accountText.tokenCreated}</h3>
+      <p className="account-note">{accountText.saveTokenNowYouWont}</p>
       <code className="profile-tokens__secret">{secret}</code>
       {copied === false && (
         <p className="account-error" role="alert">
-          Не удалось скопировать. Выделите токен и скопируйте вручную.
+          {accountText.couldntCopyTokenSelectCopy}
         </p>
       )}
       <div className="account-actions">
         <button className="account-button" type="button" autoFocus onClick={() => void copy()}>
           <Copy aria-hidden="true" size={16} />
-          {copied ? "Скопировано" : "Скопировать токен"}
+          {copied ? commonText.copied : accountText.copyToken}
         </button>
         <button className="account-button primary" type="button" onClick={onDone}>
-          Готово
+          {commonText.ready}
         </button>
       </div>
     </div>

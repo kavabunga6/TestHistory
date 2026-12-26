@@ -13,8 +13,9 @@ import type {
   UploadProgressReadModel,
   UploadSessionReadModel
 } from "@testhistory/contracts";
-import type { PersistentUploadJob } from "@testhistory/domain";
+import { ingestionJobs } from "../launchSummary.js";
 import { type AppStore, type Launch, type UploadJob, type UploadSession } from "../store.js";
+export { toUploadJob as toRuntimeUploadJob } from "../storeMappers.js";
 
 import {
   enterpriseArtifactWorkerConcurrency,
@@ -30,7 +31,6 @@ import {
   jsonBatchSyncFileLimit,
   maxArchiveManifestEntries
 } from "./uploadTypes.js";
-import { expireSessionIfNeeded } from "./uploadChunked.js";
 
 export function serializeUploadSession(session: UploadSession): UploadSessionReadModel {
   const files = Array.from(session.files.values()).map((file) => ({
@@ -128,39 +128,26 @@ export function buildLaunchIngestionStatus(
   store: AppStore,
   launch: Launch
 ): LaunchIngestionStatusReadModel {
-  const sessions = Array.from(store.uploadSessions.values())
-    .filter((session) => session.launchId === launch.id)
-    .map(serializeUploadSession);
-  const jobs = Array.from(store.uploadJobs.values())
-    .filter((job) => job.launchId === launch.id)
-    .map(serializeUploadJob);
+  const sessions = Array.from(store.uploadSessions.values()).filter(
+    (session) => session.launchId === launch.id
+  );
+  const jobs = ingestionJobs(store, launch.id);
   const diagnostics = [
-    ...Array.from(store.uploadSessions.values())
-      .filter((session) => session.launchId === launch.id)
-      .flatMap((session) => sessionDiagnostics(session, undefined)),
-    ...Array.from(store.uploadJobs.values())
-      .filter((job) => job.launchId === launch.id)
-      .flatMap(jobDiagnostics)
+    ...sessions.flatMap((session) => sessionDiagnostics(session, undefined)),
+    ...jobs.flatMap(jobDiagnostics)
   ].slice(0, 50);
 
   return {
     launchId: launch.id,
     launchStatus: launch.status,
     progress: aggregateProgress(
-      [
-        ...Array.from(store.uploadSessions.values())
-          .filter((session) => session.launchId === launch.id)
-          .map(sessionProgress),
-        ...Array.from(store.uploadJobs.values())
-          .filter((job) => job.launchId === launch.id)
-          .map(jobProgress)
-      ],
+      [...sessions.map(sessionProgress), ...jobs.map(jobProgress)],
       launch.status === "closed" || launch.status === "archived" || launch.status === "failed"
     ),
     diagnostics,
-    queue: queueWorkerStatus(store, launch.id),
-    sessions,
-    jobs,
+    queue: workerStatus(jobs),
+    sessions: sessions.map(serializeUploadSession),
+    jobs: jobs.map(serializeUploadJob),
     totals: {
       sessions: sessions.length,
       jobs: jobs.length,
@@ -181,22 +168,14 @@ export function buildLaunchIngestionStatus(
 export function buildEnterpriseIngestionReadiness(
   store: AppStore
 ): EnterpriseIngestionReadinessReadModel {
-  for (const session of store.uploadSessions.values()) {
-    expireSessionIfNeeded(session);
-  }
-
-  const queue = queueWorkerStatus(store);
-  const queuedJobs = Array.from(store.uploadJobs.values()).filter((job) => job.status === "queued");
-  const processingJobs = Array.from(store.uploadJobs.values()).filter(
-    (job) => job.status === "processing"
-  );
-  const failedJobs = Array.from(store.uploadJobs.values()).filter((job) => job.status === "failed");
+  const jobs = ingestionJobs(store);
+  const queue = workerStatus(jobs);
+  const { depth, inFlight, deadLetters } = queue.queue;
   const openSessions = Array.from(store.uploadSessions.values()).filter(
     (session) => session.status === "open" || session.status === "completing"
   );
   const backpressureAccepting = queue.backpressure?.accepting ?? true;
-  const status =
-    failedJobs.length > 0 ? "blocked" : backpressureAccepting ? "accepting" : "throttled";
+  const status = deadLetters > 0 ? "blocked" : backpressureAccepting ? "accepting" : "throttled";
   const policy = defaultArtifactPolicy();
   const recommendations = [
     "Use chunked or archive upload for enterprise-scale CI ingestion.",
@@ -210,7 +189,7 @@ export function buildEnterpriseIngestionReadiness(
       `Throttle producers and retry after ${enterpriseBackpressureRetryAfterMs} ms.`
     );
   }
-  if (failedJobs.length > 0) {
+  if (deadLetters > 0) {
     recommendations.unshift("Drain or replay failed ingestion jobs before accepting full load.");
   }
 
@@ -229,23 +208,14 @@ export function buildEnterpriseIngestionReadiness(
     totals: {
       launches: store.launches.size,
       sessions: store.uploadSessions.size,
-      jobs: store.uploadJobs.size,
+      jobs: jobs.length,
       openSessions: openSessions.length,
-      queuedJobs: queuedJobs.length,
-      processingJobs: processingJobs.length,
-      failedJobs: failedJobs.length,
-      receivedFiles: Array.from(store.uploadJobs.values()).reduce(
-        (total, job) => total + job.receivedFiles,
-        0
-      ),
-      importedResults: Array.from(store.uploadJobs.values()).reduce(
-        (total, job) => total + job.importedResults,
-        0
-      ),
-      storedArtifacts: Array.from(store.uploadJobs.values()).reduce(
-        (total, job) => total + job.storedArtifacts,
-        0
-      )
+      queuedJobs: depth,
+      processingJobs: inFlight,
+      failedJobs: deadLetters,
+      receivedFiles: jobs.reduce((total, job) => total + job.receivedFiles, 0),
+      importedResults: jobs.reduce((total, job) => total + job.importedResults, 0),
+      storedArtifacts: jobs.reduce((total, job) => total + job.storedArtifacts, 0)
     },
     uploadModes: {
       jsonBatch: {
@@ -310,24 +280,6 @@ export function serializeUploadJob(job: UploadJob): UploadJobReadModel {
   }
 
   return readModel;
-}
-
-export function toRuntimeUploadJob(job: PersistentUploadJob): UploadJob {
-  return {
-    id: job.id,
-    launchId: job.launchId,
-    status: job.status,
-    receivedFiles: job.receivedFiles,
-    importedResults: job.importedResults,
-    duplicateResults: job.duplicateResults,
-    storedArtifacts: job.storedArtifacts,
-    errors: job.errors,
-    createdAt: job.createdAt,
-    updatedAt: job.updatedAt,
-    ...(job.lease !== undefined ? { lease: job.lease } : {}),
-    ...(job.source !== undefined ? { source: job.source } : {}),
-    ...(job.results !== undefined ? { results: job.results } : {})
-  };
 }
 
 function sessionProgress(session: UploadSession): UploadProgressReadModel {
@@ -399,15 +351,18 @@ function sessionDiagnostics(
       scope: "session",
       severity: "warning",
       code: "upload.session.aborted",
-      message: "Upload session was aborted and buffered chunks were cleared"
+      message: "Upload session was aborted"
     });
   }
   if (session.cleanup !== undefined) {
+    const cleared = session.cleanup.chunksClearedAt !== undefined;
     diagnostics.push({
       scope: "session",
-      severity: "info",
-      code: "upload.session.cleanup",
-      message: `Buffered chunks were cleared after ${session.cleanup.reason}`
+      severity: cleared ? "info" : "warning",
+      code: cleared ? "upload.session.cleanup" : "upload.session.cleanup_pending",
+      message: cleared
+        ? `Buffered chunks were cleared after ${session.cleanup.reason}`
+        : "Buffered chunk cleanup is pending and will be retried"
     });
   }
   for (const file of Array.from(session.files.values()).slice(0, 10)) {
@@ -490,9 +445,10 @@ function jobDiagnostics(job: UploadJob): UploadDiagnosticReadModel[] {
 }
 
 export function queueWorkerStatus(store: AppStore, launchId?: string): QueueWorkerStatusReadModel {
-  const jobs = Array.from(store.uploadJobs.values()).filter(
-    (job) => launchId === undefined || job.launchId === launchId
-  );
+  return workerStatus(ingestionJobs(store, launchId));
+}
+
+function workerStatus(jobs: UploadJob[]): QueueWorkerStatusReadModel {
   const depth = jobs.filter((job) => job.status === "queued").length;
   const inFlight = jobs.filter((job) => job.status === "processing").length;
   const deadLetters = jobs.filter((job) => job.status === "failed").length;
@@ -570,14 +526,6 @@ export function queueWorkerStatus(store: AppStore, launchId?: string): QueueWork
     },
     updatedAt
   };
-}
-
-export function expireLaunchSessions(store: AppStore, launchId: string) {
-  for (const session of store.uploadSessions.values()) {
-    if (session.launchId === launchId) {
-      expireSessionIfNeeded(session);
-    }
-  }
 }
 
 function progressPercent(processed: number, total: number): number {

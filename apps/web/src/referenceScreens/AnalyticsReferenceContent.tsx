@@ -1,3 +1,6 @@
+import { analyticsText } from "../i18n/analyticsText.js";
+import { commonText } from "../i18n/commonText.js";
+import { formatVerdict } from "../resultStatus.js";
 import {
   AlertTriangle,
   BarChart3,
@@ -13,7 +16,6 @@ import {
   buildServerAnalyticsModel,
   excludePrioritySignals,
   formatCount,
-  formatStatus,
   type AnalyticsSignal
 } from "./AnalyticsReferenceModel.js";
 import { useProjectAnalyticsResults } from "./AnalyticsReferenceData.js";
@@ -40,38 +42,41 @@ export function AnalyticsReferenceContent({
 
   return (
     <>
-      <div className="analytics-reference-summary" aria-label="Сводка аналитики">
+      <div className="analytics-reference-summary" aria-label={analyticsText.analyticsSummary}>
         <MetricTile
           icon={<CheckCircle2 size={22} strokeWidth={2} />}
-          label="Успешность"
+          label={commonText.passRate}
           value={model.passRate}
-          note={`${formatCount(model.counts.passed)} пройдено`}
+          note={analyticsText.passed(formatCount(model.counts.passed))}
           tone="passed"
         />
         <MetricTile
           icon={<ShieldAlert size={22} strokeWidth={2} />}
-          label="Неуспешные результаты"
+          label={analyticsText.failedAndBrokenResults}
           value={formatCount(model.openRisks)}
-          note={`${formatCount(model.counts.failed)} провалено, ${formatCount(model.counts.broken)} сломано`}
+          note={analyticsText.failedBroken(
+            formatCount(model.counts.failed),
+            formatCount(model.counts.broken)
+          )}
           tone="failed"
         />
         <MetricTile
           icon={<Clock3 size={22} strokeWidth={2} />}
-          label="Средняя длительность"
+          label={commonText.averageDuration}
           value={model.averageDuration}
-          note={`${formatCount(model.slowCount)} медленных сигналов`}
+          note={analyticsText.slowSignalCount(formatCount(model.slowCount))}
           tone="accent"
         />
         <MetricTile
           icon={<AlertTriangle size={22} strokeWidth={2} />}
-          label="Нестабильные кандидаты"
+          label={analyticsText.potentiallyFlakyTests}
           value={formatCount(model.flakyCount)}
           note={
             serverReady && projectResults.read?.metrics.flakyDataComplete === false
-              ? "Часть истории недоступна"
+              ? analyticsText.someHistoryIsUnavailable
               : model.flakyCount > 0
-                ? "История меняла статус"
-                : "Смены статуса не обнаружены"
+                ? analyticsText.statusChangesFoundTestHistory
+                : analyticsText.noStatusChangesDetected
           }
           tone="broken"
         />
@@ -82,11 +87,11 @@ export function AnalyticsReferenceContent({
       <div className="analytics-reference-grid">
         <section
           className="analytics-reference-panel analytics-reference-status-panel"
-          aria-label="Статусы результатов"
+          aria-label={commonText.resultStatuses}
         >
           <div className="analytics-reference-panel-title">
             <BarChart3 size={18} />
-            <h3>Статусы</h3>
+            <h3>{commonText.statuses}</h3>
           </div>
           <div className="analytics-reference-status-list">
             {model.statusMetrics.map((metric) => (
@@ -112,28 +117,28 @@ export function AnalyticsReferenceContent({
           </div>
         </section>
 
-        <section className="analytics-reference-panel" aria-label="Риск-сигналы">
+        <section className="analytics-reference-panel" aria-label={analyticsText.riskSignals}>
           <div className="analytics-reference-panel-title">
             <ShieldAlert size={18} />
-            <h3>Приоритетные сигналы</h3>
+            <h3>{analyticsText.prioritySignals}</h3>
           </div>
           <SignalPreviewList
-            emptyMessage="Критичных падений в текущем фильтре нет"
+            emptyMessage={analyticsText.noCriticalFailuresMatchCurrent}
             onOpenResult={onOpenResult}
             signals={model.prioritySignals}
           />
         </section>
 
-        <section className="analytics-reference-panel" aria-label="Медленные тесты">
+        <section className="analytics-reference-panel" aria-label={analyticsText.slowTests}>
           <div className="analytics-reference-panel-title">
             <Clock3 size={18} />
-            <h3>Медленные тесты</h3>
+            <h3>{analyticsText.slowTests}</h3>
           </div>
           <SignalPreviewList
             emptyMessage={
               model.slowSignals.length > 0
-                ? "Самые медленные тесты уже показаны среди приоритетных"
-                : "Нет медленных тестов в текущем фильтре"
+                ? analyticsText.slowestTestsAreAlreadyListed
+                : analyticsText.noSlowTestsMatchCurrent
             }
             onOpenResult={onOpenResult}
             signals={distinctSlowSignals}
@@ -141,22 +146,25 @@ export function AnalyticsReferenceContent({
         </section>
       </div>
 
-      <section className="analytics-reference-table-panel" aria-label="Аналитические сигналы">
+      <section
+        className="analytics-reference-table-panel"
+        aria-label={analyticsText.analyticsSignals}
+      >
         <div className="analytics-reference-panel-title">
           <BarChart3 size={18} />
-          <h3>Сигналы</h3>
+          <h3>{analyticsText.signals}</h3>
           <span>
-            Показано {formatCount(model.visibleSignals.length)} из{" "}
+            {commonText.showing} {formatCount(model.visibleSignals.length)} {commonText.of}{" "}
             {formatCount(model.filteredTotal)}
           </span>
         </div>
         <div className="analytics-reference-table" role="table">
           <div className="analytics-reference-table-head" role="row">
-            <span role="columnheader">Тест</span>
-            <span role="columnheader">Статус</span>
-            <span role="columnheader">Набор</span>
-            <span role="columnheader">Владелец</span>
-            <span role="columnheader">Длительность</span>
+            <span role="columnheader">{commonText.test}</span>
+            <span role="columnheader">{commonText.status}</span>
+            <span role="columnheader">{commonText.suite}</span>
+            <span role="columnheader">{commonText.owner}</span>
+            <span role="columnheader">{commonText.duration}</span>
           </div>
           {model.visibleSignals.map((result) => (
             <div className="analytics-reference-signal-row" key={result.id} role="row">
@@ -177,21 +185,27 @@ export function AnalyticsReferenceContent({
                 className={`analytics-reference-status-badge analytics-reference-status-badge--${result.status}`}
                 role="cell"
               >
-                {formatStatus(result.status)}
+                {formatVerdict(result.status)}
               </span>
-              <span data-label="Набор" role="cell" title={result.suite}>
+              <span data-label={commonText.suite} role="cell" title={result.suite}>
                 {result.suite}
               </span>
-              <span data-label="Владелец" role="cell" title={result.owner || "Не назначен"}>
-                {result.owner || "Не назначен"}
+              <span
+                data-label={commonText.owner}
+                role="cell"
+                title={result.owner || commonText.unassigned}
+              >
+                {result.owner || commonText.unassigned}
               </span>
-              <em data-label="Длит." role="cell">
+              <em data-label={commonText.dur} role="cell">
                 {result.duration}
               </em>
             </div>
           ))}
           {model.visibleSignals.length === 0 ? (
-            <p className="analytics-reference-table-empty">Нет сигналов в текущем фильтре</p>
+            <p className="analytics-reference-table-empty">
+              {analyticsText.noSignalsMatchCurrentFilter}
+            </p>
           ) : null}
         </div>
         {serverReady && projectResults.read?.page.hasMore ? (
@@ -201,10 +215,10 @@ export function AnalyticsReferenceContent({
               onClick={projectResults.loadMore}
               type="button"
             >
-              {projectResults.loadingMore ? "Загружаем…" : "Показать ещё"}
+              {projectResults.loadingMore ? commonText.loadingProgress : commonText.showMore}
             </button>
             {projectResults.pageError ? (
-              <span role="alert">Следующую страницу загрузить не удалось. Повторите попытку.</span>
+              <span role="alert">{analyticsText.couldntLoadNextPageTry}</span>
             ) : null}
           </div>
         ) : null}
@@ -237,7 +251,7 @@ function SignalPreviewList({
         <details className="analytics-reference-signal-more">
           <summary>
             <ChevronRight aria-hidden="true" size={14} />
-            Ещё {formatCount(remaining.length)} в этой группе
+            {commonText.more} {formatCount(remaining.length)} {analyticsText.inThisGroup}
           </summary>
           {remaining.map((result) => (
             <SignalRow key={result.id} result={result} onOpenResult={onOpenResult} />
@@ -310,7 +324,7 @@ function SignalRow({
       <em
         className={`analytics-reference-status-badge analytics-reference-status-badge--${result.status}`}
       >
-        {formatStatus(result.status)}
+        {formatVerdict(result.status)}
       </em>
       <small>{result.duration}</small>
     </article>

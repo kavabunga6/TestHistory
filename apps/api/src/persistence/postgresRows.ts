@@ -70,6 +70,16 @@ export type LaunchResultRow = {
   version: number;
 };
 
+export type StartupResultRow = Omit<
+  LaunchResultRow,
+  "id" | "source" | "project_id" | "created_at" | "updated_at" | "deleted_at" | "version"
+>;
+
+export type StartupHistoryRow = Pick<
+  TestCaseHistoryVersionRow,
+  "test_case_id" | "launch_id" | "result_uuid" | "status" | "seen_at" | "history_id"
+>;
+
 export type UploadJobRow = {
   id: string;
   launch_id: string;

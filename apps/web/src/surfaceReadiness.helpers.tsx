@@ -1,15 +1,17 @@
-import React from "react";
+import { readyScreens } from "./testSupport/readyScreens.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ApiState } from "./api.js";
 import type { ProjectSelection } from "./projectSelection.js";
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
 import {
-  demoM1Workspace,
   type LaunchListItem,
   type M1Workspace,
   type ResultStatus,
   type TestResult
 } from "./m1Workspace.js";
-import { TestCaseDetailTabContent, WorkspaceSurface, readyWorkspaceModes } from "./testExports.js";
+import { WorkspaceSurface } from "./WorkspaceSurface.js";
+import { readyWorkspaceModes } from "./workspaceRouting.js";
+import type { TestCaseDetailTab } from "./workspaceRouting.js";
 import { onlineApiState } from "./surfaceReadiness.fixtures.js";
 export const testGlobal = globalThis as typeof globalThis & { localStorage?: Storage };
 
@@ -43,6 +45,7 @@ export function renderWorkspaceSurface(
       : undefined;
   return renderToStaticMarkup(
     <WorkspaceSurface
+      screens={readyScreens}
       apiState={apiState}
       defectRouteId={routeOptions.defectRouteId}
       launchRouteId={launchRouteId}
@@ -78,15 +81,15 @@ export function findLaunchIdForTestResult(
 }
 
 export function renderSelectedCaseTab(
-  tab: Parameters<typeof TestCaseDetailTabContent>[0]["tab"],
+  tab: TestCaseDetailTab,
   apiState: ApiState = onlineApiState,
   workspace: M1Workspace = demoM1Workspace,
   selectedId = workspace.results[0]!.id
 ): string {
-  const result = workspace.results.find((item) => item.id === selectedId) ?? workspace.results[0]!;
-  return renderToStaticMarkup(
-    <TestCaseDetailTabContent apiState={apiState} result={result} tab={tab} />
-  );
+  return renderWorkspaceSurface("case", apiState, workspace, selectedId, 0, {
+    testCaseRouteId: selectedId,
+    testCaseRouteTab: tab
+  });
 }
 
 export function visibleText(markup: string): string {

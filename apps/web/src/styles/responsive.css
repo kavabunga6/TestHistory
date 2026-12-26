@@ -1,0 +1,324 @@
+@media (max-width: 1400px) {
+  .workspace-body {
+    grid-template-columns: 1fr;
+  }
+
+  .runtime-steps,
+  .runtime-timeline.compact .runtime-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .denied-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1020px) {
+  .runtime-steps,
+  .runtime-timeline.compact .runtime-steps,
+  .runtime-grid,
+  .readiness-grid,
+  .retention-summary-grid,
+  .retention-contract-grid,
+  .retention-schedule-grid,
+  .denied-contract,
+  .denied-grid,
+  .history-compare-invariant-scope,
+  .history-compare-invariant-digests,
+  .history-compare-invariant-signals,
+  .archive-read-meta,
+  .archive-diagnostics,
+  .archive-job-row,
+  .archive-fixture-summary,
+  .archive-fixture-card,
+  .retention-schedule-batch,
+  .retention-schedule-diagnostics article {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 820px) {
+  .app-shell,
+  .app-shell--reference {
+    --workspace-page-gutter: 16px;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .app-shell--auth-only {
+    height: auto;
+    min-height: 100dvh;
+    overflow: auto;
+    padding: 12px;
+  }
+
+  .mobile-shell-header {
+    position: relative;
+    z-index: 20;
+    min-width: 0;
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid #d7e1ee;
+    background: #ffffff;
+  }
+
+  .mobile-shell-brand {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 auto;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: #172033;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .mobile-shell-brand:hover strong {
+    color: #275eaa;
+  }
+
+  .mobile-shell-brand__mark {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 7px;
+    background: #113c74;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .mobile-shell-brand strong {
+    font-size: 14px;
+  }
+
+  .mobile-shell-current {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+    margin-left: auto;
+    text-align: right;
+  }
+
+  .mobile-shell-current span {
+    overflow: hidden;
+    color: #748094;
+    font-size: 11px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-shell-current strong {
+    overflow: hidden;
+    color: #172033;
+    font-size: 14px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-shell-menu-button,
+  .sidebar-mobile-close {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border: 1px solid #d7e1ee;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #303642;
+    cursor: pointer;
+  }
+
+  .mobile-shell-menu-button:hover,
+  .sidebar-mobile-close:hover {
+    background: #f8fafc;
+  }
+
+  .mobile-shell-menu-button[aria-expanded="true"] {
+    opacity: 0;
+  }
+
+  .mobile-navigation-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: block;
+    width: 100%;
+    border: 0;
+    background: rgb(15 23 42 / 48%);
+    cursor: pointer;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .sidebar.sidebar--mobile-open {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 101;
+    width: min(320px, calc(100vw - 48px));
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid #24405e;
+    box-shadow: 0 18px 48px rgb(15 23 42 / 28%);
+  }
+
+  .sidebar-mobile-close {
+    margin-left: auto;
+    border-color: #405b7b;
+    background: transparent;
+    color: #d9e5f5;
+  }
+
+  .sidebar-mobile-close:hover {
+    border-color: #7296c2;
+    background: #254363;
+  }
+
+  .sidebar--mobile-open .nav-link {
+    min-height: 44px;
+  }
+
+  .sidebar--mobile-open .sidebar-footer {
+    display: grid;
+  }
+
+  .workspace.reference-workspace-shell {
+    height: 100%;
+  }
+
+  .workspace-body,
+  .workspace-header {
+    padding-left: var(--workspace-page-gutter);
+    padding-right: var(--workspace-page-gutter);
+  }
+
+  .section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .history-compare-scope,
+  .history-compare-list article,
+  .history-compare-audit-records article {
+    grid-template-columns: 1fr;
+  }
+
+  .history-compare-list svg {
+    display: none;
+  }
+
+  .denied-hero {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .denied-hero .denied-pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 560px) {
+  .auth-only-surface {
+    padding: 20px;
+  }
+
+  .mobile-shell-brand strong {
+    display: none;
+  }
+
+  h1 {
+    font-size: 21px;
+  }
+
+  .header-actions,
+  .history-compare-points,
+  .history-compare-scope,
+  .archive-read-meta,
+  .archive-diagnostics,
+  .archive-job-row,
+  .archive-fixture-summary,
+  .archive-fixture-card {
+    grid-template-columns: 1fr;
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
+  .header-actions > * {
+    flex: 1 1 auto;
+  }
+
+  .attachment-viewer,
+  .confirm-delete-backdrop {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .attachment-viewer__dialog,
+  .confirm-delete-dialog,
+  .quarantine-dialog {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: calc(100vh - 24px);
+  }
+
+  .attachment-viewer__header,
+  .confirm-delete-dialog header,
+  .quarantine-dialog header {
+    align-items: flex-start;
+  }
+
+  .attachment-viewer__title p {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .attachment-viewer__actions button,
+  .confirm-delete-secondary,
+  .confirm-delete-danger {
+    min-height: 40px;
+  }
+
+  .quarantine-dialog-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .confirm-delete-dialog footer,
+  .quarantine-dialog footer {
+    flex-wrap: nowrap;
+  }
+
+  .confirm-delete-dialog footer button,
+  .quarantine-dialog footer button {
+    flex: 1 1 0;
+  }
+}

@@ -4,9 +4,9 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { formatLaunchErrorGroupHeading, loadLaunchErrorSummary } from "./LaunchErrorSummaryData.js";
-import { ErrorsTab } from "./LaunchesReferenceTabs.js";
+import { ErrorsTab } from "./LaunchesReferenceErrorsTab.js";
 
 vi.mock("./LaunchErrorSummaryData.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./LaunchErrorSummaryData.js")>()),

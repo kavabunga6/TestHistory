@@ -4,7 +4,8 @@ import {
   assertM1SurfaceContract,
   mapLaunchDetailsToWorkspace
 } from "./m1Workspace.js";
-import { mapApiResult, mapApiSteps } from "./m1WorkspaceMappers.js";
+import { mapApiSteps } from "./m1ResultContent.js";
+import { mapApiResult } from "./m1WorkspaceMappers.js";
 
 describe("m1 workspace mapping", () => {
   it("keeps an exception on the nested step where it occurred", () => {

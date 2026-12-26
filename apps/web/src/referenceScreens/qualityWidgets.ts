@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { qualityText } from "../i18n/qualityText.js";
 import { useBoardWidgets, type BoardWidget, type BoardWidgetConfig } from "./WidgetSettings.js";
 import { projectSlice } from "./qualityMetrics.js";
 import { useProjectLaunchTrends } from "./useProjectLaunchTrend.js";
@@ -6,24 +8,24 @@ type Option = NonNullable<BoardWidget["options"]>[number];
 
 const launchWindow: Option = {
   key: "window",
-  label: "Запуски в выбранных ветках",
+  label: qualityText.launchesOnSelectedBranches,
   initial: "global",
   choices: [
-    ["global", "Как на дашборде"],
-    ["1", "Последний запуск"],
-    ["5", "Последние 5"],
-    ["10", "Последние 10"],
-    ["20", "Последние 20"]
+    ["global", qualityText.useDashboardSetting],
+    ["1", qualityText.latestLaunch],
+    ["5", qualityText.last5],
+    ["10", qualityText.last10],
+    ["20", qualityText.last20]
   ]
 };
 
 const display: Option = {
   key: "display",
-  label: "Формат",
+  label: qualityText.format,
   initial: "count",
   choices: [
-    ["count", "Количество"],
-    ["percent", "Доля, %"]
+    ["count", commonText.count],
+    ["percent", qualityText.share]
   ]
 };
 
@@ -43,52 +45,52 @@ function widget(
 }
 
 const specs = {
-  rate: widget("rate", "Успешность", {
+  rate: widget("rate", commonText.passRate, {
     key: "denominator",
-    label: "Расчёт доли успешных",
+    label: qualityText.passRateCalculation,
     initial: "all",
     choices: [
-      ["all", "Среди всех результатов"],
-      ["executed", "Без пропущенных и неизвестных"]
+      ["all", qualityText.allResults],
+      ["executed", qualityText.excludeSkippedUnknownResults]
     ]
   }),
-  issues: widget("issues", "Сбои", {
+  issues: widget("issues", qualityText.failures, {
     key: "kind",
-    label: "Учитывать результаты",
+    label: qualityText.resultsToInclude,
     initial: "all",
     choices: [
-      ["all", "Проваленные и сломанные"],
-      ["failed", "Только проваленные"],
-      ["broken", "Только сломанные"]
+      ["all", qualityText.failedAndBroken],
+      ["failed", qualityText.failedOnly],
+      ["broken", qualityText.brokenOnly]
     ]
   }),
-  affected: widget("launches", "Запуски со сбоями", display),
-  duration: widget("duration", "Время p95", {
+  affected: widget("launches", qualityText.launchesWithFailures, display),
+  duration: widget("duration", qualityText.p95Duration, {
     key: "measure",
-    label: "Время p95",
+    label: qualityText.p95Duration,
     initial: "latest",
     choices: [
-      ["latest", "В последнем запуске"],
-      ["maximum", "Максимум за период"]
+      ["latest", qualityText.inTheLatestLaunch],
+      ["maximum", qualityText.highestInPeriod]
     ]
   }),
-  chart: widget("chart", "Динамика проекта", {
+  chart: widget("chart", qualityText.projectTrends, {
     key: "metric",
-    label: "Метрика по умолчанию",
+    label: qualityText.defaultMetric,
     initial: "rate",
     choices: [
-      ["rate", "Успешность"],
-      ["issues", "Сбои"],
-      ["duration", "Время p95"]
+      ["rate", commonText.passRate],
+      ["issues", qualityText.failures],
+      ["duration", qualityText.p95Duration]
     ]
   }),
-  distribution: widget("distribution", "Статусы результатов", display),
+  distribution: widget("distribution", commonText.resultStatuses, display),
   queue: widget(
     "queue",
-    "Последние запуски",
+    qualityText.recentLaunches,
     {
       key: "rows",
-      label: "Строк до раскрытия",
+      label: qualityText.rowsBeforeExpanding,
       initial: "5",
       choices: [
         ["3", "3"],
@@ -98,9 +100,9 @@ const specs = {
       ]
     },
     [
-      { key: "branch", label: "Ветка" },
-      { key: "rate", label: "Успешность" },
-      { key: "duration", label: "Время p95" }
+      { key: "branch", label: commonText.branch },
+      { key: "rate", label: commonText.passRate },
+      { key: "duration", label: qualityText.p95Duration }
     ]
   )
 };
@@ -147,13 +149,13 @@ export function useQualityWidgets(projectId: string, branch: string, limit: numb
     const status = base.status === "ready" ? trend.status : base.status;
     const notice =
       status === "denied"
-        ? "Нет доступа к аналитике"
+        ? qualityText.accessToAnalyticsDenied
         : status === "error"
-          ? "Не удалось загрузить данные"
+          ? qualityText.couldntLoadData
           : status !== "ready"
-            ? "Загрузка…"
+            ? qualityText.loading
             : !slice.launches.length
-              ? "Нет результатов за период"
+              ? qualityText.noResultsPeriod
               : null;
     return { config, slice, notice };
   }

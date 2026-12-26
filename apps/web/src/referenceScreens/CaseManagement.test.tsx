@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { demoM1Workspace, type TestCaseHistoryPoint, type TestResult } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
+import { type TestCaseHistoryPoint, type TestResult } from "../m1Workspace.js";
 import { writeCase } from "../workspaceMutations.js";
 import { CaseActions, useCaseManagement, changedCaseFields } from "./CaseManagement.js";
 import { HistoryRail, HistoryTab, RunSummary } from "./CaseRunHistory.js";

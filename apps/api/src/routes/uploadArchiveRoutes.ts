@@ -3,7 +3,7 @@ import { normalizeAllureArchiveManifest } from "@testhistory/allure-parser";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
 import type { FastifyInstance } from "fastify";
 import { summarizeStoredLaunch, type AppStore, type Launch, type UploadJob } from "../store.js";
-import { toPersistentUploadJob } from "../storeMappers.js";
+import { openUpload } from "./uploadOpen.js";
 import { authorizeProjectMutation } from "./project-auth.js";
 
 import {
@@ -287,9 +287,8 @@ export async function registerUploadArchiveRoutes(app: FastifyInstance, store: A
           payloadsAcceptedOnThisEndpoint: false
         }
       };
-      store.uploadJobs.set(job.id, job);
-      if (store.driver === "postgres") {
-        await store.repositories.uploadJobs.save(toPersistentUploadJob(job));
+      if (!(await openUpload(store, { launch, archive: job }))) {
+        return reply.code(409).send({ message: "Launch no longer accepts uploads" });
       }
 
       return reply.code(202).send({

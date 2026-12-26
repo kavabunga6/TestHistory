@@ -1,3 +1,7 @@
+import { commonText } from "../i18n/commonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { locale } from "../i18n/language.js";
+import { resultText } from "../i18n/resultText.js";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -12,7 +16,7 @@ type ScrollState = {
 };
 
 const compactTabLabels: Partial<Record<ResultReportTab, string>> = {
-  history: "История"
+  history: resultText.history
 };
 
 export function ResultTabs({
@@ -173,8 +177,8 @@ export function ResultTabs({
         <button
           className="launches-reference-result-tab-scroll"
           type="button"
-          aria-label="Прокрутить вкладки влево"
-          title="Предыдущие вкладки"
+          aria-label={launchCommonText.scrollTabsLeft}
+          title={resultText.previousTabs}
           disabled={scrollState.atStart}
           onClick={() => scrollTabs(-1)}
         >
@@ -183,7 +187,7 @@ export function ResultTabs({
       ) : null}
       <nav
         className="launches-reference-result-tabs"
-        aria-label="Вкладки результата теста"
+        aria-label={resultText.testResultTabs}
         ref={tabsRef}
         onScroll={updateScrollState}
       >
@@ -204,12 +208,14 @@ export function ResultTabs({
                 disabled={disabled}
                 key={tab.id}
                 type="button"
-                aria-label={disabled ? `${tab.label}: результат не в карантине` : undefined}
+                aria-label={
+                  disabled ? resultText.namedResultOutsideQuarantine(tab.label) : undefined
+                }
                 title={
                   disabled
-                    ? "Результат не в карантине"
+                    ? resultText.resultNotQuarantine
                     : tab.id === "attachments" && count !== undefined && count > 0
-                      ? `Всего ${count} вложений в результате и его шагах`
+                      ? resultText.attachmentsAcrossResultSteps(count)
                       : tab.label
                 }
                 aria-current={activeTab === tab.id && !disabled ? "page" : undefined}
@@ -225,7 +231,7 @@ export function ResultTabs({
               >
                 {compactTabLabels[tab.id] ?? tab.label}
                 {count !== undefined && count > 0 ? (
-                  <span className="typography-role-meta">{count.toLocaleString("ru-RU")}</span>
+                  <span className="typography-role-meta">{count.toLocaleString(locale)}</span>
                 ) : null}
               </button>
             );
@@ -236,8 +242,8 @@ export function ResultTabs({
         <button
           className="launches-reference-result-tab-scroll"
           type="button"
-          aria-label="Прокрутить вкладки вправо"
-          title="Следующие вкладки"
+          aria-label={launchCommonText.scrollTabsRight}
+          title={resultText.nextTabs}
           disabled={scrollState.atEnd}
           onClick={() => scrollTabs(1)}
         >
@@ -245,10 +251,10 @@ export function ResultTabs({
         </button>
       ) : null}
       <details className="launches-reference-result-tab-picker" ref={allTabsRef}>
-        <summary tabIndex={0} title="Открыть список всех вкладок результата">
-          Разделы <ChevronDown size={15} aria-hidden="true" />
+        <summary tabIndex={0} title={resultText.showAllResultTabs}>
+          {commonText.sections} <ChevronDown size={15} aria-hidden="true" />
         </summary>
-        <div role="group" aria-label="Все вкладки результата">
+        <div role="group" aria-label={resultText.allResultTabs}>
           {resultReportTabs.map((tab) => {
             const count = tab.count?.(result);
             const disabled = tab.id === "quarantine" && !isQuarantined;
@@ -258,7 +264,7 @@ export function ResultTabs({
                 type="button"
                 disabled={disabled}
                 aria-current={activeTab === tab.id && !disabled ? "page" : undefined}
-                title={disabled ? "Результат не в карантине" : tab.label}
+                title={disabled ? resultText.resultNotQuarantine : tab.label}
                 onClick={() => {
                   allTabsRef.current?.removeAttribute("open");
                   allTabsRef.current?.querySelector<HTMLElement>("summary")?.focus();
@@ -266,7 +272,7 @@ export function ResultTabs({
                 }}
               >
                 <span>{tab.label}</span>
-                {count !== undefined && count > 0 ? <em>{count.toLocaleString("ru-RU")}</em> : null}
+                {count !== undefined && count > 0 ? <em>{count.toLocaleString(locale)}</em> : null}
               </button>
             );
           })}

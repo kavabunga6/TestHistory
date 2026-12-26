@@ -1,3 +1,6 @@
+import { statusText } from "./i18n/statusText.js";
+import { commonText } from "./i18n/commonText.js";
+import { searchText } from "./i18n/searchText.js";
 export type ThqlFilterScope = "global" | "personal" | "project";
 export type ThqlFilterEntity = "defects" | "launchResults" | "launches" | "testCases";
 
@@ -24,30 +27,30 @@ const personalFiltersStoragePrefix = "testhistory:thql-personal-filters:";
 const sharedFiltersStorageKey = "testhistory:thql-shared-filters";
 
 export const thqlScopeLabels: Record<ThqlFilterScope, string> = {
-  global: "Глобальный",
-  personal: "Личный",
-  project: "Проект"
+  global: searchText.global,
+  personal: searchText.personal,
+  project: commonText.project
 };
 
 export const defaultThqlFilters: ThqlSavedFilter[] = [
   {
-    description: "Падения и runtime-ошибки без успешных и пропущенных результатов.",
+    description: searchText.failuresRuntimeErrorsExcludingPassed,
     entity: "testCases",
     id: "global-problem-results",
-    name: "Проблемные",
+    name: searchText.problems,
     query: 'status in ["failed", "broken"]',
     scope: "global"
   },
   {
-    description: "Активные результаты без карантина.",
+    description: searchText.activeResultsOutsideQuarantine,
     entity: "testCases",
     id: "global-active-results",
-    name: "Активные",
+    name: commonText.activeFilter,
     query: "muted = false",
     scope: "global"
   },
   {
-    description: "Checkout-сценарии текущего проекта.",
+    description: searchText.checkoutScenariosCurrentProject,
     entity: "testCases",
     id: "project-checkout",
     name: "Checkout",
@@ -56,7 +59,7 @@ export const defaultThqlFilters: ThqlSavedFilter[] = [
     scope: "project"
   },
   {
-    description: "Smoke-проверки проекта.",
+    description: searchText.projectSmokeTests,
     entity: "testCases",
     id: "project-smoke",
     name: "Smoke",
@@ -65,23 +68,23 @@ export const defaultThqlFilters: ThqlSavedFilter[] = [
     scope: "project"
   },
   {
-    description: "Кейсы, где я исполнитель или участник.",
+    description: searchText.testCasesWhereIAm,
     entity: "testCases",
     id: "personal-my-results",
-    name: "Мои",
+    name: searchText.mine,
     query: "",
     scope: "personal"
   },
   {
-    description: "Запуски с открытым состоянием.",
+    description: searchText.launchesAreStillOpen,
     entity: "launches",
     id: "global-open-launches",
-    name: "Открытые",
+    name: searchText.open,
     query: 'state = "open"',
     scope: "global"
   },
   {
-    description: "Запуски текущей ветки разработки.",
+    description: searchText.launchesCurrentDevelopmentBranch,
     entity: "launches",
     id: "project-develop-launches",
     name: "develop",
@@ -90,34 +93,34 @@ export const defaultThqlFilters: ThqlSavedFilter[] = [
     scope: "project"
   },
   {
-    description: "Проблемные результаты выбранного запуска.",
+    description: searchText.problemResultsSelectedLaunch,
     entity: "launchResults",
     id: "global-problem-launch-results",
-    name: "Проблемные",
+    name: searchText.problems,
     query: 'status in ["failed", "broken"]',
     scope: "global"
   },
   {
-    description: "Результаты в карантине.",
+    description: searchText.quarantinedResults,
     entity: "launchResults",
     id: "global-quarantine-launch-results",
-    name: "В карантине",
+    name: commonText.quarantined,
     query: "muted = true",
     scope: "global"
   },
   {
-    description: "Дефекты, связанные с активными падениями.",
+    description: searchText.defectsLinkedActiveFailures,
     entity: "defects",
     id: "global-open-defects",
-    name: "Открытые",
+    name: searchText.open,
     query: 'status = "open"',
     scope: "global"
   },
   {
-    description: "Дефекты с карантином.",
+    description: searchText.defectsUnderQuarantine,
     entity: "defects",
     id: "global-quarantined-defects",
-    name: "Карантин",
+    name: statusText.quarantine.label,
     query: "quarantined = true",
     scope: "global"
   }

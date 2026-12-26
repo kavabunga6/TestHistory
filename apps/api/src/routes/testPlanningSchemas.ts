@@ -1,7 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { maxCaseThqlLength } from "./caseSelector.js";
-
-export const maxRunCases = 10_000;
+import { maxRunCases } from "../testManagement/limits.js";
 
 const id = { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" };
 const name = id;

@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import type { TestRailResultSource } from "@testhistory/contracts";
 import type { ManualResult, RunContext, TestRun, TestRunCase } from "@testhistory/domain";
-import { automationIds } from "../routes/testCaseAutomations.js";
-import { maxRunCases } from "../routes/testPlanningSchemas.js";
+import { automationIds } from "../testManagement/caseContent.js";
+import { maxRunCases } from "../testManagement/limits.js";
 import type { TestCaseRecord } from "../store.js";
 import { numeric, object, RailError, type Row, type TestRailReader } from "./client.js";
 import { checkSource } from "./importBatch.js";

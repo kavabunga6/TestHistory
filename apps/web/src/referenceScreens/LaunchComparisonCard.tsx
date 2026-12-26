@@ -1,70 +1,31 @@
-import { GitCompareArrows, LoaderCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-
-import { getJson } from "../apiHttp.js";
-import type { LaunchListItem } from "../m1Workspace.js";
+import { formatStatus } from "../resultStatus.js";
+import { formatDurationSeconds } from "../unitFormatters.js";
+import { commonText } from "../i18n/commonText.js";
+import { comparisonText } from "../i18n/comparisonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { locale } from "../i18n/language.js";
 import {
-  LaunchComparisonMatrix,
-  type LaunchComparisonMatrixSession
-} from "./LaunchComparisonMatrix.js";
+  useLaunchComparison,
+  type LaunchComparisonSession,
+  type LaunchComparisonReadModel,
+  type ComparisonFilter
+} from "./useLaunchComparison.js";
+export type { LaunchComparisonReadModel, LaunchComparisonSession } from "./useLaunchComparison.js";
+import { GitCompareArrows, LoaderCircle } from "lucide-react";
+
+import type { LaunchListItem } from "../m1Workspace.js";
+import { LaunchComparisonMatrix } from "./LaunchComparisonMatrix.js";
 import { getLaunchTotal } from "./LaunchesReferenceModel.js";
-import { ReferenceListPagination, type ReferenceListPageSize } from "./ReferenceListPagination.js";
+import { ReferenceListPagination } from "./ReferenceListPagination.js";
 import { useLaunchComparisonCandidates } from "./useLaunchComparisonCandidates.js";
 
-const comparisonDateFormatter = new Intl.DateTimeFormat("ru-RU", {
+const comparisonDateFormatter = new Intl.DateTimeFormat(locale, {
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
   month: "2-digit",
   year: "2-digit"
 });
-
-export type LaunchComparisonReadModel = {
-  kind: "launch-comparison";
-  base: {
-    id: string;
-    name: string;
-    metrics: { passRate: number | null; averageDurationMs: number | null };
-  };
-  target: {
-    id: string;
-    name: string;
-    metrics: { passRate: number | null; averageDurationMs: number | null };
-  };
-  summary: {
-    new: number;
-    removed: number;
-    fixed: number;
-    regressed: number;
-    "status-changed": number;
-    unchanged: number;
-    durationRegressions: number;
-  };
-  metricDeltas: { passRate: number | null; averageDurationMs: number | null };
-  page?: { limit: number; offset: number; returned: number; total: number; hasMore: boolean };
-  rows: Array<{
-    testCaseId: string;
-    name: string;
-    change: "new" | "removed" | "fixed" | "regressed" | "status-changed" | "unchanged";
-    durationTrend: "slower" | "faster" | "unchanged" | "unavailable";
-    durationDeltaMs?: number;
-    base?: { resultUuid: string; status: string; durationMs?: number };
-    target?: { resultUuid: string; status: string; durationMs?: number };
-  }>;
-};
-
-type ComparisonChange = LaunchComparisonReadModel["rows"][number]["change"];
-type ComparisonFilter = "all" | ComparisonChange;
-
-export type LaunchComparisonSession = {
-  baselineId: string;
-  comparison?: LaunchComparisonReadModel | undefined;
-  filter?: ComparisonFilter;
-  page?: number;
-  pageSize?: ReferenceListPageSize;
-  mode?: "pair" | "matrix";
-  matrixSession?: LaunchComparisonMatrixSession;
-};
 
 export function LaunchComparisonScreen({
   initialSession,
@@ -81,137 +42,36 @@ export function LaunchComparisonScreen({
 }) {
   const { candidates, candidateStatus, hasMoreCandidates, loadMore, reload } =
     useLaunchComparisonCandidates(launch, launchItems);
-  const [baselineId, setBaselineId] = useState(initialSession?.baselineId ?? "");
-  const [comparison, setComparison] = useState<LaunchComparisonReadModel | undefined>(
-    initialSession?.comparison
-  );
-  const [comparisonState, setComparisonState] = useState<"idle" | "loading" | "ready" | "error">(
-    initialSession?.comparison === undefined ? "idle" : "ready"
-  );
-  const [filter, setFilter] = useState<ComparisonFilter>(initialSession?.filter ?? "all");
-  const [page, setPage] = useState(initialSession?.page ?? 0);
-  const [pageSize, setPageSize] = useState<ReferenceListPageSize>(initialSession?.pageSize ?? 25);
-  const [mode, setMode] = useState<"pair" | "matrix">(initialSession?.mode ?? "pair");
-  const [matrixSession, setMatrixSession] = useState<LaunchComparisonMatrixSession>(
-    initialSession?.matrixSession ?? {
-      selectedIds: initialSession?.baselineId ? [initialSession.baselineId] : [],
-      focus: "all",
-      page: 0,
-      pageSize: 25
-    }
-  );
-  const requestController = useRef<AbortController | undefined>(undefined);
-  const sessionRef = useRef<LaunchComparisonSession>(initialSession ?? { baselineId: "" });
-
-  const persistSession = (update: Partial<LaunchComparisonSession>) => {
-    const next = { ...sessionRef.current, ...update };
-    sessionRef.current = next;
-    onSessionChange?.(next);
-  };
-
-  useEffect(() => {
-    requestController.current?.abort();
-    setBaselineId(initialSession?.baselineId ?? "");
-    setComparison(initialSession?.comparison);
-    setComparisonState(initialSession?.comparison === undefined ? "idle" : "ready");
-    setFilter(initialSession?.filter ?? "all");
-    setPage(initialSession?.page ?? 0);
-    setPageSize(initialSession?.pageSize ?? 25);
-    setMode(initialSession?.mode ?? "pair");
-    setMatrixSession(
-      initialSession?.matrixSession ?? {
-        selectedIds: initialSession?.baselineId ? [initialSession.baselineId] : [],
-        focus: "all",
-        page: 0,
-        pageSize: 25
-      }
-    );
-    sessionRef.current = initialSession ?? { baselineId: "" };
-  }, [launch.id]);
-
-  useEffect(() => () => requestController.current?.abort(), []);
-
-  const requestComparison = async (
-    nextPage = page,
-    nextPageSize = pageSize,
-    nextFilter = filter
-  ) => {
-    if (launch.projectId === undefined || baselineId === "") return;
-
-    requestController.current?.abort();
-    const controller = new AbortController();
-    requestController.current = controller;
-    setPage(nextPage);
-    setPageSize(nextPageSize);
-    setFilter(nextFilter);
-    setComparison(undefined);
-    setComparisonState("loading");
-    persistSession({
-      baselineId,
-      comparison: undefined,
-      filter: nextFilter,
-      page: nextPage,
-      pageSize: nextPageSize
-    });
-
-    try {
-      const params = new URLSearchParams({
-        baseLaunchId: baselineId,
-        targetLaunchId: launch.id,
-        limit: String(nextPageSize),
-        offset: String(nextPage * nextPageSize)
-      });
-      if (nextFilter !== "all") params.set("change", nextFilter);
-      const value = await getJson<LaunchComparisonReadModel>(
-        `/api/v1/projects/${encodeURIComponent(launch.projectId)}/launches/compare?${params.toString()}`,
-        { signal: controller.signal }
-      );
-      if (controller.signal.aborted) return;
-      setComparison(value);
-      setComparisonState("ready");
-      persistSession({
-        baselineId,
-        comparison: value,
-        filter: nextFilter,
-        page: nextPage,
-        pageSize: nextPageSize
-      });
-    } catch (error: unknown) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setComparison(undefined);
-      setComparisonState("error");
-    }
-  };
-
-  const resetSelection = (nextBaselineId: string) => {
-    requestController.current?.abort();
-    setBaselineId(nextBaselineId);
-    setComparison(undefined);
-    setComparisonState("idle");
-    setPage(0);
-    setFilter("all");
-    persistSession({
-      baselineId: nextBaselineId,
-      comparison: undefined,
-      filter: "all",
-      page: 0,
-      pageSize
-    });
-  };
-
+  const {
+    baselineId,
+    comparison,
+    page,
+    pageSize,
+    filter,
+    mode,
+    comparisonState,
+    matrixSession,
+    requestComparison,
+    resetSelection,
+    changeMode,
+    saveMatrix
+  } = useLaunchComparison(launch, initialSession, onSessionChange);
   return (
     <div className="launches-reference-comparison-page">
-      <section className="launches-reference-comparison-screen" aria-label="Сравнение запусков">
+      <section
+        className="launches-reference-comparison-screen"
+        aria-label={launchCommonText.launchComparison}
+      >
         <header className="launches-reference-comparison-heading">
           <span className="launches-reference-comparison-heading-icon" aria-hidden="true">
             <GitCompareArrows />
           </span>
           <span>
-            <h1>Сравнение запусков</h1>
+            <h1>{launchCommonText.launchComparison}</h1>
             <p>
               {mode === "pair"
-                ? "Найдите изменения между двумя запусками."
-                : "Проследите статус каждого теста в нескольких запусках."}
+                ? comparisonText.findChangesBetweenTwoLaunches
+                : comparisonText.trackEachTestsStatusAcross}
             </p>
           </span>
         </header>
@@ -219,31 +79,17 @@ export function LaunchComparisonScreen({
         <div
           className="launches-reference-comparison-mode"
           role="group"
-          aria-label="Режим сравнения"
+          aria-label={comparisonText.comparisonMode}
         >
-          <button
-            aria-pressed={mode === "pair"}
-            onClick={() => {
-              requestController.current?.abort();
-              if (comparisonState === "loading") setComparisonState("idle");
-              setMode("pair");
-              persistSession({ mode: "pair" });
-            }}
-            type="button"
-          >
-            Два запуска
+          <button aria-pressed={mode === "pair"} onClick={() => changeMode("pair")} type="button">
+            {comparisonText.twoLaunches}
           </button>
           <button
             aria-pressed={mode === "matrix"}
-            onClick={() => {
-              requestController.current?.abort();
-              if (comparisonState === "loading") setComparisonState("idle");
-              setMode("matrix");
-              persistSession({ mode: "matrix" });
-            }}
+            onClick={() => changeMode("matrix")}
             type="button"
           >
-            Матрица запусков
+            {comparisonText.launchMatrix}
           </button>
         </div>
 
@@ -251,7 +97,7 @@ export function LaunchComparisonScreen({
           <>
             <div className="launches-reference-comparison-request">
               <label className="launches-reference-comparison-picker">
-                <span>Сравнить текущий запуск с</span>
+                <span>{comparisonText.compareCurrentLaunch}</span>
                 <select
                   value={baselineId}
                   disabled={candidates.length === 0 || comparisonState === "loading"}
@@ -259,12 +105,12 @@ export function LaunchComparisonScreen({
                 >
                   <option value="">
                     {candidates.length === 0 && candidateStatus === "loading"
-                      ? "Загружаем запуски…"
+                      ? commonText.loadingLaunches
                       : candidates.length === 0
                         ? hasMoreCandidates
-                          ? "Загрузите более ранние запуски"
-                          : "Нет доступных запусков"
-                        : "Выберите запуск"}
+                          ? comparisonText.loadEarlierLaunchesHint
+                          : comparisonText.noLaunchesAvailable
+                        : comparisonText.selectALaunch}
                   </option>
                   {candidates.map((item) => {
                     const label = formatLaunchOption(item);
@@ -287,7 +133,11 @@ export function LaunchComparisonScreen({
                 ) : (
                   <GitCompareArrows aria-hidden="true" />
                 )}
-                <span>{comparisonState === "loading" ? "Сравниваем…" : "Сравнить"}</span>
+                <span>
+                  {comparisonState === "loading"
+                    ? comparisonText.comparing
+                    : launchCommonText.compare}
+                </span>
               </button>
             </div>
 
@@ -295,12 +145,12 @@ export function LaunchComparisonScreen({
               <div className="launches-reference-comparison-candidates-note" role="status">
                 <span>
                   {candidateStatus === "error"
-                    ? "Не удалось загрузить полный список запусков."
-                    : "Есть более ранние запуски, которые пока не показаны."}
+                    ? comparisonText.couldntLoadFullListLaunches
+                    : comparisonText.someEarlierLaunchesArentShown}
                 </span>
                 {candidateStatus === "error" ? (
                   <button type="button" onClick={reload}>
-                    Повторить загрузку
+                    {commonText.retryLoading}
                   </button>
                 ) : (
                   <button
@@ -308,7 +158,9 @@ export function LaunchComparisonScreen({
                     type="button"
                     onClick={() => void loadMore()}
                   >
-                    {candidateStatus === "loading-more" ? "Загружаем…" : "Показать более ранние"}
+                    {candidateStatus === "loading-more"
+                      ? commonText.loadingProgress
+                      : commonText.showEarlier}
                   </button>
                 )}
               </div>
@@ -319,68 +171,73 @@ export function LaunchComparisonScreen({
                 <GitCompareArrows aria-hidden="true" />
                 <strong>
                   {candidates.length > 0
-                    ? "Выберите запуск для сравнения"
+                    ? comparisonText.selectLaunchCompare
                     : candidateStatus === "loading"
-                      ? "Загружаем запуски проекта…"
+                      ? comparisonText.loadingProjectLaunches
                       : candidateStatus === "error"
-                        ? "Список запусков не загрузился"
+                        ? commonText.cannotLoadLaunches
                         : hasMoreCandidates
-                          ? "Показать более ранние запуски"
-                          : "Нет другого запуска для сравнения"}
+                          ? comparisonText.showEarlierLaunches
+                          : comparisonText.noOtherLaunchCompare}
                 </strong>
                 <span>
                   {candidates.length > 0
-                    ? "Выберите базовый запуск и нажмите «Сравнить»."
+                    ? comparisonText.selectBaselineLaunchClickCompare
                     : candidateStatus === "ready" && !hasMoreCandidates
-                      ? "Сравнение станет доступно после появления ещё одного запуска в проекте."
-                      : "Если нужного запуска нет на текущей странице, он появится после загрузки списка проекта."}
+                      ? comparisonText.compareLaunchesOnceProjectAnother
+                      : comparisonText.ifLaunchYouNeedIsnt}
                 </span>
               </div>
             ) : null}
             {comparisonState === "loading" ? (
-              <p className="launches-reference-comparison-message">Сравниваем запуски…</p>
+              <p className="launches-reference-comparison-message">
+                {comparisonText.comparingLaunches}
+              </p>
             ) : null}
             {comparisonState === "error" ? (
               <p className="launches-reference-comparison-message is-error">
-                Не удалось загрузить сравнение. Проверьте доступность выбранного запуска и повторите
-                запрос.
+                {comparisonText.couldntLoadComparisonCheckSelected}
               </p>
             ) : null}
             {comparison !== undefined ? (
               <div className="launches-reference-comparison-result">
                 <div className="launches-reference-comparison-pair">
                   <span>
-                    <small>Базовый запуск</small>
+                    <small>{comparisonText.baselineLaunch}</small>
                     <strong>{comparison.base.name}</strong>
                   </span>
                   <GitCompareArrows aria-hidden="true" />
                   <span>
-                    <small>Текущий запуск</small>
+                    <small>{commonText.currentLaunch}</small>
                     <strong>{comparison.target.name}</strong>
                   </span>
                 </div>
                 <div
                   className="launches-reference-comparison-metrics"
-                  aria-label="Изменения запуска"
+                  aria-label={comparisonText.launchChanges}
                 >
                   <ComparisonMetric
-                    label="Регрессии"
+                    label={comparisonText.regressions}
                     tone="regressed"
                     value={comparison.summary.regressed}
                   />
                   <ComparisonMetric
-                    label="Исправлено"
+                    label={comparisonText.fixedResults}
                     tone="fixed"
                     value={comparison.summary.fixed}
                   />
-                  <ComparisonMetric label="Новые тесты" tone="new" value={comparison.summary.new} />
                   <ComparisonMetric
-                    label="Замедлились"
+                    label={comparisonText.newTests}
+                    tone="new"
+                    value={comparison.summary.new}
+                  />
+                  <ComparisonMetric
+                    label={comparisonText.slower}
                     tone="slower"
                     value={comparison.summary.durationRegressions}
                   />
                   <ComparisonMetric
-                    label="Успешность"
+                    label={commonText.passRate}
                     tone={
                       comparison.metricDeltas.passRate !== null &&
                       comparison.metricDeltas.passRate < 0
@@ -391,45 +248,45 @@ export function LaunchComparisonScreen({
                           : "neutral"
                     }
                     value={formatPercentDelta(comparison.metricDeltas.passRate)}
-                    description="Изменение успешности относительно базового запуска"
+                    description={comparisonText.changePassRateFromBaseline}
                   />
                 </div>
                 <div className="launches-reference-comparison-table-toolbar">
-                  <strong>Тесты в сравнении</strong>
+                  <strong>{comparisonText.testsInComparison}</strong>
                   <label>
-                    <span>Изменение</span>
+                    <span>{commonText.change}</span>
                     <select
-                      aria-label="Фильтр изменений в сравнении"
+                      aria-label={comparisonText.filterByChange}
                       disabled={comparisonState === "loading"}
                       value={filter}
                       onChange={(event) =>
                         void requestComparison(0, pageSize, event.target.value as ComparisonFilter)
                       }
                     >
-                      <option value="all">Все</option>
-                      <option value="regressed">Регрессии</option>
-                      <option value="fixed">Исправлено</option>
-                      <option value="new">Новые</option>
-                      <option value="removed">Удалённые</option>
-                      <option value="status-changed">Статус изменён</option>
-                      <option value="unchanged">Без изменения</option>
+                      <option value="all">{commonText.all}</option>
+                      <option value="regressed">{comparisonText.regressions}</option>
+                      <option value="fixed">{comparisonText.fixedResults}</option>
+                      <option value="new">{comparisonText.newResults}</option>
+                      <option value="removed">{comparisonText.removedResults}</option>
+                      <option value="status-changed">{comparisonText.statusChanged}</option>
+                      <option value="unchanged">{comparisonText.unchanged}</option>
                     </select>
                   </label>
                 </div>
                 <p className="launches-reference-comparison-scroll-hint">
-                  Листайте таблицу по горизонтали: название теста остаётся слева.
+                  {comparisonText.scrollHorizontallySeeMoreColumns}
                 </p>
                 <div
                   className="launches-reference-comparison-list"
                   role="table"
-                  aria-label="Отличия тестов между запусками"
+                  aria-label={comparisonText.testDifferencesBetweenLaunches}
                 >
                   <div className="launches-reference-comparison-table-head" role="row">
-                    <span role="columnheader">Тест</span>
-                    <span role="columnheader">Базовый прогон</span>
-                    <span role="columnheader">Текущий прогон</span>
-                    <span role="columnheader">Изменение</span>
-                    <span role="columnheader">Разница времени</span>
+                    <span role="columnheader">{commonText.test}</span>
+                    <span role="columnheader">{comparisonText.baselineTestRun}</span>
+                    <span role="columnheader">{comparisonText.currentTestRun}</span>
+                    <span role="columnheader">{commonText.change}</span>
+                    <span role="columnheader">{comparisonText.durationDifference}</span>
                   </div>
                   {comparison.rows.map((row) => (
                     <button
@@ -473,14 +330,14 @@ export function LaunchComparisonScreen({
                   {comparison.rows.length === 0 ? (
                     <p className="launches-reference-comparison-message">
                       {filter === "all"
-                        ? "Тестов для сравнения нет."
-                        : "Тестов с таким изменением нет."}
+                        ? comparisonText.noTestsToCompare
+                        : comparisonText.noTestsMatchChange}
                     </p>
                   ) : null}
                 </div>
                 <ReferenceListPagination
                   count={comparison.page?.total ?? comparison.rows.length}
-                  label="сравнение запусков"
+                  label={comparisonText.launchComparison}
                   offset={comparison.page?.offset ?? page * pageSize}
                   onPageChange={(nextPage) => void requestComparison(nextPage)}
                   onPageSizeChange={(nextSize) => void requestComparison(0, nextSize)}
@@ -501,10 +358,7 @@ export function LaunchComparisonScreen({
             launch={launch}
             loadMore={loadMore}
             onSelectResult={(id, launchId) => onSelectResult(id, launchId)}
-            onSessionChange={(next) => {
-              setMatrixSession(next);
-              persistSession({ mode: "matrix", matrixSession: next });
-            }}
+            onSessionChange={saveMatrix}
             reloadCandidates={reload}
           />
         )}
@@ -549,7 +403,7 @@ function ComparisonPoint({
         className="launches-reference-comparison-point typography-role-meta is-absent"
         role={role}
       >
-        Нет в прогоне
+        {comparisonText.notInTestRun}
       </span>
     );
   }
@@ -558,7 +412,7 @@ function ComparisonPoint({
       <span
         className={`launches-reference-comparison-status typography-role-meta is-${point.status}`}
       >
-        {formatComparisonStatus(point.status)}
+        {formatStatus(point.status)}
       </span>
       <small>{formatComparisonDuration(point.durationMs)}</small>
     </span>
@@ -567,12 +421,12 @@ function ComparisonPoint({
 
 function formatComparisonChange(change: LaunchComparisonReadModel["rows"][number]["change"]) {
   return {
-    new: "Новый",
-    removed: "Удалён",
-    fixed: "Исправлен",
-    regressed: "Регрессия",
-    "status-changed": "Статус изменён",
-    unchanged: "Без изменения"
+    new: comparisonText.new,
+    removed: comparisonText.removed,
+    fixed: comparisonText.fixed,
+    regressed: comparisonText.regression,
+    "status-changed": comparisonText.statusChanged,
+    unchanged: comparisonText.unchanged
   }[change];
 }
 
@@ -584,41 +438,28 @@ function formatPercentDelta(value: number | null) {
 
 function formatDurationDelta(value: number) {
   const rounded = Math.round(value);
-  return `${rounded > 0 ? "+" : ""}${rounded} мс`;
+  return comparisonText.ms(rounded > 0 ? "+" : "", rounded);
 }
 
 function formatComparisonDuration(value: number | undefined) {
-  if (value === undefined) return "время не указано";
-  if (value < 1_000) return `${Math.round(value)} мс`;
-  return `${Math.round(value / 10) / 100} с`;
-}
-
-function formatComparisonStatus(status: string) {
-  return (
-    {
-      broken: "Сломан",
-      failed: "Провален",
-      passed: "Успешный",
-      skipped: "Пропущен",
-      unknown: "Неизвестен"
-    }[status] ?? status
-  );
+  if (value === undefined) return comparisonText.timeUnavailable;
+  return formatDurationSeconds(value / 1000);
 }
 
 function formatLaunchOption(item: LaunchListItem) {
   const timestamp = getLaunchTimestamp(item);
   const createdAt =
     timestamp === Number.NEGATIVE_INFINITY
-      ? "дата не указана"
+      ? comparisonText.noDateLowercase
       : comparisonDateFormatter.format(timestamp);
   const compactId = item.id.length > 12 ? item.id.slice(0, 8) : item.id;
   const details = [
     createdAt,
     `ID ${compactId}`,
-    `${getLaunchTotal(item).toLocaleString("ru-RU")} тестов`,
+    comparisonText.tests(getLaunchTotal(item).toLocaleString(locale)),
     item.name
   ];
-  if (item.branch?.trim()) details.push(`ветка ${item.branch.trim()}`);
+  if (item.branch?.trim()) details.push(comparisonText.branch(item.branch.trim()));
   return details.join(" · ");
 }
 

@@ -1,74 +1,33 @@
-import { readFileSync } from "node:fs";
-import React from "react";
+import { ResultReport } from "./referenceScreens/LaunchesResultReport.js";
+import { readUiSource } from "../../../scripts/read-ui-source.mjs";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { getDeniedUiModel, m5DeniedApiState, m5DeniedPermissionDeniedError } from "./api.js";
-import type {
-  ApiState,
-  ArchiveDiagnosticReplayFixtureListRead,
-  ArchiveUploadStatusListRead,
-  AttachmentPreviewRetentionDryRunScheduleRead,
-  AttachmentPreviewRetentionPreviewRead,
-  DefectMuteProjectionRead,
-  DefectMuteReplayInvariantRead
-} from "./api.js";
-import {
-  demoM1Workspace,
-  mergeHistoryComparePermissionAuditRead,
-  type M1Workspace,
-  type TestResult
-} from "./m1Workspace.js";
-import {
-  ResultTabContent,
-  archiveDiagnosticReplayFixtureBrowserSmokeGuidance,
-  attachmentRetentionScheduleBrowserSmokeGuidance,
-  defectMuteReplayInvariantBrowserSmokeGuidance,
-  filterLaunchItems,
-  filterTestCaseResults,
-  getModeFromHash,
-  getRouteFromHash,
-  getVisibleSelectedTestCase,
-  historyComparePermissionAuditBrowserSmokeGuidance,
-  resultDetailTabs,
-  readyWorkspaceModes
-} from "./testExports.js";
+
+import type { ApiState, DefectMuteProjectionRead, DefectMuteReplayInvariantRead } from "./api.js";
+import { demoM1Workspace } from "./testSupport/m1WorkspaceMock.js";
+import { type M1Workspace, type TestResult } from "./m1Workspace.js";
+import { defectMuteReplayInvariantBrowserSmokeGuidance } from "./testSupport/smokeGuidance.js";
 import { buildDefectSummaries, filterDefects } from "./referenceScreens/DefectsReferenceScreen.js";
-import { LaunchesReferenceScreen } from "./referenceScreens/LaunchesReferenceScreen.js";
+
 import {
   apiStates,
-  archiveFixtureReadyApiState,
-  archiveReadyApiState,
-  archiveStatusReadyApiState,
   emptyProjectionApiState,
   onlineApiState,
   partialProjectionApiState,
   projectionApiState,
-  readyArchiveDiagnosticReplayFixtures,
-  readyArchiveUploadStatus,
-  readyAttachmentPreviewRetention,
-  readyAttachmentPreviewRetentionSchedule,
   readyDefectMuteProjection,
-  readyDefectMuteReplayInvariant,
-  retentionEmptyApiState,
-  retentionReadyApiState,
-  archiveMaterializedFixturePolicy
+  readyDefectMuteReplayInvariant
 } from "./surfaceReadiness.fixtures.js";
 import {
-  allButtons,
   buildSyntheticWorkspace,
   buttonContaining,
   buttonMarkupByLabel,
   buttonsContainingText,
   countMatches,
-  expectedStateCopy,
-  fakeLocalStorage,
-  modeLabelsForTest,
-  renderSelectedCaseTab,
   renderSurface,
   renderWorkspaceSurface,
-  testGlobal,
-  visibleText,
-  withoutOptional
+  visibleText
 } from "./surfaceReadiness.helpers.js";
 
 describe("analytics and defects surface readiness", () => {
@@ -667,8 +626,12 @@ describe("analytics and defects surface readiness", () => {
       name: `Authenticate ${"with-a-very-long-unbroken-case-name".repeat(12)}`,
       suite: `web.auth.${"DeeplyNestedSuite".repeat(10)}`
     };
-    const markup = renderToStaticMarkup(<ResultTabContent result={longResult} tab="Overview" />);
-    const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+    const markup = renderToStaticMarkup(
+      <ResultReport result={longResult} routeTab="overview" onSelectResult={undefined} />
+    );
+    const styles = readUiSource(
+      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url)
+    );
 
     expect(visibleText(markup)).toContain("AssertionError");
     expect(styles).toContain("overflow-wrap: anywhere");
@@ -677,9 +640,8 @@ describe("analytics and defects surface readiness", () => {
   });
 
   it("bounds the case overview and its steps independently of the catalog", () => {
-    const styles = readFileSync(
-      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url),
-      "utf8"
+    const styles = readUiSource(
+      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url)
     );
 
     expect(styles).not.toContain("--tc-detail-reference-list-width");

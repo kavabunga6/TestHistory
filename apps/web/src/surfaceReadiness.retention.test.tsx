@@ -1,74 +1,29 @@
-import { readFileSync } from "node:fs";
-import React from "react";
+import { AttachmentPreviewRetentionPanel } from "./AttachmentPanels.js";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { getDeniedUiModel, m5DeniedApiState, m5DeniedPermissionDeniedError } from "./api.js";
+import { m5DeniedApiState } from "./testSupport/deniedAccess.js";
 import type {
   ApiState,
-  ArchiveDiagnosticReplayFixtureListRead,
-  ArchiveUploadStatusListRead,
   AttachmentPreviewRetentionDryRunScheduleRead,
-  AttachmentPreviewRetentionPreviewRead,
-  DefectMuteProjectionRead,
-  DefectMuteReplayInvariantRead
+  AttachmentPreviewRetentionPreviewRead
 } from "./api.js";
-import {
-  demoM1Workspace,
-  mergeHistoryComparePermissionAuditRead,
-  type M1Workspace,
-  type TestResult
-} from "./m1Workspace.js";
-import {
-  ResultTabContent,
-  archiveDiagnosticReplayFixtureBrowserSmokeGuidance,
-  attachmentRetentionScheduleBrowserSmokeGuidance,
-  defectMuteReplayInvariantBrowserSmokeGuidance,
-  filterLaunchItems,
-  filterTestCaseResults,
-  getModeFromHash,
-  getRouteFromHash,
-  getVisibleSelectedTestCase,
-  historyComparePermissionAuditBrowserSmokeGuidance,
-  resultDetailTabs,
-  readyWorkspaceModes
-} from "./testExports.js";
-import { buildDefectSummaries, filterDefects } from "./referenceScreens/DefectsReferenceScreen.js";
-import { LaunchesReferenceScreen } from "./referenceScreens/LaunchesReferenceScreen.js";
+
+import { attachmentRetentionScheduleBrowserSmokeGuidance } from "./testSupport/smokeGuidance.js";
+
 import {
   apiStates,
-  archiveFixtureReadyApiState,
-  archiveReadyApiState,
-  archiveStatusReadyApiState,
-  emptyProjectionApiState,
   onlineApiState,
-  partialProjectionApiState,
-  projectionApiState,
-  readyArchiveDiagnosticReplayFixtures,
-  readyArchiveUploadStatus,
   readyAttachmentPreviewRetention,
   readyAttachmentPreviewRetentionSchedule,
-  readyDefectMuteProjection,
-  readyDefectMuteReplayInvariant,
   retentionEmptyApiState,
-  retentionReadyApiState,
-  archiveMaterializedFixturePolicy
+  retentionReadyApiState
 } from "./surfaceReadiness.fixtures.js";
 import {
-  allButtons,
-  buildSyntheticWorkspace,
   buttonContaining,
-  buttonMarkupByLabel,
   buttonsContainingText,
-  countMatches,
-  expectedStateCopy,
-  fakeLocalStorage,
-  modeLabelsForTest,
-  renderSelectedCaseTab,
   renderSurface,
-  renderWorkspaceSurface,
-  testGlobal,
-  visibleText,
-  withoutOptional
+  visibleText
 } from "./surfaceReadiness.helpers.js";
 
 describe("attachment retention surface readiness", () => {
@@ -76,10 +31,11 @@ describe("attachment retention surface readiness", () => {
     const launchMarkup = renderSurface("launch", retentionReadyApiState);
     const jobsMarkup = renderSurface("jobs", retentionReadyApiState);
     const attachmentMarkup = renderToStaticMarkup(
-      <ResultTabContent
+      <AttachmentPreviewRetentionPanel
+        compact
+        showSchedule
+        context="Вложения"
         apiState={retentionReadyApiState}
-        result={demoM1Workspace.results[0]!}
-        tab="Вложения"
       />
     );
     const emptyText = visibleText(renderSurface("jobs", retentionEmptyApiState));
@@ -192,10 +148,11 @@ describe("attachment retention surface readiness", () => {
     const launchMarkup = renderSurface("launch", retentionReadyApiState);
     const jobsMarkup = renderSurface("jobs", retentionReadyApiState);
     const attachmentMarkup = renderToStaticMarkup(
-      <ResultTabContent
+      <AttachmentPreviewRetentionPanel
+        compact
+        showSchedule
+        context="Вложения"
         apiState={retentionReadyApiState}
-        result={demoM1Workspace.results[0]!}
-        tab="Вложения"
       />
     );
     const caseText = visibleText(renderSurface("case", retentionReadyApiState));
@@ -269,37 +226,43 @@ describe("attachment retention surface readiness", () => {
 
     const emptyText = visibleText(
       renderToStaticMarkup(
-        <ResultTabContent
+        <AttachmentPreviewRetentionPanel
+          compact
+          showSchedule
+          context="Вложения"
           apiState={retentionEmptyApiState}
-          result={demoM1Workspace.results[0]!}
-          tab="Вложения"
         />
       )
     );
     const partialText = visibleText(
       renderToStaticMarkup(
-        <ResultTabContent
+        <AttachmentPreviewRetentionPanel
+          compact
+          showSchedule
+          context="Вложения"
           apiState={partialState}
-          result={demoM1Workspace.results[0]!}
-          tab="Вложения"
         />
       )
     );
     const loadingText = visibleText(
       renderToStaticMarkup(
-        <ResultTabContent
+        <AttachmentPreviewRetentionPanel
+          compact
+          showSchedule
+          context="Вложения"
           apiState={{
             ...retentionReadyApiState,
             attachmentPreviewRetentionSchedule: { state: "loading" }
           }}
-          result={demoM1Workspace.results[0]!}
-          tab="Вложения"
         />
       )
     );
     const errorText = visibleText(
       renderToStaticMarkup(
-        <ResultTabContent
+        <AttachmentPreviewRetentionPanel
+          compact
+          showSchedule
+          context="Вложения"
           apiState={{
             ...retentionReadyApiState,
             attachmentPreviewRetentionSchedule: {
@@ -307,17 +270,16 @@ describe("attachment retention surface readiness", () => {
               state: "error"
             }
           }}
-          result={demoM1Workspace.results[0]!}
-          tab="Вложения"
         />
       )
     );
     const deniedText = visibleText(
       renderToStaticMarkup(
-        <ResultTabContent
+        <AttachmentPreviewRetentionPanel
+          compact
+          showSchedule
+          context="Вложения"
           apiState={deniedState}
-          result={demoM1Workspace.results[0]!}
-          tab="Вложения"
         />
       )
     );
@@ -377,7 +339,10 @@ describe("attachment retention surface readiness", () => {
       ]
     };
     const markup = renderToStaticMarkup(
-      <ResultTabContent
+      <AttachmentPreviewRetentionPanel
+        compact
+        showSchedule
+        context="Вложения"
         apiState={{
           ...retentionReadyApiState,
           attachmentPreviewRetentionSchedule: {
@@ -385,8 +350,6 @@ describe("attachment retention surface readiness", () => {
             state: "ready"
           }
         }}
-        result={demoM1Workspace.results[0]!}
-        tab="Вложения"
       />
     );
     const scheduleMarkup =

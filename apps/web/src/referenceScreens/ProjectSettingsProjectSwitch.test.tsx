@@ -6,11 +6,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadPersonalTokens } from "../auth.js";
 import {
-  demoProjectSettings,
   loadProjectSettingsFromApi,
+  saveProjectAccessSettings,
   type ProjectSettings
 } from "../projectSettings.js";
+import { demoProjectSettings } from "../testSupport/projectSettingsDemo.js";
 import { ProjectSettingsReferenceScreen } from "./ProjectSettingsReferenceScreen.js";
+import { UserFacingRequestError } from "../userFacingErrors.js";
 
 vi.mock("../auth.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../auth.js")>();
@@ -18,7 +20,7 @@ vi.mock("../auth.js", async (importOriginal) => {
 });
 vi.mock("../projectSettings.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../projectSettings.js")>();
-  return { ...actual, loadProjectSettingsFromApi: vi.fn() };
+  return { ...actual, loadProjectSettingsFromApi: vi.fn(), saveProjectAccessSettings: vi.fn() };
 });
 vi.mock("./ProjectSettingsEnterpriseAccess.js", () => ({
   EnterpriseAccessPanel: ({ projectId }: { projectId: string }) => (
@@ -43,6 +45,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.mocked(loadProjectSettingsFromApi).mockReset();
+  vi.mocked(saveProjectAccessSettings).mockReset();
   vi.mocked(loadPersonalTokens).mockReset();
   window.localStorage.removeItem("testhistory.userRole");
 });
@@ -165,6 +168,71 @@ it("enables saving visibility only after the user changes a policy", async () =>
     }
   });
   expect(save?.disabled).toBe(false);
+});
+
+it("aborts pending reads and ignores an earlier project even when the transport resolves it late", async () => {
+  const first = deferred<ProjectSettings>();
+  vi.mocked(loadProjectSettingsFromApi)
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce(settingsFor("project-b", "Project Beta"));
+  await act(async () => root.render(<ProjectSettingsReferenceScreen projectId="project-a" />));
+  const signal = vi.mocked(loadProjectSettingsFromApi).mock.calls[0]?.[1];
+  await act(async () => root.render(<ProjectSettingsReferenceScreen projectId="project-b" />));
+  expect(signal?.aborted).toBe(true);
+  await act(async () => first.resolve(settingsFor("project-a", "Project Alpha")));
+  expect(container.textContent).toContain("Project Beta");
+  expect(container.textContent).not.toContain("Project Alpha");
+});
+
+it("sends a single section change and requests a fresh snapshot after a conflict", async () => {
+  const previous = {
+    ...settingsFor("project-b", "Project Beta"),
+    sectionVersions: { visibility: 2 }
+  };
+  vi.mocked(loadProjectSettingsFromApi)
+    .mockResolvedValueOnce(previous)
+    .mockResolvedValueOnce({
+      ...previous,
+      project: { ...previous.project, visibility: "public-demo" },
+      sectionVersions: { visibility: 3 }
+    });
+  vi.mocked(saveProjectAccessSettings).mockRejectedValueOnce(
+    new UserFacingRequestError("http", 409)
+  );
+  await act(async () =>
+    root.render(<ProjectSettingsReferenceScreen projectId="project-b" routeTab="visibility" />)
+  );
+  const visibility = container.querySelector<HTMLSelectElement>(
+    ".project-settings__form-row select"
+  )!;
+  await act(async () => {
+    visibility.value = "internal";
+    visibility.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const buttons = () => Array.from(container.querySelectorAll("button"));
+  const save = buttons().find((button) => button.textContent?.trim() === "Сохранить")!;
+  await act(async () => {
+    save.click();
+    save.click();
+  });
+  expect(saveProjectAccessSettings).toHaveBeenCalledTimes(1);
+  expect(saveProjectAccessSettings).toHaveBeenCalledWith(previous, {
+    section: "visibility",
+    visibility: "internal",
+    visibilityPolicies: previous.visibilityPolicies
+  });
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "Этот раздел уже изменён"
+  );
+  await act(async () =>
+    buttons()
+      .find((button) => button.textContent?.includes("Повторить загрузку"))!
+      .click()
+  );
+  expect(
+    container.querySelector<HTMLSelectElement>(".project-settings__form-row select")?.value
+  ).toBe("public-demo");
+  expect(saveProjectAccessSettings).toHaveBeenCalledTimes(1);
 });
 
 function settingsFor(id: string, name: string): ProjectSettings {

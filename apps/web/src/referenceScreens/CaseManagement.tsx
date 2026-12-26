@@ -1,3 +1,6 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { caseText } from "../i18n/caseText.js";
+import { commonText } from "../i18n/commonText.js";
 import { Archive, ArchiveRestore, Check, CopyPlus, Pencil, Plus, X, Zap } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -20,10 +23,10 @@ type CaseDialog =
   { mode: "create" } | { mode: "copy" | "edit" | "archive" | "restore"; result: TestResult };
 
 const views: [CaseView, string][] = [
-  ["current", "Все"],
-  ["automated", "С АТ"],
-  ["manual", "Без АТ"],
-  ["archived", "Архив"]
+  ["current", commonText.all],
+  ["automated", commonText.withAutomation],
+  ["manual", commonText.withoutAutomation],
+  ["archived", commonText.archive]
 ];
 
 export function CaseViews({
@@ -34,7 +37,7 @@ export function CaseViews({
   onChange: (view: CaseView) => void;
 }) {
   return (
-    <div className="case-views" role="group" aria-label="Покрытие автотестами и архив">
+    <div className="case-views" role="group" aria-label={caseText.automatedTestCoverageArchive}>
       {views.map(([key, label]) => (
         <button
           type="button"
@@ -140,15 +143,15 @@ export function useCaseManagement(
         <button
           type="button"
           onClick={() => setDialog({ mode: "create" })}
-          aria-label="Создать тест-кейс"
+          aria-label={caseText.createTestCase}
         >
           <Plus size={16} aria-hidden="true" />
-          Создать
+          {commonText.create}
         </button>
         <button
           type="button"
-          aria-label="Быстро добавить по названию"
-          title="Быстро добавить по названию"
+          aria-label={caseText.quickAddByName}
+          title={caseText.quickAddByName}
           aria-expanded={quick}
           onClick={() => setQuick(!quick)}
         >
@@ -180,7 +183,7 @@ export function useCaseManagement(
         <Suspense
           fallback={
             <div className="confirm-delete-backdrop" role="status">
-              Открываем редактор…
+              {caseText.openingEditor}
             </div>
           }
         >
@@ -231,52 +234,52 @@ export function CaseActions({
   return (
     <div className="tc-detail-reference-actions">
       {result.canEdit === false ? (
-        <span className="case-readonly" title="Этот ID автотеста уже используется в другом проекте">
-          Только чтение
+        <span className="case-readonly" title={caseText.automatedTestIdAlreadyUse}>
+          {commonText.readOnly}
         </span>
       ) : archived ? (
         <button
           type="button"
           className="tc-detail-reference-action"
-          aria-label="Восстановить"
-          title="Восстановить"
+          aria-label={caseCommonText.restore}
+          title={caseCommonText.restore}
           onClick={() => open({ mode: "restore", result })}
         >
           <ArchiveRestore size={15} aria-hidden="true" />
-          <span>Восстановить</span>
+          <span>{caseCommonText.restore}</span>
         </button>
       ) : (
         <button
           type="button"
           className="tc-detail-reference-action"
-          aria-label="Изменить"
-          title="Изменить"
+          aria-label={commonText.edit}
+          title={commonText.edit}
           onClick={() => open({ mode: "edit", result })}
         >
           <Pencil size={15} aria-hidden="true" />
-          <span>Изменить</span>
+          <span>{commonText.edit}</span>
         </button>
       )}
       <button
         type="button"
         className="tc-detail-reference-action case-action-copy"
-        aria-label="Создать копию"
-        title="Создать копию"
+        aria-label={caseCommonText.createCopy}
+        title={caseCommonText.createCopy}
         onClick={() => open({ mode: "copy", result })}
       >
         <CopyPlus size={15} aria-hidden="true" />
-        <span>Создать копию</span>
+        <span>{caseCommonText.createCopy}</span>
       </button>
       {result.canEdit !== false && !archived && (
         <button
           type="button"
           className="tc-detail-reference-action danger"
-          aria-label="В архив"
-          title="Убрать из списка с возможностью восстановления"
+          aria-label={caseCommonText.archive}
+          title={caseText.removeFromListOptionRestore}
           onClick={() => open({ mode: "archive", result })}
         >
           <Archive size={15} aria-hidden="true" />
-          <span>В архив</span>
+          <span>{caseCommonText.archive}</span>
         </button>
       )}
     </div>
@@ -330,8 +333,8 @@ function QuickCase({
     >
       <input
         ref={input}
-        aria-label="Название черновика"
-        placeholder="Название черновика"
+        aria-label={caseText.draftName}
+        placeholder={caseText.draftName}
         required
         maxLength={500}
         readOnly={busy}
@@ -344,14 +347,19 @@ function QuickCase({
           }
         }}
       />
-      <button type="submit" disabled={busy} aria-label="Создать черновик">
+      <button type="submit" disabled={busy} aria-label={caseText.createDraft}>
         <Check size={16} aria-hidden="true" />
       </button>
-      <button type="button" disabled={busy} aria-label="Закрыть быстрый ввод" onClick={onClose}>
+      <button type="button" disabled={busy} aria-label={caseText.closeQuickEntry} onClick={onClose}>
         <X size={16} aria-hidden="true" />
       </button>
-      <small>Enter — открыть, Shift + Enter — добавить ещё</small>
-      {last && <small role="status">Создан черновик «{last}»</small>}
+      <small>{caseText.enterOpenShiftEnterAdd}</small>
+      {last && (
+        <small role="status">
+          {caseText.createdDraft}
+          {last}»
+        </small>
+      )}
       {error && <small role="alert">{error}</small>}
     </form>
   );
@@ -390,15 +398,17 @@ function ArchiveDialog({
         <header>
           <Archive size={18} aria-hidden="true" />
           <h2 id="case-archive-title">
-            {restore ? "Восстановить тест-кейс?" : "Переместить тест-кейс в архив?"}
+            {restore ? caseText.restoreTestCase : caseText.moveTestCaseArchive}
           </h2>
         </header>
         <div className="confirm-delete-dialog__body">
           <p id="case-archive-description">
             «{result.name}»{" "}
             {restore
-              ? `вернётся в список со статусом «${status === "draft" ? "Черновик" : "Активный"}».`
-              : "исчезнет из основного списка. Сценарий, связи и результаты запусков сохранятся. Восстановить кейс можно в разделе «Архив»."}
+              ? caseText.willReturnListStatus(
+                  status === "draft" ? commonText.draft : commonText.active
+                )
+              : caseText.willDisappearFromMainList}
           </p>
           {error && <p role="alert">{error}</p>}
         </div>
@@ -409,7 +419,7 @@ function ArchiveDialog({
             disabled={busy}
             onClick={close}
           >
-            Отмена
+            {commonText.cancel}
           </button>
           <button
             type="button"
@@ -427,7 +437,7 @@ function ArchiveDialog({
               })
             }
           >
-            {restore ? "Восстановить" : "В архив"}
+            {restore ? caseCommonText.restore : caseCommonText.archive}
           </button>
         </footer>
       </section>

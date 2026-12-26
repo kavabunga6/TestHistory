@@ -14,13 +14,13 @@ import {
 } from "../integrationDeliveryService.js";
 import { parseSafeOutboundUrl } from "../outboundHttpSecurity.js";
 import type { AppStore } from "../store.js";
-import { toPersistentProject } from "../storeMappers.js";
+import { writeProjectSettings, readProjectSettings } from "./projectSettingsWrite.js";
 import {
   actorIdHeader,
   authorizeProjectMutation,
   authorizeProjectVisibilityRead
 } from "./project-auth.js";
-import { appendStoreSecurityAuditEvents, getProjectAccessSettings } from "./projectSettings.js";
+import { getProjectAccessSettings } from "./projectSettings.js";
 
 type NotificationBody = {
   name: string;
@@ -49,7 +49,7 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
     "/api/v1/projects/:projectId/integrations/notifications",
     { schema: { tags: ["integrations"], params: projectParams } },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
       const denied = authorizeProjectVisibilityRead(request, project, "settings:read");
       if (denied) return reply.code(403).send(denied);
@@ -65,57 +65,59 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
   app.post<{ Params: { projectId: string }; Body: NotificationBody }>(
     "/api/v1/projects/:projectId/integrations/notifications",
     { schema: { tags: ["integrations"], params: projectParams, body: notificationBodySchema } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeManageIntegrations(request, project);
-      if (denied) return reply.code(403).send(denied);
-      try {
-        parseSafeOutboundUrl(request.body.endpointUrl);
-      } catch (error) {
-        return reply
-          .code(400)
-          .send({ message: error instanceof Error ? error.message : "Invalid endpoint URL" });
-      }
-      const now = new Date().toISOString();
-      const integration: ProjectNotificationIntegration = {
-        id: crypto.randomUUID(),
-        name: request.body.name.trim(),
-        provider: request.body.provider,
-        enabled: true,
-        endpointUrl: request.body.endpointUrl,
-        events: [...new Set(request.body.events)],
-        createdBy: actorIdHeader(request) ?? "system",
-        createdAt: now,
-        updatedAt: now,
-        ...(request.body.secretEnvVar !== undefined
-          ? { secretEnvVar: request.body.secretEnvVar }
-          : {})
-      };
-      const settings = getProjectAccessSettings(project, now);
-      project.accessSettings = {
-        ...settings,
-        notificationIntegrations: [...(settings.notificationIntegrations ?? []), integration],
-        updatedAt: now
-      };
-      await persistProject(store, project);
-      await auditConfig(
-        store,
-        request,
-        project.id,
-        integration.id,
-        integration.name,
-        "notification-integration.created"
-      );
-      return reply.code(201).send({ integration: redactNotification(integration) });
-    }
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeManageIntegrations(request, project);
+        if (denied) return { status: 403, body: denied };
+        try {
+          parseSafeOutboundUrl(request.body.endpointUrl);
+        } catch (error) {
+          return {
+            status: 400,
+            body: { message: error instanceof Error ? error.message : "Invalid endpoint URL" }
+          };
+        }
+        const now = new Date().toISOString();
+        const integration: ProjectNotificationIntegration = {
+          id: crypto.randomUUID(),
+          name: request.body.name.trim(),
+          provider: request.body.provider,
+          enabled: true,
+          endpointUrl: request.body.endpointUrl,
+          events: [...new Set(request.body.events)],
+          createdBy: actorIdHeader(request) ?? "system",
+          createdAt: now,
+          updatedAt: now,
+          ...(request.body.secretEnvVar !== undefined
+            ? { secretEnvVar: request.body.secretEnvVar }
+            : {})
+        };
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        project.accessSettings = {
+          ...settings,
+          notificationIntegrations: [...(settings.notificationIntegrations ?? []), integration],
+          updatedAt: now
+        };
+        const event = auditConfig(
+          request,
+          project.id,
+          integration.id,
+          integration.name,
+          "notification-integration.created"
+        );
+        return {
+          status: 201,
+          body: { integration: redactNotification(integration) },
+          events: [event]
+        };
+      })
   );
 
   app.get<{ Params: { projectId: string } }>(
     "/api/v1/projects/:projectId/integrations/issue-trackers",
     { schema: { tags: ["integrations"], params: projectParams } },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
       const denied = authorizeProjectVisibilityRead(request, project, "settings:read");
       if (denied) return reply.code(403).send(denied);
@@ -131,50 +133,53 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
   app.post<{ Params: { projectId: string }; Body: IssueTrackerBody }>(
     "/api/v1/projects/:projectId/integrations/issue-trackers",
     { schema: { tags: ["integrations"], params: projectParams, body: issueTrackerBodySchema } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeManageIntegrations(request, project);
-      if (denied) return reply.code(403).send(denied);
-      try {
-        parseSafeOutboundUrl(request.body.baseUrl);
-      } catch (error) {
-        return reply
-          .code(400)
-          .send({ message: error instanceof Error ? error.message : "Invalid base URL" });
-      }
-      const projectKeyError = validateIssueTrackerProjectKey(request.body);
-      if (projectKeyError !== undefined) return reply.code(400).send({ message: projectKeyError });
-      const now = new Date().toISOString();
-      const integration: ProjectIssueTrackerIntegration = {
-        id: crypto.randomUUID(),
-        name: request.body.name.trim(),
-        provider: request.body.provider,
-        enabled: true,
-        baseUrl: request.body.baseUrl,
-        projectKey: request.body.projectKey.trim(),
-        credentialEnvVar: request.body.credentialEnvVar,
-        createdBy: actorIdHeader(request) ?? "system",
-        createdAt: now,
-        updatedAt: now
-      };
-      const settings = getProjectAccessSettings(project, now);
-      project.accessSettings = {
-        ...settings,
-        issueTrackerIntegrations: [...(settings.issueTrackerIntegrations ?? []), integration],
-        updatedAt: now
-      };
-      await persistProject(store, project);
-      await auditConfig(
-        store,
-        request,
-        project.id,
-        integration.id,
-        integration.name,
-        "issue-tracker-integration.created"
-      );
-      return reply.code(201).send({ integration: redactIssueTracker(integration) });
-    }
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeManageIntegrations(request, project);
+        if (denied) return { status: 403, body: denied };
+        try {
+          parseSafeOutboundUrl(request.body.baseUrl);
+        } catch (error) {
+          return {
+            status: 400,
+            body: { message: error instanceof Error ? error.message : "Invalid base URL" }
+          };
+        }
+        const projectKeyError = validateIssueTrackerProjectKey(request.body);
+        if (projectKeyError !== undefined)
+          return { status: 400, body: { message: projectKeyError } };
+        const now = new Date().toISOString();
+        const integration: ProjectIssueTrackerIntegration = {
+          id: crypto.randomUUID(),
+          name: request.body.name.trim(),
+          provider: request.body.provider,
+          enabled: true,
+          baseUrl: request.body.baseUrl,
+          projectKey: request.body.projectKey.trim(),
+          credentialEnvVar: request.body.credentialEnvVar,
+          createdBy: actorIdHeader(request) ?? "system",
+          createdAt: now,
+          updatedAt: now
+        };
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        project.accessSettings = {
+          ...settings,
+          issueTrackerIntegrations: [...(settings.issueTrackerIntegrations ?? []), integration],
+          updatedAt: now
+        };
+        const event = auditConfig(
+          request,
+          project.id,
+          integration.id,
+          integration.name,
+          "issue-tracker-integration.created"
+        );
+        return {
+          status: 201,
+          body: { integration: redactIssueTracker(integration) },
+          events: [event]
+        };
+      })
   );
 
   app.patch<{
@@ -183,35 +188,37 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
   }>(
     "/api/v1/projects/:projectId/integrations/:kind/:integrationId",
     { schema: { tags: ["integrations"], params: integrationItemParams, body: enabledBodySchema } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeManageIntegrations(request, project);
-      if (denied) return reply.code(403).send(denied);
-      const now = new Date().toISOString();
-      const settings = getProjectAccessSettings(project, now);
-      const collection =
-        request.params.kind === "notifications"
-          ? (settings.notificationIntegrations ?? [])
-          : (settings.issueTrackerIntegrations ?? []);
-      const item = collection.find((candidate) => candidate.id === request.params.integrationId);
-      if (!item) return reply.code(404).send({ message: "Integration not found" });
-      item.enabled = request.body.enabled;
-      item.updatedAt = now;
-      project.accessSettings = { ...settings, updatedAt: now };
-      await persistProject(store, project);
-      const type =
-        request.params.kind === "notifications"
-          ? "notification-integration.updated"
-          : "issue-tracker-integration.updated";
-      await auditConfig(store, request, project.id, item.id, item.name, type);
-      return {
-        integration:
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeManageIntegrations(request, project);
+        if (denied) return { status: 403, body: denied };
+        const now = new Date().toISOString();
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        const collection =
           request.params.kind === "notifications"
-            ? redactNotification(item as ProjectNotificationIntegration)
-            : redactIssueTracker(item as ProjectIssueTrackerIntegration)
-      };
-    }
+            ? (settings.notificationIntegrations ?? [])
+            : (settings.issueTrackerIntegrations ?? []);
+        const item = collection.find((candidate) => candidate.id === request.params.integrationId);
+        if (!item) return { status: 404, body: { message: "Integration not found" } };
+        item.enabled = request.body.enabled;
+        item.updatedAt = now;
+        project.accessSettings = { ...settings, updatedAt: now };
+        const type =
+          request.params.kind === "notifications"
+            ? "notification-integration.updated"
+            : "issue-tracker-integration.updated";
+        const event = auditConfig(request, project.id, item.id, item.name, type);
+        return {
+          status: 200,
+          body: {
+            integration:
+              request.params.kind === "notifications"
+                ? redactNotification(item as ProjectNotificationIntegration)
+                : redactIssueTracker(item as ProjectIssueTrackerIntegration)
+          },
+          events: [event]
+        };
+      })
   );
 
   app.delete<{
@@ -219,45 +226,42 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
   }>(
     "/api/v1/projects/:projectId/integrations/:kind/:integrationId",
     { schema: { tags: ["integrations"], params: integrationItemParams } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (!project) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeManageIntegrations(request, project);
-      if (denied) return reply.code(403).send(denied);
-      const now = new Date().toISOString();
-      const settings = getProjectAccessSettings(project, now);
-      const isNotification = request.params.kind === "notifications";
-      const collection = isNotification
-        ? (settings.notificationIntegrations ?? [])
-        : (settings.issueTrackerIntegrations ?? []);
-      const item = collection.find((candidate) => candidate.id === request.params.integrationId);
-      if (!item) return reply.code(404).send({ message: "Integration not found" });
-      project.accessSettings = isNotification
-        ? {
-            ...settings,
-            notificationIntegrations: (settings.notificationIntegrations ?? []).filter(
-              (candidate) => candidate.id !== item.id
-            ),
-            updatedAt: now
-          }
-        : {
-            ...settings,
-            issueTrackerIntegrations: (settings.issueTrackerIntegrations ?? []).filter(
-              (candidate) => candidate.id !== item.id
-            ),
-            updatedAt: now
-          };
-      await persistProject(store, project);
-      await auditConfig(
-        store,
-        request,
-        project.id,
-        item.id,
-        item.name,
-        isNotification ? "notification-integration.deleted" : "issue-tracker-integration.deleted"
-      );
-      return reply.code(204).send();
-    }
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeManageIntegrations(request, project);
+        if (denied) return { status: 403, body: denied };
+        const now = new Date().toISOString();
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        const isNotification = request.params.kind === "notifications";
+        const collection = isNotification
+          ? (settings.notificationIntegrations ?? [])
+          : (settings.issueTrackerIntegrations ?? []);
+        const item = collection.find((candidate) => candidate.id === request.params.integrationId);
+        if (!item) return { status: 404, body: { message: "Integration not found" } };
+        project.accessSettings = isNotification
+          ? {
+              ...settings,
+              notificationIntegrations: (settings.notificationIntegrations ?? []).filter(
+                (candidate) => candidate.id !== item.id
+              ),
+              updatedAt: now
+            }
+          : {
+              ...settings,
+              issueTrackerIntegrations: (settings.issueTrackerIntegrations ?? []).filter(
+                (candidate) => candidate.id !== item.id
+              ),
+              updatedAt: now
+            };
+        const event = auditConfig(
+          request,
+          project.id,
+          item.id,
+          item.name,
+          isNotification ? "notification-integration.deleted" : "issue-tracker-integration.deleted"
+        );
+        return { status: 204, events: [event] };
+      })
   );
 
   app.get<{
@@ -267,7 +271,7 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
     "/api/v1/projects/:projectId/integration-deliveries",
     { schema: { tags: ["integrations"], params: projectParams } },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
       const denied = authorizeProjectVisibilityRead(request, project, "settings:read");
       if (denied) return reply.code(403).send(denied);
@@ -283,7 +287,7 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
     "/api/v1/projects/:projectId/issues",
     { schema: { tags: ["integrations"], params: projectParams, body: issueBodySchema } },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (!project) return reply.code(404).send({ message: "Project not found" });
       const denied = authorizeProjectMutation(
         request,
@@ -349,34 +353,26 @@ function authorizeManageIntegrations(
     "Actor role is not allowed to manage integrations"
   );
 }
-async function persistProject(store: AppStore, project: Parameters<typeof toPersistentProject>[0]) {
-  store.projects.set(project.id, project);
-  if (store.driver === "postgres")
-    await store.repositories.projects.save(toPersistentProject(project));
-}
-async function auditConfig(
-  store: AppStore,
+function auditConfig(
   request: FastifyRequest,
   projectId: string,
   id: string,
   name: string,
   type: SecurityAuditEventType
 ) {
-  await appendStoreSecurityAuditEvents(store, [
-    createSecurityAuditEvent({
-      projectId,
-      type,
-      outcome: "allowed",
-      occurredAt: new Date().toISOString(),
-      actor: { type: "actor", actorId: actorIdHeader(request) ?? "system" },
-      resource: { type: "integration", id, name },
-      request: {
-        method: request.method,
-        requestId: request.id,
-        ...(request.routeOptions.url !== undefined ? { route: request.routeOptions.url } : {})
-      }
-    })
-  ]);
+  return createSecurityAuditEvent({
+    projectId,
+    type,
+    outcome: "allowed",
+    occurredAt: new Date().toISOString(),
+    actor: { type: "actor", actorId: actorIdHeader(request) ?? "system" },
+    resource: { type: "integration", id, name },
+    request: {
+      method: request.method,
+      requestId: request.id,
+      ...(request.routeOptions.url !== undefined ? { route: request.routeOptions.url } : {})
+    }
+  });
 }
 function redactNotification(item: ProjectNotificationIntegration) {
   const copy = { ...item } as Partial<ProjectNotificationIntegration> & {

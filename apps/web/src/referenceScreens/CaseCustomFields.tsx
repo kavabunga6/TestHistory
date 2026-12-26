@@ -1,3 +1,5 @@
+import { caseFieldsText } from "../i18n/caseFieldsText.js";
+import { commonText } from "../i18n/commonText.js";
 import { Plus, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { TestRailFields } from "./TestRailFields.js";
@@ -38,25 +40,25 @@ export function readCustomFields(
   for (const { label, value, index } of rows) {
     const name = label.trim();
     const key = name.normalize().toLowerCase();
-    if (!name) return { field: "customKey", index, message: "Укажите название поля." };
+    if (!name) return { field: "customKey", index, message: caseFieldsText.enterAFieldName };
     if (names.has(key))
       return {
         field: "customKey",
         index,
-        message: "Такое поле уже есть. Укажите другое название."
+        message: caseFieldsText.fieldNameAlreadyExistsEnter
       };
     if (
       name.length > 120 ||
       /[\p{Cc}\p{Cs}]/u.test(name) ||
       ["__proto__", "prototype", "constructor"].includes(name)
     ) {
-      return { field: "customKey", index, message: "Выберите другое название до 120 символов." };
+      return { field: "customKey", index, message: caseFieldsText.chooseDifferentNameUp120 };
     }
     if (value.length > 5000 || /\0|\p{Cs}/u.test(value)) {
       return {
         field: "customValue",
         index,
-        message: "Проверьте значение. Допускается до 5 000 символов."
+        message: caseFieldsText.checkValueLimit5000
       };
     }
     names.add(key);
@@ -131,11 +133,11 @@ export function CaseCustomFields({
       onInput={onChange}
     >
       <div className="case-fields__tools">
-        <h3 id="case-fields-heading">Дополнительные поля</h3>
+        <h3 id="case-fields-heading">{caseFieldsText.customFields}</h3>
         {last && (
           <button type="button" disabled={full} onClick={() => insert(last)}>
             <Undo2 size={16} aria-hidden="true" />
-            Вернуть поле
+            {caseFieldsText.restoreField}
           </button>
         )}
         <button
@@ -146,14 +148,20 @@ export function CaseCustomFields({
           onClick={() => insert()}
         >
           <Plus size={16} aria-hidden="true" />
-          Добавить поле
+          {caseFieldsText.addField}
         </button>
       </div>
-      {full && <small role="status">Максимум 100 полей.</small>}
+      {full && <small role="status">{caseFieldsText.maximumOf100Fields}</small>}
       {projectId && <TestRailFields projectId={projectId} onAdd={addFromDirectory} full={full} />}
       {rows.length > 0 && (
         <datalist id="case-field-names">
-          {["Окружение", "Тестовые данные", "Платформа", "Версия", "Компонент"].map((name) => (
+          {[
+            caseFieldsText.environment,
+            caseFieldsText.testData,
+            caseFieldsText.platform,
+            commonText.version,
+            caseFieldsText.component
+          ].map((name) => (
             <option key={name} value={name} />
           ))}
         </datalist>
@@ -163,9 +171,14 @@ export function CaseCustomFields({
         const number = index + 1;
         const message = "case-field-error-" + id;
         return (
-          <div key={id} role="group" aria-label={"Поле " + number} className="case-fields__row">
+          <div
+            key={id}
+            role="group"
+            aria-label={commonText.field + " " + number}
+            className="case-fields__row"
+          >
             <input
-              aria-label={"Название поля " + number}
+              aria-label={commonText.fieldName + " " + number}
               name="customKey"
               maxLength={120}
               list="case-field-names"
@@ -173,7 +186,7 @@ export function CaseCustomFields({
               aria-describedby={problem?.field === "customKey" ? message : undefined}
               autoComplete="off"
               defaultValue={label}
-              placeholder="Название поля"
+              placeholder={commonText.fieldName}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault();
@@ -184,9 +197,9 @@ export function CaseCustomFields({
             <textarea
               name="customValue"
               rows={1}
-              aria-label={"Значение поля " + number}
+              aria-label={caseFieldsText.fieldValue + " " + number}
               defaultValue={value}
-              placeholder="Значение"
+              placeholder={commonText.value}
               maxLength={5000}
               aria-invalid={problem?.field === "customValue"}
               aria-describedby={problem?.field === "customValue" ? message : undefined}
@@ -203,8 +216,8 @@ export function CaseCustomFields({
             />
             <button
               type="button"
-              aria-label={"Удалить поле " + number}
-              title="Удалить поле"
+              aria-label={caseFieldsText.deleteField + " " + number}
+              title={caseFieldsText.deleteField}
               onClick={(event) => {
                 const parent = event.currentTarget.parentElement;
                 const row = {

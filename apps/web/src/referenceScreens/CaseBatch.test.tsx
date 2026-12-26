@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { getJson } from "../apiHttp.js";
 import { writeCase } from "../workspaceMutations.js";
 import { UserFacingRequestError } from "../userFacingErrors.js";

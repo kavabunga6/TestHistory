@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { defectsText } from "../i18n/defectsText.js";
 import { useId, useState } from "react";
 import { Check, ChevronDown, Copy, FileText, TriangleAlert } from "lucide-react";
 
@@ -39,7 +41,11 @@ export function CopyDefectText({ value, label }: { value: string; label: string 
         {status === "copied" ? <Check size={16} /> : <Copy size={16} />}
       </button>
       <span role="status">
-        {status === "error" ? "Не удалось скопировать" : status === "copied" ? "Скопировано" : null}
+        {status === "error"
+          ? commonText.cannotCopy
+          : status === "copied"
+            ? commonText.copied
+            : null}
       </span>
     </span>
   );
@@ -58,7 +64,7 @@ export function DefectDescription({
   const stackId = useId();
   const { message, stack } = splitDescription(text, title);
   const canExpand = stack.length > previewLines;
-  const heading = diagnostic ? "Причина сбоя" : "Описание дефекта";
+  const heading = diagnostic ? commonText.failureReason : defectsText.defectDescription;
   const Icon = diagnostic ? TriangleAlert : FileText;
   if (!message && !stack.length) return null;
   return (
@@ -73,7 +79,7 @@ export function DefectDescription({
         </h3>
         <CopyDefectText
           value={text}
-          label={diagnostic ? "Скопировать причину сбоя" : "Скопировать описание дефекта"}
+          label={diagnostic ? defectsText.copyFailureReason : defectsText.copyDefectDescription}
         />
       </header>
       <div className="defect-description-body">
@@ -82,7 +88,7 @@ export function DefectDescription({
           <div className="defect-trace">
             <pre
               id={stackId}
-              aria-label="Стек вызовов"
+              aria-label={commonText.stackTrace}
               className={canExpand && !expanded ? "is-preview" : undefined}
             >
               {(expanded ? stack : stack.slice(0, previewLines)).map((line, index) => {
@@ -108,7 +114,9 @@ export function DefectDescription({
                 onClick={() => setExpanded(!expanded)}
               >
                 <ChevronDown size={16} aria-hidden="true" />
-                {expanded ? "Свернуть стек" : `Показать весь стек (${stack.length})`}
+                {expanded
+                  ? commonText.collapseStackTrace
+                  : commonText.showFullStackTrace(stack.length)}
               </button>
             )}
           </div>

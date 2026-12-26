@@ -1,3 +1,4 @@
+import { storedDefaultTitles } from "./dashboardStorageValues.js";
 import type { DashboardPreferencesUpdate, DashboardWidgetSettings } from "@testhistory/contracts";
 import type { SavedDashboardWidget } from "./DashboardReferenceModel.js";
 import {
@@ -66,10 +67,16 @@ export function loadSavedDashboardWidgets(scope?: string): SavedDashboardWidget[
 }
 
 function migrateWidgetTitle(widget: SavedDashboardWidget): SavedDashboardWidget {
-  if (widget.id === "dashboard-default-pass-rate" && widget.title === "Успешность среза")
-    return { ...widget, title: "Успешность запуска" };
-  if (widget.id === "dashboard-default-slow-tests" && widget.title === "Медленные и рисковые тесты")
-    return { ...widget, title: "Самые долгие тесты" };
+  if (
+    widget.id === "dashboard-default-pass-rate" &&
+    widget.title === storedDefaultTitles.previousPassRate
+  )
+    return { ...widget, title: storedDefaultTitles.passRate };
+  if (
+    widget.id === "dashboard-default-slow-tests" &&
+    widget.title === storedDefaultTitles.previousSlowTests
+  )
+    return { ...widget, title: storedDefaultTitles.slowTests };
   return widget;
 }
 

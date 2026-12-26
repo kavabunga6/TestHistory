@@ -11,15 +11,13 @@ Project memberships use these roles:
 - `maintainer`: operate launches/results, defects, quarantine, integrations, and read settings.
 - `editor`: upload and edit test results, defects, quarantine, and test-case data.
 - `viewer`: read project data allowed by visibility policies.
-- `ci`: upload/read CI-owned launch and result data through scoped API tokens.
+- `ci`: upload results and manage launches within the project.
 
-Project settings access is enforced by both scope and active project membership role for verified
-user sessions and project API tokens:
-
-- `settings:read` requires an active `owner` or `maintainer` membership.
-- `settings:write` requires an active `owner` membership.
-- Bearer API tokens are authorized by token scope/status/expiry and do not inherit a user
-  membership role.
+For project access and artifact settings, a user session needs active `owner` or `maintainer`
+membership to read and `owner` membership to write. An administrator session has both rights.
+Personal tokens cannot manage these settings. A project API token needs `settings:read` or
+`settings:write` for the corresponding operation. Its `ownerSubject` grants no extra privileges.
+See [concurrent settings edits](api.md#editing-settings-concurrently) for version checks.
 
 ## Account and sessions
 
@@ -95,6 +93,37 @@ Token creation and revocation append redacted security audit events:
 Audit metadata includes token id, prefix, fingerprint, owner subject, scopes, and status. It does not
 include the raw secret or `secretHash`.
 
+If a create response is lost, check the project token list before retrying. Revoke the new
+token if its secret was lost and issue a replacement. Repeating a successful revoke returns
+the same revoked metadata without a second audit event.
+
+## Upload permissions
+
+The API resolves the project from the launch for each operation. A session or job ID alone
+grants no access. For CI, grant the project API token the scopes needed by its workflow.
+
+| Operation                                                        | Required project token scopes      |
+| ---------------------------------------------------------------- | ---------------------------------- |
+| Create or close a launch                                         | `launches:write`                   |
+| Submit a JSON batch, open a session, send files, finish or abort | `uploads:write`                    |
+| Read a session, job, upload status or launch ingestion status    | `uploads:read` and `launches:read` |
+
+The [Allure adapter](upload-modes.md#allurectl-compatibility) combines permissions for calls
+that also create or close a launch. Opening a session on a new launch, closing a session,
+or submitting a batch that creates or closes a launch needs both write scopes.
+
+With a user session, active owners, maintainers, editors and CI members can upload. Viewers
+can read progress only. A denied native session request returns 403 without file or job details.
+
+In production, listing, claiming and processing the [upload queue](api.md#worker-processing-and-launch-close)
+requires `Authorization: Bearer <worker-token>`. Set the same `TESTHISTORY_WORKER_TOKEN` on
+the API and worker. Missing server configuration returns 503. A missing or invalid worker
+credential returns 401. Keep that secret out of browser and CI upload clients.
+
+Outside production, set `TESTHISTORY_REQUIRE_PROJECT_AUTH=true` to require project access
+for uploads even when a request has no credentials. With this flag and no configured worker
+token, development calls to `/process` require upload write access.
+
 ## Scopes
 
 Current production scopes:
@@ -130,13 +159,11 @@ scopes for each workflow and explains when a tool needs confirmation.
 
 Project visibility has three modes: `private`, `internal`, and `public-demo`.
 
-Authenticated project and launch read APIs apply both scopes and visibility:
-
-- `private`: requires the requested read scope, project scope, and an active project membership
-  (`owner`, `maintainer`, `editor`, `viewer`, or `ci`).
-- `internal`: requires the requested read scope, project scope, and an authenticated user.
-- `public-demo`: still requires authentication in production; development may expose demo-visible
-  data through the explicit no-auth fallback.
+For project and launch reads, verified user sessions require active membership or administrator
+access. Project tokens need the requested read scope for the target project. When using trusted
+headers, provide both the project and read scopes. A `private` project also requires an active
+member as the actor. An `internal` project requires an actor ID. A `public-demo` project still
+requires authentication in production.
 
 Fresh projects without saved access settings behave as `private` with the bootstrap
 `project-owner` membership.
@@ -146,9 +173,6 @@ the verified session bearer token; CI integrations use a scoped project API toke
 `x-testhistory-actor-id`, `x-testhistory-project-scope`, and `x-testhistory-scopes` headers are
 ignored in production. They remain available in development/tests, or behind the explicit
 `TESTHISTORY_TRUSTED_HEADER_AUTH=true` opt-in for a trusted identity-aware proxy.
-
-The internal upload queue uses a separate `TESTHISTORY_WORKER_TOKEN`. Configure the same secret on
-the API and worker; never reuse a user session or project token for worker polling.
 
 Membership role/status changes append `auth.role.changed` events with previous/next role metadata.
 

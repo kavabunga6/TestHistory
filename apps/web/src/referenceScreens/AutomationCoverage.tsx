@@ -1,3 +1,5 @@
+import { automationText } from "../i18n/automationText.js";
+import { commonText } from "../i18n/commonText.js";
 import type { AutomationCoverageReadModel } from "@testhistory/contracts";
 import {
   Bot,
@@ -21,78 +23,78 @@ import { useBoardWidget, type BoardWidgetConfig } from "./WidgetSettings.js";
 import "./AutomationCoverage.css";
 
 const filters = [
-  { id: "all", label: "Все", field: "total" },
-  { id: "linked", label: "С АТ", field: "linked" },
-  { id: "unlinked", label: "Без АТ", field: "unlinked" }
+  { id: "all", label: commonText.all, field: "total" },
+  { id: "linked", label: commonText.withAutomation, field: "linked" },
+  { id: "unlinked", label: commonText.withoutAutomation, field: "unlinked" }
 ] as const;
 
 export function AutomationCoverage({ projectId, scope }: { projectId: string; scope: string }) {
   const summary = useBoardWidget({
     id: "coverage-current",
-    title: "Покрытие автотестами",
+    title: automationText.automatedTestCoverage,
     source: "cases",
     options: [
       {
         key: "metric",
-        label: "Показатель в центре",
+        label: automationText.metricInTheCenter,
         initial: "rate",
         choices: [
-          ["rate", "Доля кейсов с АТ"],
-          ["linked", "Количество с АТ"],
-          ["unlinked", "Количество без АТ"]
+          ["rate", automationText.percentageTestCasesAutomation],
+          ["linked", automationText.countWithAutomation],
+          ["unlinked", automationText.countWithoutAutomation]
         ]
       }
     ]
   });
   const trend = useBoardWidget({
     id: "coverage-trend",
-    title: "Динамика покрытия",
+    title: automationText.coverageOverTime,
     source: "cases",
     options: [
       {
         key: "curve",
-        label: "Вид графика",
+        label: automationText.chartType,
         initial: "step",
         choices: [
-          ["step", "Ступенчатый"],
-          ["line", "Линейный"]
+          ["step", automationText.step],
+          ["line", automationText.line]
         ]
       }
     ]
   });
   const list = useBoardWidget({
     id: "coverage-cases",
-    title: "Ручные кейсы",
+    title: commonText.manualTestCases,
     source: "cases",
     options: [
       {
         key: "sort",
-        label: "Сортировать по",
+        label: commonText.sortBy,
         initial: "name",
         choices: [
-          ["name", "Названию"],
-          ["id", "ID кейса"],
-          ["priority", "Приоритету"],
-          ["section", "Разделу"],
-          ["assignee", "Ответственному"],
-          ["automationCount", "Количеству АТ"]
+          ["name", commonText.byName],
+          ["id", commonText.caseId],
+          ["priority", automationText.priority],
+          ["section", automationText.section],
+          ["assignee", automationText.byAssignee],
+          ["automationCount", automationText.numberOfAutomatedTests]
         ]
       },
       {
         key: "order",
-        label: "Порядок",
+        label: automationText.sortOrder,
         initial: "asc",
         choices: [
-          ["asc", "По возрастанию"],
-          ["desc", "По убыванию"]
+          ["asc", automationText.ascending],
+          ["desc", automationText.descending]
         ]
       }
     ],
     columns: [
-      { key: "id", label: "ID кейса" },
-      { key: "section", label: "Раздел" },
-      { key: "priority", label: "Приоритет" },
-      { key: "assignee", label: "Ответственный" }
+      { key: "id", label: commonText.caseId },
+      { key: "section", label: commonText.section },
+      { key: "priority", label: commonText.priority },
+      { key: "assignee", label: automationText.assignee }
     ]
   });
   const {
@@ -110,10 +112,10 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
         className={"dashboard-reference-data-state" + (error ? " is-error" : "")}
       >
         {error === "denied"
-          ? "Нет доступа к тест-кейсам проекта."
+          ? automationText.youDoNotHaveAccess
           : error
-            ? "Не удалось загрузить данные об автоматизации."
-            : "Загружаем покрытие автотестами…"}
+            ? automationText.cannotLoadAutomationData
+            : automationText.loadingAutomatedTestCoverage}
         {error === "failed" && (
           <div className="board-recover">
             {[summary, trend, list].map((c, index) => (
@@ -126,7 +128,7 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
         )}
         {error === "failed" && (
           <button className="dashboard-reference-secondary-button" type="button" onClick={refresh}>
-            Повторить
+            {commonText.retry}
           </button>
         )}
       </div>
@@ -149,8 +151,8 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
             <button
               type="button"
               className="board-refresh"
-              aria-label="Обновить покрытие"
-              title="Обновить покрытие"
+              aria-label={automationText.refreshCoverage}
+              title={automationText.refreshCoverage}
               disabled={loading}
               onClick={refresh}
             >
@@ -170,7 +172,11 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
                     ? formatted(rate, "rate")
                     : formatCount(metric === "linked" ? data.linked : data.unlinked)}
                 </strong>
-                <span>{metric === "unlinked" ? "без АТ" : "с АТ"}</span>
+                <span>
+                  {metric === "unlinked"
+                    ? automationText.withoutAutomation
+                    : commonText.withAutomationLowercase}
+                </span>
               </div>
             </div>
             <div className="coverage-counts">
@@ -182,11 +188,13 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
                   aria-pressed={options.filter === id && list.thql === summary.thql}
                   disabled={list.thql !== summary.thql}
                   title={
-                    list.thql !== summary.thql ? "У списка и сводки разные запросы" : undefined
+                    list.thql !== summary.thql
+                      ? automationText.listSummaryUseDifferentQueries
+                      : undefined
                   }
                   onClick={() => update({ filter: id })}
                 >
-                  <span>{id === "all" ? "Всего кейсов" : label}</span>
+                  <span>{id === "all" ? automationText.totalTestCases : label}</span>
                   <strong>{formatCount(data[field])}</strong>
                 </button>
               ))}
@@ -194,7 +202,7 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
           </div>
           <footer className="quality-focus">
             <span title={summary.thql}>
-              {summary.thql ? "По фильтру THQL" : "Активные и черновики"}
+              {summary.thql ? automationText.filteredByThql : automationText.activeDraftTestCases}
             </span>
             <CoverageDelta series={data.series} />
           </footer>
@@ -207,10 +215,7 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
         />
       </div>
       {reports.trend.historyPartial && (
-        <p className="coverage-info">
-          До первой сохранённой версии некоторых кейсов история неполная. Эти дни пропущены на
-          графике.
-        </p>
+        <p className="coverage-info">{automationText.someTestCasesHaveIncomplete}</p>
       )}
       <section className="board-panel coverage-cases">
         <div className="board-section-head">
@@ -219,7 +224,11 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
             <span>{list.title}</span>
             {list.settings}
           </h2>
-          <div role="group" aria-label="Связь с автотестами" className="boards-switch">
+          <div
+            role="group"
+            aria-label={automationText.automatedTestLinks}
+            className="boards-switch"
+          >
             {filters.map(({ id, label }) => (
               <button
                 type="button"
@@ -238,46 +247,47 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
               maxLength={2048}
               value={options.q}
               onChange={(event) => update({ q: event.target.value })}
-              aria-label="Поиск по названию кейса, ID кейса или автотеста"
-              placeholder="Название, ID кейса или АТ"
+              aria-label={automationText.searchByTestCaseName}
+              placeholder={automationText.nameTestCaseIdOr}
             />
           </label>
         </div>
         {list.thql && (
           <p className="coverage-query">
-            <b>THQL</b> <code>{list.thql}</code> · Найдено {loading ? "…" : formatCount(page.total)}
+            <b>THQL</b> <code>{list.thql}</code> {automationText.found}{" "}
+            {loading ? "…" : formatCount(page.total)}
           </p>
         )}
         <div className="coverage-rows" aria-busy={loading}>
           {loading ? (
-            <p role="status">Обновляем список…</p>
+            <p role="status">{automationText.refreshingList}</p>
           ) : items.length ? (
             items.map((item) => <CoverageRow config={list} item={item} key={item.id} />)
           ) : (
             <p role="status">
               {list.thql
-                ? "Нет кейсов по выбранным условиям."
+                ? automationText.noTestCasesMatchSelected
                 : !reports.list.total
-                  ? "В проекте пока нет активных ручных кейсов или черновиков."
+                  ? automationText.projectNoActiveOrDraft
                   : options.q.trim()
-                    ? "По вашему запросу ничего не найдено."
+                    ? automationText.noResultsMatchSearch
                     : options.filter === "unlinked"
-                      ? "У всех ручных кейсов есть автотесты."
-                      : "У ручных кейсов пока нет привязанных автотестов."}
+                      ? automationText.allManualTestCasesHave
+                      : automationText.noAutomatedTestsAreLinked}
               {hasFilters && (
                 <button
                   type="button"
                   className="quality-more"
                   onClick={() => update({ filter: "all", q: "" })}
                 >
-                  Сбросить фильтры
+                  {commonText.resetFilters}
                 </button>
               )}
             </p>
           )}
           {!loading && page.total > 25 && (
             <ReferenceListPagination
-              label="Ручные кейсы"
+              label={commonText.manualTestCases}
               count={page.total}
               offset={page.offset}
               returned={page.returned}
@@ -344,7 +354,7 @@ function CoverageRow({
       )}
       <span className="coverage-state" title={count ? item.automationIds.join(", ") : undefined}>
         <Icon aria-hidden size={15} />
-        {count ? count + " АТ" : "Без АТ"}
+        {count ? count + (" " + automationText.linked) : commonText.withoutAutomation}
       </span>
       <ChevronRight className="coverage-open" aria-hidden size={17} />
     </a>

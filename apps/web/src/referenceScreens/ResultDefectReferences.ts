@@ -1,7 +1,7 @@
 import type { TestResult } from "../m1Workspace.js";
 import { resolveIssueTrackerLink } from "../projectSettings.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
-import { isExternalUrl, uniqueStrings } from "./LaunchesReferenceFormatters.js";
+import { isExternalUrl, uniqueStrings } from "../resultFormatters.js";
 
 export type ResultDefectReference = {
   id: string;

@@ -4,7 +4,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { demoM1Workspace } from "../m1Workspace.js";
+import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { DefectsReferenceScreen } from "./DefectsReferenceScreen.js";
 import { TestCaseDetailReferenceScreen } from "./TestCaseDetailReferenceScreen.js";
 

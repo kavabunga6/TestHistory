@@ -9,7 +9,7 @@ import {
   type TestHistoryRepositories
 } from "@testhistory/domain";
 import { historyKey } from "../memoryInventory.js";
-import { withRunLock } from "../routes/testPlanningAccess.js";
+import { withRunLock } from "../testManagement/runLock.js";
 import { serializeWrites } from "../serializeWrites.js";
 import type { AppStore } from "../store.js";
 import { RailError } from "./client.js";
@@ -268,13 +268,8 @@ export async function saveRailGroup(
           }
           throw error;
         }
-        return { event, savePlan };
       });
-      if (result && "reason" in result) return result;
-      if (result && store.driver === "postgres") {
-        if (result.savePlan) store.testPlans.set(result.savePlan.id, result.savePlan);
-        store.securityAuditEvents.push(result.event);
-      }
+      if (result) return result;
       return tally;
     });
   return plan ? serializeWrites(store.testPlans, [plan.id], execute) : execute();

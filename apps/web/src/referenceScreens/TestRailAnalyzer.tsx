@@ -1,3 +1,7 @@
+import { analyzerText } from "../i18n/analyzerText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import { testRailText } from "../i18n/testRailText.js";
 import { useEffect, useRef, useState } from "react";
 import { ClipboardList, Download, ChevronDown } from "lucide-react";
 import type {
@@ -19,55 +23,55 @@ import { downloadReport } from "./TestRailDownload.js";
 import "./TestRailAnalyzer.css";
 
 const labels: Record<string, string> = {
-  suites: "Наборы",
-  baselines: "Базовые версии",
-  sections: "Разделы",
-  cases: "Кейсы",
-  deletedCases: "Удалённые кейсы",
-  shared_steps: "Общие шаги",
-  templates: "Шаблоны",
-  case_types: "Типы кейсов",
-  priorities: "Приоритеты",
-  users: "Пользователи",
-  milestones: "Майлстоуны",
-  plans: "Планы",
-  planEntries: "Группы прогонов",
-  runs: "Все прогоны",
-  standaloneRuns: "Вне планов",
-  closedRuns: "Завершённые",
-  configurationGroups: "Группы конфигураций",
-  configurations: "Конфигурации",
-  tests: "Проверки",
-  results: "Записи результатов",
-  repeatResults: "Повторные оценки",
-  notes: "Записи без оценки",
-  changes: "Изменения кейсов",
-  attachments: "Вложения",
-  attachmentBytes: "Объём в байтах"
+  suites: commonText.suites,
+  baselines: commonText.baselines,
+  sections: commonText.sections,
+  cases: commonText.cases,
+  deletedCases: analyzerText.deletedTestCases,
+  shared_steps: testRailText.sharedSteps,
+  templates: commonText.templates,
+  case_types: commonText.testCaseTypes,
+  priorities: commonText.priorities,
+  users: commonText.users,
+  milestones: commonText.milestones,
+  plans: analyzerText.plans,
+  planEntries: commonText.testRunGroups,
+  runs: commonText.allTestRuns,
+  standaloneRuns: analyzerText.standaloneTestRuns,
+  closedRuns: commonText.completedFilter,
+  configurationGroups: analyzerText.configurationGroups,
+  configurations: commonText.configurations,
+  tests: analyzerText.tests,
+  results: testRailText.resultRecords,
+  repeatResults: analyzerText.repeatVerdicts,
+  notes: analyzerText.recordsWithoutAVerdict,
+  changes: analyzerText.testCaseChanges,
+  attachments: commonText.attachments,
+  attachmentBytes: analyzerText.sizeInBytes
 };
 const warnings: Record<string, string> = {
-  largeRuns: "Прогоны свыше 10 000 проверок",
-  missingCases: "Проверки без доступного кейса",
-  orphanResults: "Записи без доступной проверки",
-  unknownStatuses: "Записи с неизвестным статусом",
-  typedFields: "Поля со специальным типом данных",
-  customStatuses: "Пользовательские статусы",
-  linkedSteps: "Кейсы с общими блоками шагов",
-  longScenarios: "Сценарии длиннее 500 шагов",
-  manyFields: "Кейсы с более чем 100 полями",
-  largeGroups: "Группы с более чем 200 конфигурациями",
-  largeResultFiles: "Файлы проверок больше 2 МиБ",
-  largeCaseFiles: "Файлы кейсов больше 5 МиБ",
-  nestedMilestones: "Вложенные майлстоуны"
+  largeRuns: analyzerText.testRunsMoreThan10,
+  missingCases: analyzerText.testsWithoutAccessibleTestCase,
+  orphanResults: analyzerText.recordsWithoutAccessibleTest,
+  unknownStatuses: analyzerText.recordsUnknownStatus,
+  typedFields: analyzerText.fieldsSpecializedDataTypes,
+  customStatuses: analyzerText.customStatuses,
+  linkedSteps: analyzerText.testCasesSharedStepGroups,
+  longScenarios: analyzerText.scenariosMoreThan500Steps,
+  manyFields: analyzerText.testCasesMoreThan100,
+  largeGroups: analyzerText.groupsMoreThan200Configurations,
+  largeResultFiles: analyzerText.testResultFilesLargerThan,
+  largeCaseFiles: analyzerText.testCaseFilesLargerThan,
+  nestedMilestones: analyzerText.nestedMilestones
 };
 function Report({ report }: { report: TestRailReport }) {
   const partial = report.status === "partial";
   return (
-    <section className="rail-report" aria-label="Отчёт TestRail">
+    <section className="rail-report" aria-label={analyzerText.testrailReport}>
       <div className="rail-row">
         <strong>{report.project.name}</strong>
         <Badge tone={partial ? "amber" : "green"}>
-          {partial ? "Частичный отчёт" : "Проверка завершена"}
+          {partial ? analyzerText.partialReport : analyzerText.analysisComplete}
         </Badge>
         <button
           className="project-settings__button"
@@ -75,12 +79,12 @@ function Report({ report }: { report: TestRailReport }) {
           onClick={() => downloadReport("testrail-" + report.project.id, report)}
         >
           <Download size={16} />
-          Скачать JSON
+          {testRailText.downloadJson}
         </button>
       </div>
       {partial && (
         <div role="status">
-          Данные неполные. Числа отражают только полученные записи.
+          {analyzerText.dataIncompleteCountsIncludeOnly}
           <ul>
             {report.issues.map((i) => (
               <li key={i.endpoint + i.reason}>
@@ -96,20 +100,21 @@ function Report({ report }: { report: TestRailReport }) {
             report.counts[key] !== undefined && (
               <div key={key}>
                 <dt>{label}</dt>
-                <dd>{report.counts[key].toLocaleString("ru-RU")}</dd>
+                <dd>{report.counts[key].toLocaleString(locale)}</dd>
               </div>
             )
         )}
       </dl>
       <p>
-        Запросы к TestRail ({report.requests}).{" "}
+        {analyzerText.requestsToTestrail}
+        {report.requests}).{" "}
         {report.detailed
-          ? "Проверены доступные метаданные файлов, без скачивания содержимого."
-          : "История правок и вложения исключены из проверки."}
+          ? analyzerText.availableFileMetadataWasChecked
+          : analyzerText.analysisExcludedRevisionHistoryAttachments}
       </p>
       {Object.keys(report.findings).length > 0 && (
         <div>
-          <strong>Требуют проверки перед переносом</strong>
+          <strong>{analyzerText.reviewBeforeMigration}</strong>
           <ul>
             {Object.entries(report.findings).map(([key, value]) => (
               <li key={key}>
@@ -121,7 +126,10 @@ function Report({ report }: { report: TestRailReport }) {
       )}
       {!!report.statuses.length && (
         <details>
-          <summary>Статусы и число оценок ({report.statuses.length})</summary>
+          <summary>
+            {analyzerText.statusesAndVerdictCounts}
+            {report.statuses.length})
+          </summary>
           <ul>
             {report.statuses.map((s) => (
               <li key={s.id}>
@@ -133,11 +141,15 @@ function Report({ report }: { report: TestRailReport }) {
       )}
       {!!report.fields.length && (
         <details>
-          <summary>Поля проекта ({report.fields.length})</summary>
+          <summary>
+            {analyzerText.projectFields}
+            {report.fields.length})
+          </summary>
           <ul>
             {report.fields.map((f, i) => (
               <li key={i}>
-                {f.scope === "case" ? "Кейс" : "Результат"} · {f.name} · тип {f.typeId}
+                {f.scope === "case" ? commonText.testCase : commonText.result} · {f.name}{" "}
+                {analyzerText.type} {f.typeId}
               </li>
             ))}
           </ul>
@@ -148,26 +160,21 @@ function Report({ report }: { report: TestRailReport }) {
 }
 function railMessage(error: unknown, deployment: string, project: boolean) {
   if (error instanceof TestRailEncryptionRequired)
-    return "На сервере TestHistory не настроено шифрование подключений. Попросите администратора задать TESTHISTORY_INTEGRATION_MASTER_KEY длиной не менее 32 случайных символов и повторите попытку.";
+    return analyzerText.encryptionSavedConnectionDetailsIsnt;
   if (error instanceof UserFacingRequestError) {
-    if (project && error.status === 500)
-      return "Не удалось обработать пакет в TestHistory. Проверьте журнал API и доступность хранилища.";
-    if (project && error.status === 409)
-      return "Проверьте, что выбрана та же установка TestRail и нет другого запущенного задания.";
-    if (project && error.status === 413)
-      return "Проект превышает лимит памяти предпросмотра. Выберите меньше разделов.";
-    if (error.status === 422) return "Проверьте логин, ключ API и права чтения в TestRail.";
+    if (project && error.status === 500) return testRailText.testhistoryCouldntProcessBatchCheck;
+    if (project && error.status === 409) return analyzerText.makeSureYouveSelectedSame;
+    if (project && error.status === 413) return analyzerText.projectExceedsPreviewMemoryLimit;
+    if (error.status === 422) return analyzerText.checkTestrailUsernameApiKey;
     if (error.status === 400)
       return deployment === "server"
-        ? "Проверьте HTTPS-адрес и разрешение хоста в TESTHISTORY_OUTBOUND_HOST_ALLOWLIST."
-        : "Укажите HTTPS-адрес проекта на testrail.io, testrail.com или testrail.net без параметров.";
-    if (error.status === 409) return "Другая операция уже выполняется. Дождитесь её завершения.";
-    if (error.status === 429)
-      return "TestRail ограничил частоту запросов. Повторите проверку позже.";
-    if (error.status === 502)
-      return "Нет ответа от API TestRail. Проверьте адрес, сертификат и доступ к API.";
+        ? analyzerText.checkHttpsUrlMakeSure
+        : analyzerText.enterHttpsProjectUrlOn;
+    if (error.status === 409) return analyzerText.anotherOperationProgressWaitFinish;
+    if (error.status === 429) return analyzerText.testrailsRequestRateLimitWas;
+    if (error.status === 502) return analyzerText.noResponseFromTestrailApi;
   }
-  return toUserErrorMessage(error, "Не удалось проверить источник.");
+  return toUserErrorMessage(error, analyzerText.couldntVerifyTheSource);
 }
 
 export function TestRailAnalyzer({ projectId }: { projectId: string }) {
@@ -237,11 +244,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
         setDeployment(job.deployment);
         setOpen(true);
       }
-      setError(
-        "Введите адрес той же установки TestRail, логин и ключ API, затем повторите действие для проекта #" +
-          job.sourceProjectId +
-          "."
-      );
+      setError(analyzerText.enterUrlSameTestrailInstance + job.sourceProjectId + ".");
       requestAnimationFrame(() =>
         formRef.current?.querySelector<HTMLInputElement>("input[name=baseUrl]")?.focus()
       );
@@ -340,7 +343,10 @@ function TestRailPanel({ projectId }: { projectId: string }) {
   return (
     <section className="project-settings__panel rail-panel">
       <div className="project-settings__panel-row">
-        <PanelTitle title="Анализ и импорт TestRail" icon={<ClipboardList size={18} />} />
+        <PanelTitle
+          title={analyzerText.testrailAnalysisAndImport}
+          icon={<ClipboardList size={18} />}
+        />
         <button
           type="button"
           className="project-settings__button"
@@ -351,7 +357,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
             setOpen(!open);
           }}
         >
-          {open ? "Закрыть" : "Подключить TestRail"}
+          {open ? commonText.close : analyzerText.connectTestrail}
         </button>
       </div>
       {open && (
@@ -364,12 +370,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
             void submit(e.currentTarget);
           }}
         >
-          <p>
-            Анализ и предпросмотр не меняют данные проекта. Вложения кейсов скачиваются для
-            сравнения. При постоянном хранении сервер сохраняет прогресс и журнал, а ключ API хранит
-            в зашифрованном виде до завершения задания. После перезапуска сервера активные задания
-            продолжатся автоматически, приостановленные останутся на паузе.
-          </p>
+          <p>{analyzerText.analysisPreviewLeaveProjectData}</p>
           <fieldset
             disabled={loading}
             onChange={() => {
@@ -378,9 +379,9 @@ function TestRailPanel({ projectId }: { projectId: string }) {
             }}
             className="rail-connection"
           >
-            <legend>Подключение к TestRail</legend>
+            <legend>{analyzerText.testrailConnection}</legend>
             <label>
-              Размещение
+              {analyzerText.deployment}
               <span className="rail-select">
                 <select
                   value={deployment}
@@ -393,7 +394,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
               </span>
             </label>
             <label>
-              Адрес TestRail
+              {analyzerText.testrailUrl}
               <input
                 name="baseUrl"
                 key={deployment}
@@ -409,11 +410,11 @@ function TestRailPanel({ projectId }: { projectId: string }) {
               />
             </label>
             <label>
-              Электронная почта или логин
+              {commonText.emailOrUsername}
               <input name="email" required maxLength={320} autoComplete="off" spellCheck={false} />
             </label>
             <label>
-              Ключ API
+              {analyzerText.apiKey}
               <input
                 name="apiKey"
                 key={deployment}
@@ -424,21 +425,14 @@ function TestRailPanel({ projectId }: { projectId: string }) {
               />
             </label>
           </fieldset>
-          {deployment === "server" && (
-            <p>
-              Для Server разрешите хост в переменной TESTHISTORY_OUTBOUND_HOST_ALLOWLIST на сервере
-              TestHistory. Укажите адрес установки без index.php.
-            </p>
-          )}
-          {projects?.length === 0 && (
-            <p role="status">У этой учётной записи нет доступных проектов.</p>
-          )}
+          {deployment === "server" && <p>{analyzerText.testrailServerAddHostTesthistory}</p>}
+          {projects?.length === 0 && <p role="status">{analyzerText.accountNoAvailableProjects}</p>}
           {!!projects?.length && (
             <div className="rail-source" onChange={clearResults}>
               <fieldset disabled={loading} className="rail-connection">
-                <legend>Проект и состав переноса</legend>
+                <legend>{analyzerText.projectAndMigrationScope}</legend>
                 <label>
-                  Проект TestRail
+                  {analyzerText.testrailProject}
                   <span className="rail-select">
                     <select
                       name="sourceProjectId"
@@ -448,7 +442,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
                           #{p.id} · {p.name}
-                          {p.completed ? " · Завершён" : ""}
+                          {p.completed ? " " + analyzerText.completed : ""}
                         </option>
                       ))}
                     </select>
@@ -466,7 +460,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
               />
               <label className="rail-check">
                 <input name="detailed" type="checkbox" disabled={loading} />
-                Проверить также историю правок и вложения при анализе. Это займёт больше времени.
+                {analyzerText.includeRevisionHistoryAttachmentsAnalysis}
               </label>
             </div>
           )}
@@ -481,7 +475,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
               }
               disabled={loading}
             >
-              {projects?.length ? "Анализировать" : "Получить проекты"}
+              {projects?.length ? analyzerText.analyze : analyzerText.fetchProjects}
             </button>
             {!!projects?.length && (
               <button
@@ -493,20 +487,22 @@ function TestRailPanel({ projectId }: { projectId: string }) {
                   if (form?.reportValidity()) void submit(form, "preview");
                 }}
               >
-                Предпросмотр импорта
+                {analyzerText.importPreview}
               </button>
             )}
             {operation === "analyze" && (
               <>
                 <button type="button" className="project-settings__button" onClick={stopAnalysis}>
-                  Остановить
+                  {commonText.stop}
                 </button>
                 <span role="status">
-                  {projects?.length ? "Анализируем проект…" : "Проверяем доступ…"}
+                  {projects?.length ? analyzerText.analyzingProject : analyzerText.checkingAccess}
                 </span>
               </>
             )}
-            {operation && operation !== "analyze" && <span role="status">Обновляем задание…</span>}
+            {operation && operation !== "analyze" && (
+              <span role="status">{analyzerText.updatingJob}</span>
+            )}
           </div>
           {report && <Report report={report} />}
         </form>

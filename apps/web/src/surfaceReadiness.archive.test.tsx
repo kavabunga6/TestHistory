@@ -1,74 +1,27 @@
-import { readFileSync } from "node:fs";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { getDeniedUiModel, m5DeniedApiState, m5DeniedPermissionDeniedError } from "./api.js";
+import { m5DeniedApiState } from "./testSupport/deniedAccess.js";
 import type {
   ApiState,
   ArchiveDiagnosticReplayFixtureListRead,
-  ArchiveUploadStatusListRead,
-  AttachmentPreviewRetentionDryRunScheduleRead,
-  AttachmentPreviewRetentionPreviewRead,
-  DefectMuteProjectionRead,
-  DefectMuteReplayInvariantRead
+  ArchiveUploadStatusListRead
 } from "./api.js";
-import {
-  demoM1Workspace,
-  mergeHistoryComparePermissionAuditRead,
-  type M1Workspace,
-  type TestResult
-} from "./m1Workspace.js";
-import {
-  ResultTabContent,
-  archiveDiagnosticReplayFixtureBrowserSmokeGuidance,
-  attachmentRetentionScheduleBrowserSmokeGuidance,
-  defectMuteReplayInvariantBrowserSmokeGuidance,
-  filterLaunchItems,
-  filterTestCaseResults,
-  getModeFromHash,
-  getRouteFromHash,
-  getVisibleSelectedTestCase,
-  historyComparePermissionAuditBrowserSmokeGuidance,
-  resultDetailTabs,
-  readyWorkspaceModes
-} from "./testExports.js";
-import { buildDefectSummaries, filterDefects } from "./referenceScreens/DefectsReferenceScreen.js";
-import { LaunchesReferenceScreen } from "./referenceScreens/LaunchesReferenceScreen.js";
+
+import { archiveDiagnosticReplayFixtureBrowserSmokeGuidance } from "./testSupport/smokeGuidance.js";
+
 import {
   apiStates,
   archiveFixtureReadyApiState,
   archiveReadyApiState,
   archiveStatusReadyApiState,
-  emptyProjectionApiState,
-  onlineApiState,
-  partialProjectionApiState,
-  projectionApiState,
   readyArchiveDiagnosticReplayFixtures,
   readyArchiveUploadStatus,
-  readyAttachmentPreviewRetention,
-  readyAttachmentPreviewRetentionSchedule,
-  readyDefectMuteProjection,
-  readyDefectMuteReplayInvariant,
-  retentionEmptyApiState,
-  retentionReadyApiState,
   archiveMaterializedFixturePolicy
 } from "./surfaceReadiness.fixtures.js";
 import {
-  allButtons,
-  buildSyntheticWorkspace,
   buttonContaining,
-  buttonMarkupByLabel,
-  buttonsContainingText,
   countMatches,
-  expectedStateCopy,
-  fakeLocalStorage,
-  modeLabelsForTest,
-  renderSelectedCaseTab,
   renderSurface,
-  renderWorkspaceSurface,
-  testGlobal,
-  visibleText,
-  withoutOptional
+  visibleText
 } from "./surfaceReadiness.helpers.js";
 
 describe("archive intake surface readiness", () => {
@@ -174,7 +127,7 @@ describe("archive intake surface readiness", () => {
     expect(launchMarkup).not.toContain('aria-label="Доказательства синтетических фикстур replay"');
     expect(launchText).not.toContain("Диагностический replay архива");
     expect(jobsMarkup).toMatch(
-      /aria-label="Задачи archive intake status"[\s\S]*aria-label="Доказательства синтетических фикстур replay"/
+      /aria-label="Задачи, состояние загрузки архивов"[\s\S]*aria-label="Доказательства синтетических фикстур replay"/
     );
     expect(jobsText).toContain("Диагностический replay архива");
     expect(jobsText).toContain("Синтетические фикстуры replay готовы");
@@ -351,7 +304,7 @@ describe("archive intake surface readiness", () => {
       deniedMarkup
     ]) {
       expect(stateMarkup).toMatch(
-        /aria-label="Задачи archive intake status"[\s\S]*aria-label="Доказательства синтетических фикстур replay"/
+        /aria-label="Задачи, состояние загрузки архивов"[\s\S]*aria-label="Доказательства синтетических фикстур replay"/
       );
     }
 
@@ -604,7 +557,7 @@ describe("archive intake surface readiness", () => {
 
     expect(hostileText).toContain("Проект отредактирован");
     expect(hostileText).toContain("Запуск отредактирован");
-    expect(hostileText).toContain("Archive name redacted");
+    expect(hostileText).toContain("Имя архива скрыто");
     expect(hostileText).toContain("детали диагностики отредактированы");
     expect(hostileText).not.toContain("raw-archive-token");
     expect(hostileText).not.toContain("raw-storage");

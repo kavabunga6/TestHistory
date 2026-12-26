@@ -2,25 +2,19 @@ import {
   buildTestCaseSummaries,
   getTestCaseIdentity,
   type Launch,
-  type TestCaseAuthoring,
   type TestCaseSummary
 } from "@testhistory/domain";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { AppStore, TestCaseRecord } from "../store.js";
-
-type Links = Pick<TestCaseAuthoring, "automationId" | "automationIds">;
-
-export function automationIds(record: Links) {
-  return record.automationIds ?? (record.automationId ? [record.automationId] : []);
-}
+import { automationIds, type AutomationLinks } from "../testManagement/caseContent.js";
 
 // Check every new link in a single pass over project results. Existing links
 // can be reordered or removed even after retention has pruned their last run.
 export function validAutomationTargets(
   store: AppStore,
   projectId: string,
-  patch: Links,
-  previous?: Links
+  patch: AutomationLinks,
+  previous?: AutomationLinks
 ) {
   const missing = new Set(automationIds(patch));
   if (previous) for (const id of automationIds(previous)) missing.delete(id);
@@ -40,7 +34,7 @@ export function validAutomationTargets(
 }
 
 export async function validateAutomationInputs(request: FastifyRequest, reply: FastifyReply) {
-  const raw = request.body as Links | undefined;
+  const raw = request.body as AutomationLinks | undefined;
   const ids = raw?.automationIds;
   if (raw?.automationId !== undefined && typeof raw.automationId !== "string") {
     return reply.code(400).send({ message: "automationId must be a string" });

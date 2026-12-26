@@ -1,4 +1,3 @@
-import type { FastifyBaseLogger } from "fastify";
 import type { RailJobRecord } from "@testhistory/domain";
 import type {
   TestRailConnection,
@@ -8,6 +7,7 @@ import type {
   TestRailJobIssue,
   TestRailProjectBatch
 } from "@testhistory/contracts";
+import type { WarningLogger } from "../serviceLogger.js";
 import type { AppStore } from "../store.js";
 import { RailError, TestRailReader } from "./client.js";
 import { advance, batchFor, Projection, type Position } from "./importProject.js";
@@ -16,7 +16,7 @@ import { importExtras } from "./importExtras.js";
 type Batch = TestRailProjectBatch | { stage: "extras"; report: TestRailExtrasReport };
 type Context = {
   store: AppStore;
-  log: FastifyBaseLogger;
+  log: WarningLogger;
   connection: TestRailConnection;
   signal: AbortSignal;
   projection?: Projection;

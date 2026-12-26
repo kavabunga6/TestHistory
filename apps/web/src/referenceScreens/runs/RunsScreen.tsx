@@ -1,140 +1,22 @@
-import {
-  CalendarDays,
-  CircleAlert,
-  ChevronRight,
-  ClipboardList,
-  Flag,
-  Layers,
-  Pencil,
-  Play,
-  Plus,
-  RotateCw
-} from "lucide-react";
+import { commonText } from "../../i18n/commonText.js";
+import { runsText } from "../../i18n/runsText.js";
+import { CircleAlert, ClipboardList, Flag, Layers, Plus, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { updateTestPlan, type TestPlanReadModel } from "../../automationApi.js";
-import { toUserErrorMessage } from "../../userFacingErrors.js";
+import type { TestPlanReadModel } from "../../automationApi.js";
 import { RunBuilder, type BuilderInput } from "./RunBuilder.js";
-import { RunDialog } from "./RunDialog.js";
+import { MilestoneDialog } from "./MilestoneDialog.js";
 import { RunExecution } from "./RunExecution.js";
-import { Progress, RunOverview } from "./RunOverview.js";
-import { isDynamic, needsRepeat, runProgress, selectorLabel } from "./runFilters.js";
-import {
-  loadMilestones,
-  loadPlans,
-  loadRuns,
-  milestoneLabel,
-  planLabel,
-  runSourceLabel,
-  saveMilestone,
-  type Milestone,
-  type TestRun
-} from "./runApi.js";
-
-type Workspace = {
-  plans: TestPlanReadModel[];
-  milestones: Milestone[];
-  runs: TestRun[];
-  writable: boolean;
-};
-function MilestoneDialog({
-  projectId,
-  value,
-  onSaved,
-  onClose
-}: {
-  projectId: string;
-  value: Milestone | null;
-  onSaved: (m: Milestone) => void;
-  onClose: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const save = async (form: FormData) => {
-    const name = String(form.get("name")).trim();
-    if (!name) return setError("Введите название майлстоуна.");
-    const date = String(form.get("date"));
-    setBusy(true);
-    try {
-      const changed = await saveMilestone(
-        projectId,
-        {
-          name,
-          description: String(form.get("description")).trim(),
-          ...(date ? { dueDate: date } : value?.dueDate ? { dueDate: null } : {}),
-          ...(value ? { status: form.get("status") === "closed" ? "closed" : "open" } : {})
-        },
-        value?.id
-      );
-      onSaved(changed);
-      onClose();
-    } catch (e) {
-      setError(toUserErrorMessage(e, "Не удалось сохранить майлстоун."));
-      setBusy(false);
-    }
-  };
-  return (
-    <RunDialog
-      busy={busy}
-      title={value ? "Изменить майлстоун" : "Новый майлстоун"}
-      error={error}
-      onClose={onClose}
-      onSubmit={(e) => void save(new FormData(e.currentTarget))}
-      actions={
-        <button type="submit" className="runs-primary" disabled={busy}>
-          Сохранить
-        </button>
-      }
-    >
-      <label>
-        Название
-        <input
-          name="name"
-          required
-          maxLength={200}
-          defaultValue={value?.name ?? ""}
-          placeholder="Релиз 2.4"
-        />
-      </label>
-      <div className="runs-pair">
-        <label>
-          Срок
-          <input type="date" name="date" defaultValue={value?.dueDate ?? ""} />
-        </label>
-        {value && (
-          <label>
-            Статус
-            <select name="status" defaultValue={value.status}>
-              <option value="open">В работе</option>
-              <option value="closed">Завершён</option>
-            </select>
-          </label>
-        )}
-      </div>
-      <label>
-        Описание
-        <textarea
-          name="description"
-          rows={4}
-          maxLength={10000}
-          defaultValue={value?.description ?? ""}
-        />
-      </label>
-      {value && <p>Для завершённого майлстоуна нельзя создавать новые прогоны.</p>}
-    </RunDialog>
-  );
-}
+import { RunOverview } from "./RunOverview.js";
+import { MilestonesList, PlansList, RunsList } from "./RunsLists.js";
+import { needsRepeat, runProgress, selectorLabel } from "./runFilters.js";
+import { milestoneLabel, planLabel, runSourceLabel, type Milestone } from "./runApi.js";
+import { useRunsWorkspace } from "./useRunsWorkspace.js";
 
 const tabs = [
-  { id: "", title: "Прогоны", icon: ClipboardList },
-  { id: "plans", title: "Тест-планы", icon: Layers },
-  { id: "milestones", title: "Майлстоуны", icon: Flag }
+  { id: "", title: commonText.runs, icon: ClipboardList },
+  { id: "plans", title: commonText.testPlans, icon: Layers },
+  { id: "milestones", title: commonText.milestones, icon: Flag }
 ];
-const date = (text: string) =>
-  new Date(text).toLocaleDateString("ru-RU", text.length === 10 ? { timeZone: "UTC" } : {});
-const replace = <T extends { id: string }>(items: T[], value: T) =>
-  items.some((x) => x.id === value.id)
-    ? items.map((x) => (x.id === value.id ? value : x))
-    : [value, ...items];
 
 export function RunsScreen({
   projectId,
@@ -143,10 +25,8 @@ export function RunsScreen({
   projectId: string;
   route?: string | undefined;
 }) {
-  const [data, setData] = useState<Workspace>();
-  const [error, setError] = useState<string>();
-  const [revision, setRevision] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const { data, busy, error, refresh, updateRun, updateMilestone, updatePlan, togglePlan } =
+    useRunsWorkspace(projectId, route);
   const [builder, setBuilder] = useState<BuilderInput>();
   const [edit, setEdit] = useState<Milestone | null>();
   const [query, setQuery] = useState("");
@@ -173,31 +53,6 @@ export function RunsScreen({
     }
   }, [route]);
   useEffect(() => {
-    if (!projectId) return;
-    let active = true;
-    setError(undefined);
-    setBusy(true);
-    void Promise.all([loadRuns(projectId), loadMilestones(projectId), loadPlans(projectId)])
-      .then(([runs, milestones, plans]) => {
-        if (active)
-          setData({
-            runs: runs.items,
-            milestones: milestones.items,
-            plans,
-            writable: runs.canWrite
-          });
-      })
-      .catch((e) => {
-        if (active) setError(toUserErrorMessage(e, "Не удалось загрузить тест-раны."));
-      })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [projectId, revision, route]);
-  useEffect(() => {
     setBuilder(undefined);
     setEdit(undefined);
   }, [route]);
@@ -210,7 +65,7 @@ export function RunsScreen({
   const milestoneLabels = new Map(milestones.map((m) => [m.id, milestoneLabel(m)]));
   const planDetails = (plan: TestPlanReadModel) =>
     [
-      plan.testRail?.createdByName && "Автор · " + plan.testRail.createdByName,
+      plan.testRail?.createdByName && runsText.author + " " + plan.testRail.createdByName,
       plan.testRail?.localMilestoneId && milestoneLabels.get(plan.testRail.localMilestoneId)
     ]
       .filter(Boolean)
@@ -234,23 +89,6 @@ export function RunsScreen({
   const filteredMilestones = milestones.filter(
     (m) => matches(milestoneLabel(m)) && byStatus(m.status === "closed")
   );
-  const updatePlan = (p: TestPlanReadModel) =>
-    setData((prev) => (prev ? { ...prev, plans: replace(prev.plans, p) } : prev));
-  const togglePlan = async (plan: TestPlanReadModel) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      updatePlan(
-        await updateTestPlan(projectId, plan.id, {
-          status: plan.status === "active" ? "disabled" : "active"
-        })
-      );
-    } catch (e) {
-      setError(toUserErrorMessage(e, "Не удалось изменить статус плана."));
-    } finally {
-      setBusy(false);
-    }
-  };
   const nothing =
     tab === "plans"
       ? !filteredPlans.length
@@ -264,12 +102,12 @@ export function RunsScreen({
     window.location.hash = "#runs";
   };
   return (
-    <section ref={page} className="runs-ui runs-page" aria-label="Тест-раны">
+    <section ref={page} className="runs-ui runs-page" aria-label={commonText.testRuns}>
       {error && (
         <div className="runs-actions" role="alert">
           <span className="runs-error">{error}</span>
-          <button type="button" onClick={() => setRevision((n) => n + 1)}>
-            Повторить
+          <button type="button" onClick={refresh}>
+            {commonText.retry}
           </button>
         </div>
       )}
@@ -282,30 +120,28 @@ export function RunsScreen({
             planName={plans.find((p) => p.id === run.testPlanId)?.name}
             milestones={milestones}
             writable={writable}
-            onChange={(changed) =>
-              setData((prev) => (prev ? { ...prev, runs: replace(prev.runs, changed) } : prev))
-            }
+            onChange={updateRun}
             onRepeat={setBuilder}
           />
         ) : (
           <>
-            <a href="#runs">К списку прогонов</a>
-            <h1>{busy || !data ? "Загружаем прогон…" : "Прогон не найден"}</h1>
+            <a href="#runs">{runsText.backToTestRuns}</a>
+            <h1>{busy || !data ? runsText.loadingTestRun : runsText.testRunNotFound}</h1>
           </>
         )
       ) : (
         <>
           <div className="runs-summary">
             <header className="runs-between runs-index-header">
-              <h1>Тест-раны</h1>
+              <h1>{commonText.testRuns}</h1>
               <div className="runs-actions">
                 <button
                   type="button"
                   className="runs-square"
                   disabled={busy}
-                  title="Обновить"
-                  aria-label="Обновить прогоны"
-                  onClick={() => setRevision((n) => n + 1)}
+                  title={commonText.refresh}
+                  aria-label={runsText.refreshTestRuns}
+                  onClick={refresh}
                 >
                   <RotateCw size={17} />
                 </button>
@@ -325,11 +161,15 @@ export function RunsScreen({
                     }
                   >
                     <Plus size={17} />
-                    {tab === "milestones" ? "Майлстоун" : tab === "plans" ? "Тест-план" : "Прогон"}
+                    {tab === "milestones"
+                      ? commonText.milestone
+                      : tab === "plans"
+                        ? commonText.testPlan
+                        : commonText.testRun}
                   </button>
                 )}
               </div>
-              <nav className="runs-tabs" aria-label="Разделы тест-ранов">
+              <nav className="runs-tabs" aria-label={runsText.testRunSections}>
                 {tabs.map(({ id, title, icon: Icon }) => (
                   <a
                     aria-current={tab === id ? "page" : undefined}
@@ -354,32 +194,36 @@ export function RunsScreen({
           <div className="runs-data">
             <div className="runs-toolbar runs-index-tools">
               <input
-                aria-label="Поиск по названию"
+                aria-label={runsText.searchByName}
                 type="search"
-                placeholder="Найти по названию"
+                placeholder={runsText.findByName}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
               <select
-                aria-label="Статус"
+                aria-label={commonText.status}
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
               >
-                <option value="all">Все статусы</option>
-                <option value="open">{tab === "plans" ? "Активные" : "В работе"}</option>
-                <option value="closed">{tab === "plans" ? "Выключенные" : "Завершённые"}</option>
+                <option value="all">{commonText.allStatuses}</option>
+                <option value="open">
+                  {tab === "plans" ? commonText.activeFilter : commonText.inProgress}
+                </option>
+                <option value="closed">
+                  {tab === "plans" ? runsText.disabled : commonText.completedFilter}
+                </option>
                 {tab === "plans" && plans.some((p) => p.status === "archived") && (
-                  <option value="archived">В архиве</option>
+                  <option value="archived">{commonText.archived}</option>
                 )}
               </select>
               {!tab && (
                 <>
                   <select
-                    aria-label="Фильтр по майлстоуну"
+                    aria-label={runsText.filterByMilestone}
                     value={milestone}
                     onChange={(e) => setMilestone(e.target.value)}
                   >
-                    <option value="">Все майлстоуны</option>
+                    <option value="">{runsText.allMilestones}</option>
                     {milestones.map((m) => (
                       <option key={m.id} value={m.id}>
                         {milestoneLabel(m)}
@@ -387,11 +231,11 @@ export function RunsScreen({
                     ))}
                   </select>
                   <select
-                    aria-label="Фильтр по плану"
+                    aria-label={runsText.filterByPlan}
                     value={planId}
                     onChange={(e) => setPlanId(e.target.value)}
                   >
-                    <option value="">Все планы</option>
+                    <option value="">{runsText.allPlans}</option>
                     {plans.map((p) => (
                       <option key={p.id} value={p.id}>
                         {planLabel(p)}
@@ -403,22 +247,23 @@ export function RunsScreen({
                     aria-pressed={hasIssues}
                     onClick={() => setHasIssues((v) => !v)}
                   >
-                    <CircleAlert size={16} aria-hidden="true" />С проблемами
+                    <CircleAlert size={16} aria-hidden="true" />
+                    {runsText.withProblems}
                   </button>
                 </>
               )}
             </div>
             {!data && busy ? (
-              <p role="status">Загружаем…</p>
+              <p role="status">{commonText.loadingProgress}</p>
             ) : data && nothing ? (
               <div className="runs-empty">
                 <ClipboardList size={34} />
                 <h3>
                   {tab === "plans"
-                    ? "Нет подходящих планов"
+                    ? runsText.noMatchingPlans
                     : tab === "milestones"
-                      ? "Нет подходящих майлстоунов"
-                      : "Нет подходящих прогонов"}
+                      ? runsText.noMatchingMilestones
+                      : runsText.noMatchingTestRuns}
                 </h3>
                 {query || status !== "all" || (!tab && (milestone || planId || hasIssues)) ? (
                   <button
@@ -431,159 +276,41 @@ export function RunsScreen({
                       setHasIssues(false);
                     }}
                   >
-                    Сбросить фильтры
+                    {commonText.resetFilters}
                   </button>
                 ) : (
                   <p>
                     {tab === "plans"
-                      ? "Сохраните условия для повторных прогонов или выберите конкретные кейсы."
+                      ? runsText.saveConditionsFutureTestRuns
                       : tab === "milestones"
-                        ? "Объедините прогоны по релизу и задайте срок."
-                        : "Создайте прогон из каталога или выберите готовый тест-план."}
+                        ? runsText.groupTestRunsByRelease
+                        : runsText.createTestRunFromCatalog}
                   </p>
                 )}
               </div>
+            ) : tab === "plans" ? (
+              <PlansList
+                plans={filteredPlans}
+                runs={runs}
+                planDetails={planDetails}
+                writable={writable}
+                busy={busy}
+                onShowRuns={(id) => showRuns("", id)}
+                onBuild={setBuilder}
+                onToggle={togglePlan}
+              />
+            ) : tab === "milestones" ? (
+              <MilestonesList
+                milestones={filteredMilestones}
+                runs={runs}
+                milestoneLabels={milestoneLabels}
+                writable={writable}
+                onShowRuns={showRuns}
+                onEdit={setEdit}
+                onBuild={setBuilder}
+              />
             ) : (
-              <ul className="runs-list">
-                {!tab &&
-                  filteredRuns.map((item) => {
-                    const plan = plans.find((p) => p.id === item.testPlanId);
-                    const stats = runProgress([item]);
-                    return (
-                      <li key={item.id}>
-                        <a className="runs-row" href={"#runs/" + encodeURIComponent(item.id)}>
-                          <div className="runs-copy">
-                            <strong>{item.name}</strong>
-                            <small>
-                              {[
-                                date(item.createdAt),
-                                item.milestoneId && milestoneLabels.get(item.milestoneId),
-                                plan?.name,
-                                runSourceLabel(item)
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </small>
-                          </div>
-                          <span className={"runs-badge " + item.status}>
-                            {item.status === "open" ? "В работе" : "Завершён"}
-                          </span>
-                          <div className="runs-rest">
-                            <span>
-                              Без проверки <strong>{stats.counts.untested}</strong>
-                            </span>
-                            <span className={stats.issues ? "has-issues" : undefined}>
-                              Проблемных <strong>{stats.issues}</strong>
-                            </span>
-                          </div>
-                          <Progress stats={stats} />
-                          <ChevronRight size={18} />
-                        </a>
-                      </li>
-                    );
-                  })}
-                {tab === "plans" &&
-                  filteredPlans.map((p) => (
-                    <li key={p.id}>
-                      <div className="runs-between">
-                        <div className="runs-copy">
-                          <strong>{planLabel(p)}</strong>
-                          <small>
-                            {isDynamic(p.selector) ? "Динамический" : "Фиксированный"} ·{" "}
-                            {selectorLabel(p.selector)}
-                          </small>
-                          {planDetails(p) && <small>{planDetails(p)}</small>}
-                        </div>
-                        <div className="runs-actions">
-                          {p.status === "archived" && <span className="runs-badge">В архиве</span>}
-                          <button type="button" onClick={() => showRuns("", p.id)}>
-                            Прогоны ({runs.filter((r) => r.testPlanId === p.id).length})
-                          </button>
-                          {writable && p.status !== "archived" && (
-                            <>
-                              <button
-                                type="button"
-                                className="runs-square"
-                                aria-label={"Изменить план " + p.name}
-                                onClick={() => setBuilder({ kind: "plan", plan: p })}
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void togglePlan(p)}
-                              >
-                                {p.status === "active" ? "Выключить" : "Включить"}
-                              </button>
-                              {p.status === "active" && (
-                                <button
-                                  type="button"
-                                  onClick={() => setBuilder({ kind: "run", plan: p })}
-                                  className="runs-primary"
-                                >
-                                  <Play size={15} />
-                                  Создать прогон
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                {tab === "milestones" &&
-                  filteredMilestones.map((m) => {
-                    const group = runs.filter((r) => r.milestoneId === m.id);
-                    const parent = m.parentId && milestoneLabels.get(m.parentId);
-                    return (
-                      <li key={m.id}>
-                        <div className="runs-between">
-                          <div className="runs-copy">
-                            <strong>{milestoneLabel(m)}</strong>
-                            {parent && <small>Родительский майлстоун · {parent}</small>}
-                            <div className="runs-actions">
-                              <span className={"runs-badge " + m.status}>
-                                {m.status === "open" ? "В работе" : "Завершён"}
-                              </span>
-                              {m.dueDate && (
-                                <small>
-                                  <CalendarDays size={14} /> {date(m.dueDate)}
-                                </small>
-                              )}
-                            </div>
-                            {m.description && <p>{m.description}</p>}
-                          </div>
-                          <Progress stats={runProgress(group)} />
-                          <div className="runs-actions">
-                            <button type="button" onClick={() => showRuns(m.id)}>
-                              Прогоны ({group.length})
-                            </button>
-                            {writable && (
-                              <button
-                                type="button"
-                                className="runs-square"
-                                aria-label={"Изменить майлстоун " + m.name}
-                                onClick={() => setEdit(m)}
-                              >
-                                <Pencil size={15} />
-                              </button>
-                            )}
-                            {writable && m.status === "open" && (
-                              <button
-                                type="button"
-                                onClick={() => setBuilder({ kind: "run", milestoneId: m.id })}
-                              >
-                                <Plus size={16} />
-                                Прогон
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-              </ul>
+              <RunsList runs={filteredRuns} plans={plans} milestoneLabels={milestoneLabels} />
             )}
           </div>
         </>
@@ -593,11 +320,7 @@ export function RunsScreen({
           projectId={projectId}
           value={edit}
           onClose={() => setEdit(undefined)}
-          onSaved={(changed) =>
-            setData((prev) =>
-              prev ? { ...prev, milestones: replace(prev.milestones, changed) } : prev
-            )
-          }
+          onSaved={updateMilestone}
         />
       )}
       {builder && (

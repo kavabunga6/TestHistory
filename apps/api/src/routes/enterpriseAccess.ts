@@ -10,14 +10,14 @@ import {
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { hashOpaqueSecret } from "../passwordHash.js";
 import type { AppStore } from "../store.js";
-import { toPersistentProject } from "../storeMappers.js";
+import { writeProjectSettings, readProjectSettings } from "./projectSettingsWrite.js";
 import { assertSafeOutboundDestination, parseSafeOutboundUrl } from "../outboundHttpSecurity.js";
 import {
   actorIdHeader,
   authorizeProjectMutation,
   authorizeProjectVisibilityRead
 } from "./project-auth.js";
-import { appendStoreSecurityAuditEvents, getProjectAccessSettings } from "./projectSettings.js";
+import { advanceSectionVersions, getProjectAccessSettings } from "./projectSettings.js";
 import {
   oidcBodySchema,
   oidcPatchSchema,
@@ -58,7 +58,7 @@ export async function registerEnterpriseAccessRoutes(app: FastifyInstance, store
     "/api/v1/projects/:projectId/enterprise-access",
     { schema: { tags: ["security"], params: projectParams } },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (project === undefined) return reply.code(404).send({ message: "Project not found" });
       const denied = authorizeProjectVisibilityRead(request, project, "settings:read");
       if (denied !== undefined) return reply.code(403).send(denied);
@@ -69,140 +69,135 @@ export async function registerEnterpriseAccessRoutes(app: FastifyInstance, store
   app.post<{ Params: { projectId: string }; Body: OidcProviderBody }>(
     "/api/v1/projects/:projectId/enterprise-access/oidc",
     { schema: { tags: ["security"], params: projectParams, body: oidcBodySchema } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeEnterpriseMutation(request, project);
-      if (denied !== undefined) return reply.code(403).send(denied);
-      const validation = validateOidcProvider(request.body);
-      if (validation !== undefined)
-        return reply.code(400).send({ message: validation, redacted: true });
-      const now = new Date().toISOString();
-      const provider: ProjectOidcProvider = {
-        id: randomUUID(),
-        name: request.body.name.trim(),
-        issuer: normalizeIssuer(request.body.issuer),
-        clientId: request.body.clientId.trim(),
-        clientSecretEnvVar: request.body.clientSecretEnvVar.trim(),
-        scopes: normalizeScopes(request.body.scopes),
-        defaultRole: request.body.defaultRole ?? "viewer",
-        enabled: request.body.enabled ?? true,
-        createdAt: now,
-        updatedAt: now
-      };
-      const settings = getProjectAccessSettings(project, now);
-      project.accessSettings = {
-        ...settings,
-        oidcProviders: [...(settings.oidcProviders ?? []), provider],
-        updatedAt: now
-      };
-      await saveProject(store, project);
-      await auditEnterprise(
-        store,
-        request,
-        project.id,
-        "auth.oidc-provider.created",
-        provider.id,
-        provider.name
-      );
-      return reply.code(201).send({ kind: "oidc-provider", provider });
-    }
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeEnterpriseMutation(request, project);
+        if (denied !== undefined) return { status: 403, body: denied };
+        const validation = validateOidcProvider(request.body);
+        if (validation !== undefined)
+          return { status: 400, body: { message: validation, redacted: true } };
+        const now = new Date().toISOString();
+        const provider: ProjectOidcProvider = {
+          id: randomUUID(),
+          name: request.body.name.trim(),
+          issuer: normalizeIssuer(request.body.issuer),
+          clientId: request.body.clientId.trim(),
+          clientSecretEnvVar: request.body.clientSecretEnvVar.trim(),
+          scopes: normalizeScopes(request.body.scopes),
+          defaultRole: request.body.defaultRole ?? "viewer",
+          enabled: request.body.enabled ?? true,
+          createdAt: now,
+          updatedAt: now
+        };
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        project.accessSettings = {
+          ...settings,
+          oidcProviders: [...(settings.oidcProviders ?? []), provider],
+          updatedAt: now
+        };
+        const event = auditEnterprise(
+          request,
+          project.id,
+          "auth.oidc-provider.created",
+          provider.id,
+          provider.name
+        );
+        return { status: 201, body: { kind: "oidc-provider", provider }, events: [event] };
+      })
   );
 
   app.patch<{ Params: { projectId: string; providerId: string }; Body: Partial<OidcProviderBody> }>(
     "/api/v1/projects/:projectId/enterprise-access/oidc/:providerId",
     { schema: { tags: ["security"], params: providerParams, body: oidcPatchSchema } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeEnterpriseMutation(request, project);
-      if (denied !== undefined) return reply.code(403).send(denied);
-      const settings = getProjectAccessSettings(project, new Date().toISOString());
-      const previous = settings.oidcProviders?.find(
-        (item) => item.id === request.params.providerId
-      );
-      if (previous === undefined)
-        return reply.code(404).send({ message: "OIDC provider not found" });
-      const candidate: OidcProviderBody = {
-        name: request.body.name ?? previous.name,
-        issuer: request.body.issuer ?? previous.issuer,
-        clientId: request.body.clientId ?? previous.clientId,
-        clientSecretEnvVar: request.body.clientSecretEnvVar ?? previous.clientSecretEnvVar,
-        scopes: request.body.scopes ?? previous.scopes,
-        defaultRole: request.body.defaultRole ?? previous.defaultRole,
-        enabled: request.body.enabled ?? previous.enabled
-      };
-      const validation = validateOidcProvider(candidate);
-      if (validation !== undefined)
-        return reply.code(400).send({ message: validation, redacted: true });
-      const updated: ProjectOidcProvider = {
-        ...previous,
-        name: candidate.name.trim(),
-        issuer: normalizeIssuer(candidate.issuer),
-        clientId: candidate.clientId.trim(),
-        clientSecretEnvVar: candidate.clientSecretEnvVar.trim(),
-        scopes: normalizeScopes(candidate.scopes),
-        defaultRole: candidate.defaultRole ?? "viewer",
-        enabled: candidate.enabled ?? true,
-        updatedAt: new Date().toISOString()
-      };
-      project.accessSettings = {
-        ...settings,
-        oidcProviders: (settings.oidcProviders ?? []).map((item) =>
-          item.id === updated.id ? updated : item
-        ),
-        updatedAt: updated.updatedAt
-      };
-      await saveProject(store, project);
-      await auditEnterprise(
-        store,
-        request,
-        project.id,
-        "auth.oidc-provider.updated",
-        updated.id,
-        updated.name
-      );
-      return { kind: "oidc-provider", provider: updated };
-    }
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeEnterpriseMutation(request, project);
+        if (denied !== undefined) return { status: 403, body: denied };
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        const previous = settings.oidcProviders?.find(
+          (item) => item.id === request.params.providerId
+        );
+        if (previous === undefined)
+          return { status: 404, body: { message: "OIDC provider not found" } };
+        const candidate: OidcProviderBody = {
+          name: request.body.name ?? previous.name,
+          issuer: request.body.issuer ?? previous.issuer,
+          clientId: request.body.clientId ?? previous.clientId,
+          clientSecretEnvVar: request.body.clientSecretEnvVar ?? previous.clientSecretEnvVar,
+          scopes: request.body.scopes ?? previous.scopes,
+          defaultRole: request.body.defaultRole ?? previous.defaultRole,
+          enabled: request.body.enabled ?? previous.enabled
+        };
+        const validation = validateOidcProvider(candidate);
+        if (validation !== undefined)
+          return { status: 400, body: { message: validation, redacted: true } };
+        const updated: ProjectOidcProvider = {
+          ...previous,
+          name: candidate.name.trim(),
+          issuer: normalizeIssuer(candidate.issuer),
+          clientId: candidate.clientId.trim(),
+          clientSecretEnvVar: candidate.clientSecretEnvVar.trim(),
+          scopes: normalizeScopes(candidate.scopes),
+          defaultRole: candidate.defaultRole ?? "viewer",
+          enabled: candidate.enabled ?? true,
+          updatedAt: new Date().toISOString()
+        };
+        project.accessSettings = {
+          ...settings,
+          oidcProviders: (settings.oidcProviders ?? []).map((item) =>
+            item.id === updated.id ? updated : item
+          ),
+          updatedAt: updated.updatedAt
+        };
+        const event = auditEnterprise(
+          request,
+          project.id,
+          "auth.oidc-provider.updated",
+          updated.id,
+          updated.name
+        );
+        return { status: 200, body: { kind: "oidc-provider", provider: updated }, events: [event] };
+      })
   );
 
   app.delete<{ Params: { projectId: string; providerId: string } }>(
     "/api/v1/projects/:projectId/enterprise-access/oidc/:providerId",
     { schema: { tags: ["security"], params: providerParams } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeEnterpriseMutation(request, project);
-      if (denied !== undefined) return reply.code(403).send(denied);
-      const settings = getProjectAccessSettings(project, new Date().toISOString());
-      const previous = settings.oidcProviders?.find(
-        (item) => item.id === request.params.providerId
-      );
-      if (previous === undefined)
-        return reply.code(404).send({ message: "OIDC provider not found" });
-      project.accessSettings = {
-        ...settings,
-        oidcProviders: (settings.oidcProviders ?? []).filter((item) => item.id !== previous.id),
-        updatedAt: new Date().toISOString()
-      };
-      await saveProject(store, project);
-      await auditEnterprise(
-        store,
-        request,
-        project.id,
-        "auth.oidc-provider.deleted",
-        previous.id,
-        previous.name
-      );
-      return { kind: "oidc-provider-deleted", id: previous.id };
-    }
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeEnterpriseMutation(request, project);
+        if (denied !== undefined) return { status: 403, body: denied };
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        const previous = settings.oidcProviders?.find(
+          (item) => item.id === request.params.providerId
+        );
+        if (previous === undefined)
+          return { status: 404, body: { message: "OIDC provider not found" } };
+        project.accessSettings = {
+          ...settings,
+          oidcProviders: (settings.oidcProviders ?? []).filter((item) => item.id !== previous.id),
+          updatedAt: new Date().toISOString()
+        };
+        const event = auditEnterprise(
+          request,
+          project.id,
+          "auth.oidc-provider.deleted",
+          previous.id,
+          previous.name
+        );
+        return {
+          status: 200,
+          body: { kind: "oidc-provider-deleted", id: previous.id },
+          events: [event]
+        };
+      })
   );
 
   app.post<{ Params: { projectId: string; providerId: string } }>(
     "/api/v1/projects/:projectId/enterprise-access/oidc/:providerId/discover",
     { schema: { tags: ["security"], params: providerParams } },
     async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
+      const project = await readProjectSettings(store, request.params.projectId);
       if (project === undefined) return reply.code(404).send({ message: "Project not found" });
       const denied = authorizeProjectVisibilityRead(request, project, "settings:read");
       if (denied !== undefined) return reply.code(403).send(denied);
@@ -226,45 +221,47 @@ export async function registerEnterpriseAccessRoutes(app: FastifyInstance, store
   app.post<{ Params: { projectId: string }; Body: { defaultRole?: ProjectRole } }>(
     "/api/v1/projects/:projectId/enterprise-access/scim/token",
     { schema: { tags: ["security"], params: projectParams, body: scimTokenBodySchema } },
-    async (request, reply) => {
-      const project = store.projects.get(request.params.projectId);
-      if (project === undefined) return reply.code(404).send({ message: "Project not found" });
-      const denied = authorizeEnterpriseMutation(request, project);
-      if (denied !== undefined) return reply.code(403).send(denied);
-      const now = new Date().toISOString();
-      const prefix = `thscim_${randomBytes(5).toString("hex")}`;
-      const secret = `${prefix}_${randomBytes(32).toString("base64url")}`;
-      const settings = getProjectAccessSettings(project, now);
-      project.accessSettings = {
-        ...settings,
-        scimProvisioning: {
-          enabled: true,
-          tokenPrefix: prefix,
-          tokenHash: hashOpaqueSecret(secret),
-          defaultRole:
-            request.body.defaultRole ?? settings.scimProvisioning?.defaultRole ?? "viewer",
-          createdAt: settings.scimProvisioning?.createdAt ?? now,
+    (request, reply) =>
+      writeProjectSettings(store, request.params.projectId, reply, (project) => {
+        const denied = authorizeEnterpriseMutation(request, project);
+        if (denied !== undefined) return { status: 403, body: denied };
+        const now = new Date().toISOString();
+        const prefix = `thscim_${randomBytes(5).toString("hex")}`;
+        const secret = `${prefix}_${randomBytes(32).toString("base64url")}`;
+        const settings = getProjectAccessSettings(project, project.createdAt);
+        project.accessSettings = {
+          ...settings,
+          scimProvisioning: {
+            enabled: true,
+            tokenPrefix: prefix,
+            tokenHash: hashOpaqueSecret(secret),
+            defaultRole:
+              request.body.defaultRole ?? settings.scimProvisioning?.defaultRole ?? "viewer",
+            createdAt: settings.scimProvisioning?.createdAt ?? now,
+            updatedAt: now
+          },
           updatedAt: now
-        },
-        updatedAt: now
-      };
-      await saveProject(store, project);
-      await auditEnterprise(
-        store,
-        request,
-        project.id,
-        "auth.scim-token.rotated",
-        project.id,
-        "SCIM"
-      );
-      return reply.code(201).send({
-        kind: "scim-token-created",
-        secret,
-        secretShownOnce: true,
-        endpoint: `/api/scim/v2/projects/${project.id}`,
-        provisioning: enterpriseAccessRead(project).scimProvisioning
-      });
-    }
+        };
+        const event = auditEnterprise(
+          request,
+          project.id,
+          "auth.scim-token.rotated",
+          project.id,
+          "SCIM"
+        );
+        return {
+          status: 201,
+          headers: { "cache-control": "no-store" },
+          body: {
+            kind: "scim-token-created",
+            secret,
+            secretShownOnce: true,
+            endpoint: `/api/scim/v2/projects/${project.id}`,
+            provisioning: enterpriseAccessRead(project).scimProvisioning
+          },
+          events: [event]
+        };
+      })
   );
 
   registerScimUserRoutes(app, store);
@@ -278,7 +275,10 @@ function registerScimUserRoutes(app: FastifyInstance, store: AppStore) {
     "/api/scim/v2/projects/:projectId/Users",
     { schema: { tags: ["security"], params: projectParams, querystring: scimListQuerySchema } },
     async (request, reply) => {
-      const access = authenticateScim(request, store, request.params.projectId);
+      const access = authenticateScim(
+        request,
+        await readProjectSettings(store, request.params.projectId)
+      );
       if ("error" in access) return scimError(reply, access.status, access.error);
       const all = access.settings.memberships
         .filter((item) => item.source === "scim")
@@ -299,40 +299,50 @@ function registerScimUserRoutes(app: FastifyInstance, store: AppStore) {
   app.post<{ Params: { projectId: string }; Body: ScimUserBody }>(
     "/api/scim/v2/projects/:projectId/Users",
     { schema: { tags: ["security"], params: projectParams, body: scimUserBodySchema } },
-    async (request, reply) => {
-      const access = authenticateScim(request, store, request.params.projectId);
-      if ("error" in access) return scimError(reply, access.status, access.error);
-      const existing = access.settings.memberships.find(
-        (item) => item.source === "scim" && item.subject === scimSubject(request.body)
-      );
-      if (existing !== undefined) return scimError(reply, 409, "SCIM user already exists");
-      const now = new Date().toISOString();
-      const membership = scimMembership(
-        request.body,
-        access.settings.scimProvisioning!.defaultRole,
-        now
-      );
-      access.project.accessSettings = {
-        ...access.settings,
-        memberships: [...access.settings.memberships, membership],
-        scimProvisioning: { ...access.settings.scimProvisioning!, lastUsedAt: now },
-        updatedAt: now
-      };
-      await saveProject(store, access.project);
-      await auditEnterprise(
+    (request, reply) =>
+      writeProjectSettings(
         store,
-        request,
-        access.project.id,
-        "auth.scim-user.provisioned",
-        membership.id,
-        membership.displayName,
-        "service"
-      );
-      return reply
-        .code(201)
-        .header("location", `/api/scim/v2/projects/${access.project.id}/Users/${membership.id}`)
-        .send(toScimUser(membership));
-    }
+        request.params.projectId,
+        reply,
+        (project) => {
+          const access = authenticateScim(request, project);
+          if ("error" in access) return scimFailure(access.status, access.error);
+          const existing = access.settings.memberships.find(
+            (item) => item.source === "scim" && item.subject === scimSubject(request.body)
+          );
+          if (existing !== undefined) return scimFailure(409, "SCIM user already exists");
+          const now = new Date().toISOString();
+          const membership = scimMembership(
+            request.body,
+            access.settings.scimProvisioning!.defaultRole,
+            now
+          );
+          access.project.accessSettings = {
+            ...access.settings,
+            sectionVersions: advanceSectionVersions(access.settings, ["memberships"]),
+            memberships: [...access.settings.memberships, membership],
+            scimProvisioning: { ...access.settings.scimProvisioning!, lastUsedAt: now },
+            updatedAt: now
+          };
+          const event = auditEnterprise(
+            request,
+            access.project.id,
+            "auth.scim-user.provisioned",
+            membership.id,
+            membership.displayName,
+            "service"
+          );
+          return {
+            status: 201,
+            headers: {
+              location: `/api/scim/v2/projects/${access.project.id}/Users/${membership.id}`
+            },
+            body: toScimUser(membership),
+            events: [event]
+          };
+        },
+        scimFailure(404, "Project not found")
+      )
   );
 
   app.patch<{
@@ -341,71 +351,83 @@ function registerScimUserRoutes(app: FastifyInstance, store: AppStore) {
   }>(
     "/api/scim/v2/projects/:projectId/Users/:userId",
     { schema: { tags: ["security"], params: scimUserParams, body: scimPatchBodySchema } },
-    async (request, reply) => {
-      const access = authenticateScim(request, store, request.params.projectId);
-      if ("error" in access) return scimError(reply, access.status, access.error);
-      const membership = access.settings.memberships.find(
-        (item) => item.id === request.params.userId && item.source === "scim"
-      );
-      if (membership === undefined) return scimError(reply, 404, "SCIM user not found");
-      const updated = applyScimPatch(membership, request.body.Operations ?? []);
-      const now = new Date().toISOString();
-      updated.updatedAt = now;
-      access.project.accessSettings = {
-        ...access.settings,
-        memberships: access.settings.memberships.map((item) =>
-          item.id === updated.id ? updated : item
-        ),
-        scimProvisioning: { ...access.settings.scimProvisioning!, lastUsedAt: now },
-        updatedAt: now
-      };
-      await saveProject(store, access.project);
-      await auditEnterprise(
+    (request, reply) =>
+      writeProjectSettings(
         store,
-        request,
-        access.project.id,
-        updated.status === "disabled" ? "auth.scim-user.disabled" : "auth.scim-user.updated",
-        updated.id,
-        updated.displayName,
-        "service"
-      );
-      return toScimUser(updated);
-    }
+        request.params.projectId,
+        reply,
+        (project) => {
+          const access = authenticateScim(request, project);
+          if ("error" in access) return scimFailure(access.status, access.error);
+          const membership = access.settings.memberships.find(
+            (item) => item.id === request.params.userId && item.source === "scim"
+          );
+          if (membership === undefined) return scimFailure(404, "SCIM user not found");
+          const updated = applyScimPatch(membership, request.body.Operations ?? []);
+          const now = new Date().toISOString();
+          updated.updatedAt = now;
+          access.project.accessSettings = {
+            ...access.settings,
+            sectionVersions: advanceSectionVersions(access.settings, ["memberships"]),
+            memberships: access.settings.memberships.map((item) =>
+              item.id === updated.id ? updated : item
+            ),
+            scimProvisioning: { ...access.settings.scimProvisioning!, lastUsedAt: now },
+            updatedAt: now
+          };
+          const event = auditEnterprise(
+            request,
+            access.project.id,
+            updated.status === "disabled" ? "auth.scim-user.disabled" : "auth.scim-user.updated",
+            updated.id,
+            updated.displayName,
+            "service"
+          );
+          return { status: 200, body: toScimUser(updated), events: [event] };
+        },
+        scimFailure(404, "Project not found")
+      )
   );
 
   app.delete<{ Params: { projectId: string; userId: string } }>(
     "/api/scim/v2/projects/:projectId/Users/:userId",
     { schema: { tags: ["security"], params: scimUserParams } },
-    async (request, reply) => {
-      const access = authenticateScim(request, store, request.params.projectId);
-      if ("error" in access) return scimError(reply, access.status, access.error);
-      const membership = access.settings.memberships.find(
-        (item) => item.id === request.params.userId && item.source === "scim"
-      );
-      if (membership === undefined) return scimError(reply, 404, "SCIM user not found");
-      const now = new Date().toISOString();
-      membership.status = "disabled";
-      membership.updatedAt = now;
-      access.project.accessSettings = {
-        ...access.settings,
-        memberships: access.settings.memberships.map((item) =>
-          item.id === membership.id ? membership : item
-        ),
-        scimProvisioning: { ...access.settings.scimProvisioning!, lastUsedAt: now },
-        updatedAt: now
-      };
-      await saveProject(store, access.project);
-      await auditEnterprise(
+    (request, reply) =>
+      writeProjectSettings(
         store,
-        request,
-        access.project.id,
-        "auth.scim-user.disabled",
-        membership.id,
-        membership.displayName,
-        "service"
-      );
-      return reply.code(204).send();
-    }
+        request.params.projectId,
+        reply,
+        (project) => {
+          const access = authenticateScim(request, project);
+          if ("error" in access) return scimFailure(access.status, access.error);
+          const membership = access.settings.memberships.find(
+            (item) => item.id === request.params.userId && item.source === "scim"
+          );
+          if (membership === undefined) return scimFailure(404, "SCIM user not found");
+          const now = new Date().toISOString();
+          membership.status = "disabled";
+          membership.updatedAt = now;
+          access.project.accessSettings = {
+            ...access.settings,
+            sectionVersions: advanceSectionVersions(access.settings, ["memberships"]),
+            memberships: access.settings.memberships.map((item) =>
+              item.id === membership.id ? membership : item
+            ),
+            scimProvisioning: { ...access.settings.scimProvisioning!, lastUsedAt: now },
+            updatedAt: now
+          };
+          const event = auditEnterprise(
+            request,
+            access.project.id,
+            "auth.scim-user.disabled",
+            membership.id,
+            membership.displayName,
+            "service"
+          );
+          return { status: 204, events: [event] };
+        },
+        scimFailure(404, "Project not found")
+      )
   );
 }
 
@@ -499,10 +521,8 @@ function safeDiscoveryUrl(value: unknown) {
 
 function authenticateScim(
   request: FastifyRequest,
-  store: AppStore,
-  projectId: string
+  project: Project | undefined
 ): { error: string; status: number } | { project: Project; settings: ProjectAccessSettings } {
-  const project = store.projects.get(projectId);
   if (project === undefined) return { error: "Project not found", status: 404 as const };
   const settings = getProjectAccessSettings(project, project.createdAt);
   const secret = bearerToken(request.headers.authorization);
@@ -614,28 +634,23 @@ function matchesScimFilter(membership: ProjectMembership, filter: string | undef
   );
 }
 
+function scimFailure(status: number, detail: string) {
+  return {
+    status,
+    headers: { "content-type": "application/scim+json" },
+    body: { schemas: [scimErrorSchema], status: String(status), detail }
+  };
+}
+
 function scimError(
   reply: { code(status: number): { type(value: string): { send(value: unknown): unknown } } },
   status: number,
   detail: string
 ) {
-  return reply
-    .code(status)
-    .type("application/scim+json")
-    .send({ schemas: [scimErrorSchema], status: String(status), detail });
+  return reply.code(status).type("application/scim+json").send(scimFailure(status, detail).body);
 }
 
-async function saveProject(
-  store: AppStore,
-  project: Parameters<typeof getProjectAccessSettings>[0]
-) {
-  store.projects.set(project.id, project);
-  if (store.driver === "postgres")
-    await store.repositories.projects.save(toPersistentProject(project));
-}
-
-async function auditEnterprise(
-  store: AppStore,
+function auditEnterprise(
   request: FastifyRequest,
   projectId: string,
   type: Parameters<typeof createSecurityAuditEvent>[0]["type"],
@@ -643,24 +658,22 @@ async function auditEnterprise(
   name: string,
   actor: "actor" | "service" = "actor"
 ) {
-  await appendStoreSecurityAuditEvents(store, [
-    createSecurityAuditEvent({
-      projectId,
-      type,
-      outcome: "allowed",
-      occurredAt: new Date().toISOString(),
-      actor:
-        actor === "service"
-          ? { type: "service", serviceId: `scim:${projectId}` }
-          : { type: "actor", actorId: actorIdHeader(request) ?? "system" },
-      resource: { type: type.startsWith("auth.scim") ? "scim-user" : "oidc-provider", id, name },
-      request: {
-        method: request.method,
-        requestId: request.id,
-        ...(request.routeOptions.url !== undefined ? { route: request.routeOptions.url } : {})
-      }
-    })
-  ]);
+  return createSecurityAuditEvent({
+    projectId,
+    type,
+    outcome: "allowed",
+    occurredAt: new Date().toISOString(),
+    actor:
+      actor === "service"
+        ? { type: "service", serviceId: `scim:${projectId}` }
+        : { type: "actor", actorId: actorIdHeader(request) ?? "system" },
+    resource: { type: type.startsWith("auth.scim") ? "scim-user" : "oidc-provider", id, name },
+    request: {
+      method: request.method,
+      requestId: request.id,
+      ...(request.routeOptions.url !== undefined ? { route: request.routeOptions.url } : {})
+    }
+  });
 }
 
 function safeError(error: unknown) {

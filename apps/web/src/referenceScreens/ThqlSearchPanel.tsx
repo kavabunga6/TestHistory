@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { searchText } from "../i18n/searchText.js";
 import { Check, EyeOff, MoreHorizontal, Plus, Search, Settings2, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -5,7 +7,8 @@ import type { ReactNode } from "react";
 import "./ThqlSearchPanel.css";
 
 import { validateDashboardQuery } from "../analyticsQuery.js";
-import { demoProjectSettings, getProjectSettingsAccess } from "../projectSettings.js";
+import { useAccount } from "../Account.js";
+import { toUserErrorMessage, UserFacingRequestError } from "../userFacingErrors.js";
 import { isLikelyThqlQuery } from "../thqlQueryDetection.js";
 import {
   createThqlFilterInApi,
@@ -27,31 +30,21 @@ import {
 } from "../thqlSavedFilters.js";
 
 const visibleFilterLimit = 6;
-const launchResultsThqlHint = 'THQL — язык поиска по условиям. Например: status = "failed".';
+const launchResultsThqlHint = searchText.thqlQueryLanguageFilteringResults;
 const thqlEntitySearchLabels: Record<ThqlFilterEntity, string> = {
-  defects: "THQL поиск дефектов",
-  launchResults: "THQL поиск результатов запуска",
-  launches: "THQL поиск запусков",
-  testCases: "THQL поиск тест-кейсов"
+  defects: searchText.searchDefectsWithThql,
+  launchResults: searchText.searchLaunchResultsThql,
+  launches: searchText.searchLaunchesWithThql,
+  testCases: searchText.searchTestCasesThql
 };
 const searchPlaceholders: Record<ThqlFilterEntity, string> = {
-  defects: "Название дефекта или THQL запрос",
-  launchResults: "Название теста или THQL запрос",
-  launches: "Название запуска или THQL запрос",
-  testCases: "Название, ID или THQL"
+  defects: searchText.defectTitleOrThqlQuery,
+  launchResults: searchText.testNameOrThqlQuery,
+  launches: searchText.launchNameOrThqlQuery,
+  testCases: searchText.nameIdOrThql
 };
 
-export function ThqlSearchPanel({
-  actorId,
-  currentUserName,
-  activeFilterId,
-  entity,
-  onActiveFilterChange,
-  onQueryChange,
-  projectId,
-  query,
-  trailingFilters
-}: {
+type ThqlSearchProps = {
   actorId: string;
   currentUserName?: string | undefined;
   activeFilterId?: string | undefined;
@@ -61,28 +54,49 @@ export function ThqlSearchPanel({
   projectId: string;
   query: string;
   trailingFilters?: ReactNode;
-}) {
+};
+
+export function ThqlSearchPanel(props: ThqlSearchProps) {
+  const actorId = useAccount()?.user.email ?? props.actorId;
+  return (
+    <ScopedThqlSearch
+      key={JSON.stringify([actorId, props.entity, props.projectId])}
+      {...props}
+      actorId={actorId}
+    />
+  );
+}
+
+function ScopedThqlSearch({
+  actorId,
+  currentUserName,
+  activeFilterId,
+  entity,
+  onActiveFilterChange,
+  onQueryChange,
+  projectId,
+  query,
+  trailingFilters
+}: ThqlSearchProps) {
   const [revision, setRevision] = useState(0);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [serverFilters, setServerFilters] = useState<ThqlSavedFilter[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
-    let mounted = true;
-    loadThqlFiltersFromApi({ actorId, entity, projectId })
+    const request = new AbortController();
+    loadThqlFiltersFromApi({ actorId, entity, projectId, signal: request.signal })
       .then((items) => {
-        if (mounted) {
+        if (!request.signal.aborted) {
           setServerFilters(items);
         }
       })
       .catch(() => {
-        if (mounted) {
+        if (!request.signal.aborted) {
           setServerFilters([]);
         }
       });
-    return () => {
-      mounted = false;
-    };
+    return () => request.abort();
   }, [actorId, entity, projectId, revision]);
 
   const allFilters = useMemo(
@@ -108,14 +122,14 @@ export function ThqlSearchPanel({
   const showValidation = query.trim().length > 0 && isLikelyThqlQuery(query);
   const manageFiltersButton = (
     <button
-      aria-label="Фильтры: настроить быстрые фильтры"
+      aria-label={searchText.filtersConfigureQuickFilters}
       className={`thql-search__manage ${entity === "launchResults" ? "thql-search__manage--labeled" : ""}`}
-      title="Настроить быстрые фильтры"
+      title={searchText.configureQuickFilters}
       type="button"
       onClick={() => setSettingsOpen(true)}
     >
       <Settings2 aria-hidden="true" size={15} />
-      {entity === "launchResults" ? <span>Фильтры</span> : null}
+      {entity === "launchResults" ? <span>{searchText.filters}</span> : null}
     </button>
   );
 
@@ -133,7 +147,7 @@ export function ThqlSearchPanel({
   };
 
   return (
-    <section className="thql-search" aria-label="THQL поиск">
+    <section className="thql-search" aria-label={searchText.thqlSearch}>
       <div className="thql-search__search-row">
         <div className={`thql-search__field-wrap ${query.length > 0 ? "has-clear" : ""}`}>
           <label className="thql-search__field">
@@ -158,9 +172,9 @@ export function ThqlSearchPanel({
           </label>
           {query.length > 0 ? (
             <button
-              aria-label="Очистить поиск"
+              aria-label={commonText.clearSearch}
               className="thql-search__clear"
-              title="Очистить поиск"
+              title={commonText.clearSearch}
               type="button"
               onClick={() => {
                 onQueryChange("");
@@ -174,9 +188,9 @@ export function ThqlSearchPanel({
         {entity === "launchResults" ? manageFiltersButton : null}
       </div>
 
-      <div className="thql-search__filters" aria-label="Доступные фильтры">
+      <div className="thql-search__filters" aria-label={searchText.availableFilters}>
         {visibleFilters.length > 0 ? (
-          <span className="thql-search__filters-caption">Быстрые фильтры</span>
+          <span className="thql-search__filters-caption">{searchText.quickFilters}</span>
         ) : null}
         {pinnedFilters.map((filter) => (
           <button
@@ -199,7 +213,7 @@ export function ThqlSearchPanel({
             <div className="thql-search__overflow">
               <button
                 aria-expanded={overflowOpen}
-                aria-label="Показать остальные фильтры"
+                aria-label={searchText.showMoreFilters}
                 className="thql-search__icon-button"
                 type="button"
                 onClick={() => setOverflowOpen((open) => !open)}
@@ -236,7 +250,7 @@ export function ThqlSearchPanel({
           {validation.ok ? (
             <>
               <Check aria-hidden="true" size={14} />
-              <span>THQL запрос корректен</span>
+              <span>{searchText.validThqlQuery}</span>
             </>
           ) : (
             <>
@@ -252,6 +266,7 @@ export function ThqlSearchPanel({
           actorId={actorId}
           entity={entity}
           filters={allFilters}
+          serverFilters={serverFilters}
           projectId={projectId}
           query={query}
           onClose={() => setSettingsOpen(false)}
@@ -266,6 +281,7 @@ function ThqlFilterSettingsDialog({
   actorId,
   entity,
   filters,
+  serverFilters,
   onChanged,
   onClose,
   projectId,
@@ -274,6 +290,7 @@ function ThqlFilterSettingsDialog({
   actorId: string;
   entity: ThqlFilterEntity;
   filters: ThqlSavedFilter[];
+  serverFilters: ThqlSavedFilter[];
   onChanged: () => void;
   onClose: () => void;
   projectId: string;
@@ -282,11 +299,16 @@ function ThqlFilterSettingsDialog({
   const [hiddenIds, setHiddenIds] = useState(loadThqlFilterVisibility(actorId).hiddenFilterIds);
   const [newFilterName, setNewFilterName] = useState("");
   const [newFilterQuery, setNewFilterQuery] = useState(query);
-  const allowedScopes = getAllowedThqlFilterScopes(actorId);
+  const account = useAccount();
+  const allowedScopes = getAllowedThqlFilterScopes(account, projectId);
   const [newFilterScope, setNewFilterScope] = useState<ThqlFilterScope>(
     allowedScopes[0] ?? "personal"
   );
   const dialogRef = useRef<HTMLElement>(null);
+  const allowed = allowedScopes.includes(newFilterScope);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
 
@@ -344,44 +366,62 @@ function ThqlFilterSettingsDialog({
     );
   };
   const saveVisibility = () => {
-    saveThqlFilterVisibility(actorId, { hiddenFilterIds: hiddenIds });
-    onChanged();
-    onClose();
+    try {
+      saveThqlFilterVisibility(actorId, { hiddenFilterIds: hiddenIds });
+      onChanged();
+      onClose();
+    } catch {
+      setNotice(searchText.filterSaveError);
+    }
   };
+  async function mutate(operation: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setNotice("");
+    try {
+      await operation();
+      onChanged();
+    } catch (error) {
+      setNotice(toUserErrorMessage(error, searchText.filterSaveError));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
   const saveCurrentFilter = () => {
     const name = newFilterName.trim();
     const filterQuery = newFilterQuery.trim();
-    if (name.length === 0 || filterQuery.length === 0) {
+    if (!allowed || name.length === 0 || filterQuery.length === 0) {
       return;
     }
-    void createThqlFilterInApi({
-      actorId,
-      entity,
-      name,
-      projectId,
-      query: filterQuery,
-      scope: newFilterScope
-    })
-      .catch(() =>
-        saveThqlFilter(actorId, {
-          entity,
-          id: `${newFilterScope}-${Date.now()}`,
-          name,
-          projectId,
-          query: filterQuery,
-          scope: newFilterScope
-        })
-      )
-      .finally(() => {
-        onChanged();
-        setNewFilterName("");
-        setNewFilterQuery("");
-      });
+    void mutate(async () => {
+      const filter = { entity, name, projectId, query: filterQuery, scope: newFilterScope };
+      try {
+        await createThqlFilterInApi({ actorId, ...filter });
+      } catch (error) {
+        if (
+          newFilterScope !== "personal" ||
+          !(error instanceof UserFacingRequestError) ||
+          error.kind !== "network"
+        )
+          throw error;
+        saveThqlFilter(actorId, filter);
+        setNotice(searchText.filterLocalOnly);
+      }
+      setNewFilterName("");
+      setNewFilterQuery("");
+    });
   };
   const deleteFilter = (filter: ThqlSavedFilter) => {
-    void deleteThqlFilterFromApi({ actorId, filter, projectId })
-      .catch(() => deleteThqlFilter(actorId, filter.id))
-      .finally(onChanged);
+    if (!canDeleteFilter(filter, actorId, allowedScopes)) return;
+    void mutate(async () => {
+      if (serverFilters.some((item) => item.id === filter.id)) {
+        await deleteThqlFilterFromApi({ actorId, filter, projectId });
+      } else {
+        deleteThqlFilter(actorId, filter.id);
+      }
+    });
   };
 
   return (
@@ -396,16 +436,14 @@ function ThqlFilterSettingsDialog({
       >
         <header>
           <div className="thql-dialog__heading">
-            <h2 id="thql-filter-dialog-title">Фильтры THQL</h2>
-            <p id="thql-filter-dialog-description">
-              Настройте видимые пресеты или сохраните текущий запрос.
-            </p>
+            <h2 id="thql-filter-dialog-title">{searchText.thqlFilters}</h2>
+            <p id="thql-filter-dialog-description">{searchText.chooseWhichPresetsShowOr}</p>
           </div>
           <button
-            aria-label="Закрыть настройки фильтров"
+            aria-label={searchText.closeFilterSettings}
             className="thql-dialog__close"
             ref={closeButtonRef}
-            title="Закрыть"
+            title={commonText.close}
             type="button"
             onClick={onClose}
           >
@@ -415,15 +453,15 @@ function ThqlFilterSettingsDialog({
         <div className="thql-dialog__body">
           <section className="thql-dialog__section" aria-labelledby="thql-visible-filters-title">
             <div className="thql-dialog__section-heading">
-              <h3 id="thql-visible-filters-title">Показывать под поиском</h3>
-              <span>Выбранные фильтры будут доступны рядом со строкой поиска.</span>
+              <h3 id="thql-visible-filters-title">{searchText.showBelowSearch}</h3>
+              <span>{searchText.selectedFiltersWillAppearNext}</span>
             </div>
             <div className="thql-dialog__filter-list">
               {filters.map((filter) => (
                 <div className="thql-dialog__filter-row" key={filter.id}>
                   <label>
                     <input
-                      aria-label={`Показывать фильтр ${filter.name}`}
+                      aria-label={searchText.showFilter(filter.name)}
                       checked={!hiddenIds.includes(filter.id)}
                       type="checkbox"
                       onChange={() => toggleHidden(filter.id)}
@@ -436,9 +474,10 @@ function ThqlFilterSettingsDialog({
                   <span className={`thql-dialog__scope thql-dialog__scope--${filter.scope}`}>
                     {thqlScopeLabels[filter.scope]}
                   </span>
-                  {canDeleteFilter(filter, actorId) ? (
+                  {canDeleteFilter(filter, actorId, allowedScopes) ? (
                     <button
-                      aria-label={`Удалить фильтр ${filter.name}`}
+                      disabled={busy}
+                      aria-label={searchText.deleteFilter(filter.name)}
                       className="thql-dialog__delete-filter"
                       type="button"
                       onClick={(event) => {
@@ -454,32 +493,39 @@ function ThqlFilterSettingsDialog({
                 </div>
               ))}
               {filters.length === 0 ? (
-                <p className="thql-dialog__empty">Сохранённых фильтров пока нет.</p>
+                <p className="thql-dialog__empty">{searchText.noSavedFiltersYet}</p>
               ) : null}
             </div>
           </section>
           <section className="thql-dialog__section" aria-labelledby="thql-create-filter-title">
             <div className="thql-dialog__section-heading">
-              <h3 id="thql-create-filter-title">Создать фильтр</h3>
-              <span>Сохраните запрос с доступным для вас уровнем видимости.</span>
+              <h3 id="thql-create-filter-title">{searchText.createFilter}</h3>
+              <span>{searchText.saveQueryOneAvailableVisibility}</span>
             </div>
             <div className="thql-dialog__create-filter">
               <label>
-                <span>Название</span>
+                <span>{commonText.title}</span>
                 <input
-                  aria-label="Название THQL фильтра"
-                  placeholder="Например: Мои checkout падения"
+                  aria-label={searchText.thqlFilterName}
+                  disabled={busy}
+                  placeholder={searchText.exampleMyCheckoutFailures}
                   value={newFilterName}
                   onChange={(event) => setNewFilterName(event.target.value)}
                 />
               </label>
               <label>
-                <span>Уровень</span>
+                <span>{searchText.level}</span>
                 <select
-                  aria-label="Уровень видимости THQL фильтра"
+                  aria-label={searchText.thqlFilterVisibility}
+                  disabled={busy}
                   value={newFilterScope}
                   onChange={(event) => setNewFilterScope(event.target.value as ThqlFilterScope)}
                 >
+                  {!allowed && (
+                    <option disabled value={newFilterScope}>
+                      {thqlScopeLabels[newFilterScope]}
+                    </option>
+                  )}
                   {allowedScopes.map((scope) => (
                     <option key={scope} value={scope}>
                       {thqlScopeLabels[scope]}
@@ -488,32 +534,41 @@ function ThqlFilterSettingsDialog({
                 </select>
               </label>
               <label className="thql-dialog__query-field">
-                <span>THQL запрос</span>
+                <span>{searchText.thqlQuery}</span>
                 <input
-                  aria-label="THQL запрос фильтра"
+                  aria-label={searchText.filterQueryInThql}
                   placeholder='status in ["failed", "broken"]'
                   value={newFilterQuery}
+                  disabled={busy}
                   onChange={(event) => setNewFilterQuery(event.target.value)}
                 />
               </label>
               <button
                 className="thql-dialog__save-filter"
-                disabled={newFilterName.trim().length === 0 || newFilterQuery.trim().length === 0}
+                disabled={
+                  busy ||
+                  !allowed ||
+                  newFilterName.trim().length === 0 ||
+                  newFilterQuery.trim().length === 0
+                }
                 type="button"
                 onClick={saveCurrentFilter}
               >
                 <Plus aria-hidden="true" size={15} />
-                <span>Сохранить</span>
+                <span>{commonText.save}</span>
               </button>
             </div>
+            {(!allowed || notice) && (
+              <p role="alert">{allowed ? notice : searchText.scopeUnavailable}</p>
+            )}
           </section>
         </div>
         <footer>
           <button type="button" onClick={onClose}>
-            Отмена
+            {commonText.cancel}
           </button>
           <button className="primary" type="button" onClick={saveVisibility}>
-            Применить
+            {commonText.apply}
           </button>
         </footer>
       </section>
@@ -529,11 +584,14 @@ function getFocusableDialogElements(dialog: HTMLElement): HTMLElement[] {
   ).filter((element) => element.getAttribute("aria-hidden") !== "true");
 }
 
-export function getAllowedThqlFilterScopes(actorId: string): ThqlFilterScope[] {
+export function getAllowedThqlFilterScopes(
+  account: Pick<NonNullable<ReturnType<typeof useAccount>>, "user" | "ownedProjectId"> | undefined,
+  projectId: string
+): ThqlFilterScope[] {
   const scopes: ThqlFilterScope[] = ["personal"];
-  const isAdmin = readCurrentUserRole() === "admin";
-  const projectAccess = getProjectSettingsAccess(demoProjectSettings, actorId);
-  if (isAdmin || projectAccess.canWriteSettings) {
+  if (account?.user.status !== "active") return scopes;
+  const isAdmin = account.user.role === "admin";
+  if (projectId && (isAdmin || account.ownedProjectId === projectId)) {
     scopes.push("project");
   }
   if (isAdmin) {
@@ -542,22 +600,14 @@ export function getAllowedThqlFilterScopes(actorId: string): ThqlFilterScope[] {
   return scopes;
 }
 
-function canDeleteFilter(filter: ThqlSavedFilter, actorId: string) {
+function canDeleteFilter(filter: ThqlSavedFilter, actorId: string, scopes: ThqlFilterScope[]) {
   if (isDefaultThqlFilter(filter.id)) {
     return false;
   }
   if (filter.scope === "personal") {
     return filter.ownerId === actorId;
   }
-  return getAllowedThqlFilterScopes(actorId).includes(filter.scope);
-}
-
-function readCurrentUserRole(): string | undefined {
-  try {
-    return globalThis.localStorage?.getItem("testhistory.userRole") ?? undefined;
-  } catch {
-    return undefined;
-  }
+  return scopes.includes(filter.scope);
 }
 
 export function splitVisibleThqlFilters(

@@ -5,6 +5,7 @@ import type {
 } from "./integrations.js";
 
 export type ProjectArtifactRetentionSettings = {
+  version?: number;
   attachmentRetentionDays: number;
   cleanupGraceDays: number;
   compressRetainedTextArtifacts: boolean;
@@ -139,8 +140,12 @@ export type ProjectScimProvisioning = {
   lastUsedAt?: string;
 };
 
+export type ProjectAccessSection =
+  "memberships" | "visibility" | "integrationProviders" | "customFieldMappings";
+
 export type ProjectAccessSettings = {
   schemaVersion: 1;
+  sectionVersions?: Partial<Record<ProjectAccessSection, number>>;
   visibility: ProjectVisibilityMode;
   memberships: ProjectMembership[];
   apiTokens: ProjectApiTokenRecord[];

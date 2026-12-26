@@ -1,3 +1,4 @@
+import { createAccessSettings, createArtifactSettings } from "./settings-interaction-fixtures.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChromiumWithFallback } from "./playwright-browser.mjs";
@@ -5,6 +6,7 @@ import { checkCaseSearchDialogs, fixedBounds } from "./check-case-dialogs.mjs";
 import { checkDashboardPreferences } from "./guard-ui-interactions-dashboard.mjs";
 import { checkDefectDetails } from "./check-defect-details.mjs";
 import { checkProfile } from "./check-profile.mjs";
+import { checkInterfaceLanguage } from "./check-interface-language.mjs";
 import { checkTestRail, checkManualHistory } from "./check-testrail.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
 
@@ -88,6 +90,15 @@ try {
     savedAccessPayloads.at(-1)?.integrationProviders?.[0]?.enabled === false,
     "Switching an integration off should persist enabled=false"
   );
+  assert(
+    savedAccessPayloads.length === 2 &&
+      savedAccessPayloads.every(
+        (payload, index) =>
+          payload.expectedVersion === 7 + index &&
+          Object.keys(payload).sort().join(",") === "expectedVersion,integrationProviders"
+      ),
+    "A provider edit must only send providers and the latest version for that section"
+  );
 
   await page.getByRole("button", { name: "Доступ" }).click();
   await expectVisibleText(page, "Участники проекта");
@@ -111,7 +122,8 @@ try {
     page.getByRole("button", { name: "Сохранить" }).click()
   ]);
   assert(
-    savedArtifactPayloads.at(-1)?.attachmentRetentionDays === 21,
+    savedArtifactPayloads.at(-1)?.attachmentRetentionDays === 21 &&
+      savedArtifactPayloads.at(-1)?.expectedVersion === 4,
     "Artifact retention form should persist numeric edits"
   );
 
@@ -148,6 +160,7 @@ try {
   await checkDashboardPreferences(page, baseUrl);
   await checkDefectDetails(page, baseUrl);
   await checkProfile(page, baseUrl);
+  await checkInterfaceLanguage(browser, baseUrl, installApiMocks);
   await browser.close();
   console.log("UI interaction guard passed");
 } catch (error) {
@@ -377,9 +390,14 @@ async function installApiMocks(page) {
     if (pathname.endsWith("/settings/access") && method === "PATCH") {
       const payload = request.postDataJSON();
       savedAccessPayloads.push(payload);
+      const { expectedVersion, ...changes } = payload;
+      const version = accessSettings.sectionVersions.integrationProviders;
+      if (expectedVersion !== version)
+        return route.fulfill({ status: 409, json: { message: "Version conflict" } });
       accessSettings = {
         ...accessSettings,
-        ...payload,
+        ...changes,
+        sectionVersions: { ...accessSettings.sectionVersions, integrationProviders: version + 1 },
         project: {
           ...accessSettings.project,
           ...(payload.project ?? {})
@@ -402,11 +420,15 @@ async function installApiMocks(page) {
     if (pathname.endsWith("/settings/artifacts") && method === "PATCH") {
       const payload = request.postDataJSON();
       savedArtifactPayloads.push(payload);
+      const { expectedVersion, ...changes } = payload;
+      if (expectedVersion !== artifactSettings.retention.version)
+        return route.fulfill({ status: 409, json: { message: "Version conflict" } });
       artifactSettings = {
         ...artifactSettings,
         retention: {
           ...artifactSettings.retention,
-          ...payload,
+          ...changes,
+          version: expectedVersion + 1,
           updatedAt: new Date().toISOString()
         }
       };
@@ -540,83 +562,6 @@ function assert(condition, message) {
   if (!condition) {
     throw new Error(message);
   }
-}
-
-function createAccessSettings() {
-  return {
-    apiTokens: [],
-    customFieldMappings: [
-      {
-        displayName: "Компонент",
-        enabled: true,
-        id: "field-component",
-        labelName: "component",
-        required: false,
-        targetField: "component"
-      }
-    ],
-    integrationProviders: [
-      {
-        baseUrl: "https://www.jira.ru/browse/",
-        enabled: true,
-        encodeSuffix: true,
-        id: "provider-jira",
-        name: "Jira",
-        preset: "jira",
-        source: { kind: "label", matchMode: "first", name: "JIRA_ISSUE" },
-        suffixTemplate: "{value}"
-      }
-    ],
-    kind: "project-access-settings",
-    memberships: [
-      {
-        createdAt: "2026-06-03T00:00:00.000Z",
-        displayName: "Project owner",
-        id: "member-owner",
-        role: "owner",
-        source: "manual",
-        status: "active",
-        subject: "admin",
-        updatedAt: "2026-06-03T00:00:00.000Z"
-      },
-      {
-        createdAt: "2026-06-03T00:00:00.000Z",
-        displayName: "QA",
-        id: "member-qa",
-        role: "editor",
-        source: "manual",
-        status: "active",
-        subject: "user",
-        updatedAt: "2026-06-03T00:00:00.000Z"
-      }
-    ],
-    project: { id: "project-1", key: "WS", name: "Web Sandbox", visibility: "private" },
-    schemaVersion: 1,
-    updatedAt: "2026-06-03T00:00:00.000Z",
-    visibilityPolicies: [
-      {
-        description: "Сырые вложения доступны участникам проекта.",
-        id: "policy-artifacts",
-        mode: "limited",
-        name: "Вложения",
-        scope: "artifacts"
-      }
-    ]
-  };
-}
-
-function createArtifactSettings() {
-  return {
-    kind: "project-artifact-settings",
-    projectId: "project-1",
-    retention: {
-      attachmentRetentionDays: 14,
-      cleanupGraceDays: 3,
-      compressRetainedTextArtifacts: true,
-      deleteBinaryArtifactsAfterRetention: true,
-      updatedAt: "2026-06-03T00:00:00.000Z"
-    }
-  };
 }
 
 function emptyApiResponse(pathname) {

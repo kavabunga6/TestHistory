@@ -1,3 +1,4 @@
+import { defectsText } from "./i18n/defectsText.js";
 import type {
   DefectMuteProjectionApiState,
   DefectMuteProjectionRead,
@@ -5,19 +6,20 @@ import type {
   DefectMuteReplayInvariantRead
 } from "./apiTypes.js";
 import type { ApiProjectReadModel } from "./apiStateModels.js";
-import { getJson } from "./apiHttp.js";
+import { WorkspaceReader } from "./workspaceReader.js";
 import { getStoredSessionToken, loadCurrentUser } from "./auth.js";
 import { PermissionDeniedHttpError, getSafeDeniedMessage } from "./apiPermissions.js";
 import { toUserErrorMessage } from "./userFacingErrors.js";
 
 export async function loadDefectMuteProjectionState(
-  projectId?: string
+  projectId?: string,
+  reader = new WorkspaceReader()
 ): Promise<DefectMuteProjectionApiState> {
   try {
     const project =
       projectId !== undefined
         ? { id: projectId }
-        : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+        : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
     if (project === undefined) {
       return {
         data: emptyDefectMuteProjection("no-api-project"),
@@ -25,7 +27,7 @@ export async function loadDefectMuteProjectionState(
       };
     }
 
-    const data = await getJson<DefectMuteProjectionRead>(
+    const data = await reader.get<DefectMuteProjectionRead>(
       `/api/v1/projects/${encodeURIComponent(project.id)}/defect-mutes/projection?limit=3`,
       {
         headers: {
@@ -46,6 +48,7 @@ export async function loadDefectMuteProjectionState(
             : "ready"
     };
   } catch (error) {
+    reader.signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         message: getSafeDeniedMessage(error.denied),
@@ -54,20 +57,21 @@ export async function loadDefectMuteProjectionState(
     }
 
     return {
-      message: toUserErrorMessage(error, "Не удалось загрузить состояние карантина дефектов."),
+      message: toUserErrorMessage(error, defectsText.cannotLoadDefectQuarantineStatus),
       state: "error"
     };
   }
 }
 
 export async function loadDefectMuteReplayInvariantState(
-  projectId?: string
+  projectId?: string,
+  reader = new WorkspaceReader()
 ): Promise<DefectMuteReplayInvariantApiState> {
   try {
     const project =
       projectId !== undefined
         ? { id: projectId }
-        : (await getJson<ApiProjectReadModel[]>("/api/v1/projects"))[0];
+        : (await reader.get<ApiProjectReadModel[]>("/api/v1/projects"))[0];
     if (project === undefined) {
       return {
         data: emptyDefectMuteReplayInvariants("no-api-project"),
@@ -76,8 +80,10 @@ export async function loadDefectMuteReplayInvariantState(
     }
 
     const actorId =
-      getStoredSessionToken() === undefined ? "qa-api-agent" : (await loadCurrentUser()).email;
-    const data = await getJson<DefectMuteReplayInvariantRead>(
+      getStoredSessionToken() === undefined
+        ? "qa-api-agent"
+        : (await loadCurrentUser(undefined, reader.signal)).email;
+    const data = await reader.get<DefectMuteReplayInvariantRead>(
       `/api/v1/projects/${encodeURIComponent(
         project.id
       )}/defect-mutes/projection/replay/invariants?actorId=${encodeURIComponent(actorId)}&limit=3`,
@@ -106,6 +112,7 @@ export async function loadDefectMuteReplayInvariantState(
             : "ready"
     };
   } catch (error) {
+    reader.signal?.throwIfAborted();
     if (error instanceof PermissionDeniedHttpError) {
       return {
         message: getSafeDeniedMessage(error.denied),
@@ -114,7 +121,7 @@ export async function loadDefectMuteReplayInvariantState(
     }
 
     return {
-      message: toUserErrorMessage(error, "Не удалось проверить историю карантина дефектов."),
+      message: toUserErrorMessage(error, defectsText.cannotCheckDefectQuarantineHistory),
       state: "error"
     };
   }
@@ -208,8 +215,7 @@ function emptyDefectMuteReplayInvariants(projectId: string): DefectMuteReplayInv
     redaction: {
       passed: true,
       leakedMarkers: [],
-      policy:
-        "Исходные данные результата, локальные пути, ссылки хранения, токены и подписанные ссылки не отображаются."
+      policy: defectsText.rawResultsLocalPathsStorage
     },
     page: {
       limit: 3,

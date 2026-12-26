@@ -1,0 +1,417 @@
+.tc-detail-reference-value-list span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tc-detail-reference-value-list a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.tc-detail-reference-side-rail .rail-section--rows .tc-detail-reference-value-list a {
+  border: 1px solid #dce5f0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: #f8fbff;
+  color: #1d4ed8;
+}
+
+.tc-detail-reference-side-rail .rail-section--rows .tc-detail-reference-value-list a:hover,
+.tc-detail-reference-side-rail .rail-section--rows .tc-detail-reference-value-list a:focus-visible {
+  border-color: #a9c4ef;
+  background: #eef5ff;
+  outline: 0;
+  text-decoration: underline;
+}
+
+.tc-detail-reference-attachments {
+  display: grid;
+  gap: 8px;
+}
+
+.tc-detail-reference-attachments article {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #edf0f5;
+  padding: 9px 0;
+  background: transparent;
+}
+
+.tc-detail-reference-attachments article:last-child {
+  border-bottom: 0;
+}
+
+.tc-detail-reference-attachments article > svg {
+  color: #687486;
+}
+
+.tc-detail-reference-attachments span {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.tc-detail-reference-attachments strong,
+.tc-detail-reference-attachments small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-detail-reference-attachments small {
+  color: #768194;
+  font-size: 12px;
+}
+
+.tc-detail-reference-attachments em {
+  border-radius: 999px;
+  padding: 4px 7px;
+  background: #e6f4ee;
+  color: #17643d;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.tc-detail-reference-attachments article > button:not(.attachment-inline-preview) {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #536074;
+  cursor: pointer;
+}
+
+.tc-detail-reference-attachments button:hover {
+  background: #eef2f7;
+}
+
+.tc-detail-reference-attachment-preview {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 8px;
+  color: #657083;
+  font-size: 13px;
+}
+
+.tc-detail-reference-attachment-preview img,
+.tc-detail-reference-attachment-preview video {
+  max-width: min(100%, 520px);
+  max-height: 360px;
+  border: 1px solid #dde5ef;
+  border-radius: 6px;
+  background: #f8fafc;
+  object-fit: contain;
+}
+
+.tc-detail-reference-defect-history {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.tc-detail-reference-defect-history h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.tc-detail-reference-defect-history span {
+  color: #667085;
+  font-size: 13px;
+}
+
+.tc-detail-reference-history-table,
+.tc-detail-reference-defects,
+.tc-detail-reference-quarantine {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid #edf0f5;
+}
+
+.tc-detail-reference-history-note {
+  max-width: 720px;
+  margin: 0 0 12px;
+  color: #536074;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.tc-detail-reference-attempts {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e4e9f1;
+}
+
+.tc-detail-reference-attempts h4 {
+  margin: 0 0 8px;
+  color: #0b1220;
+  font-size: 13px;
+}
+
+.tc-detail-reference-attempt-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid #edf0f5;
+}
+
+.tc-detail-reference-attempt-list article {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid #edf0f5;
+  border-radius: 0;
+  background: transparent;
+}
+
+.tc-detail-reference-attempt-list article.is-final {
+  box-shadow: inset 3px 0 0 #2f9f4a;
+  padding-left: 10px;
+  background: #f7fcf8;
+}
+
+.tc-detail-reference-attempt-list div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tc-detail-reference-attempt-list strong,
+.tc-detail-reference-attempt-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-detail-reference-attempt-list strong {
+  color: #1f293b;
+  font-size: 13px;
+}
+
+.tc-detail-reference-attempt-list small,
+.tc-detail-reference-attempt-list em {
+  color: #667085;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.tc-detail-reference-history-table button,
+.tc-detail-reference-defects article,
+.tc-detail-reference-quarantine {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border-bottom: 1px solid #edf0f5;
+  padding: 10px 0;
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.tc-detail-reference-defects article:hover,
+.tc-detail-reference-history-table button:hover {
+  background: #f7f9fc;
+}
+
+.tc-detail-reference-history-table button:last-child,
+.tc-detail-reference-defects article:last-child {
+  border-bottom: 0;
+}
+
+.tc-detail-reference-history-table button {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+
+.tc-detail-reference-defect-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.tc-detail-reference-defects article {
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+
+.tc-detail-reference-defect-copy strong,
+.tc-detail-reference-defect-copy a,
+.tc-detail-reference-defect-copy span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-detail-reference-defect-copy a {
+  width: fit-content;
+  color: #1d4ed8;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tc-detail-reference-defect-copy a:hover,
+.tc-detail-reference-defect-copy a:focus-visible {
+  color: #1e40af;
+  text-decoration: underline;
+}
+
+.tc-detail-reference-quarantine {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tc-detail-reference-history-table button:hover {
+  background: #f5f8fc;
+}
+
+.tc-detail-reference-history-table button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.tc-detail-reference-history-table button:disabled:hover {
+  background: transparent;
+}
+
+.tc-detail-reference-defect-unlink {
+  min-height: 28px;
+  border: 1px solid #f1b6b2;
+  border-radius: 6px;
+  padding: 0 9px;
+  background: #fff5f5;
+  color: #991b1b;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tc-detail-reference-defect-unlink:hover,
+.tc-detail-reference-defect-unlink:focus-visible {
+  border-color: #e58a83;
+  background: #fee2e2;
+  outline: 0;
+}
+
+.tc-detail-reference-history-table strong,
+.tc-detail-reference-defects strong,
+.tc-detail-reference-quarantine strong {
+  color: #1f293b;
+  font-size: 14px;
+}
+
+.tc-detail-reference-history-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.tc-detail-reference-history-copy strong,
+.tc-detail-reference-history-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-detail-reference-history-table small,
+.tc-detail-reference-defects span,
+.tc-detail-reference-quarantine span {
+  color: #768194;
+  font-size: 12px;
+}
+
+.tc-detail-reference-field-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.tc-detail-reference-field-list div {
+  display: grid;
+  grid-template-columns: minmax(88px, 0.45fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  border-bottom: 1px solid #edf0f5;
+  padding: 8px 2px;
+}
+
+.tc-detail-reference-field-list div:first-child {
+  padding-top: 0;
+}
+
+.tc-detail-reference-field-list div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.tc-detail-reference-field-list dt,
+.tc-detail-reference-field-list dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.tc-detail-reference-field-list dt {
+  color: #768194;
+}
+
+.tc-detail-reference-field-list dd {
+  white-space: pre-wrap;
+  color: #253044;
+  font-weight: 600;
+}
+
+.tc-detail-reference-history-table em {
+  color: #536074;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.tc-detail-reference-defects svg {
+  color: #d14343;
+}
+
+.tc-detail-reference-quarantine {
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom: 0;
+  border-left: 3px solid #d9822b;
+  padding-left: 12px;
+}
+
+.tc-detail-reference-empty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 180px;
+  padding: 28px;
+  color: #758094;
+  text-align: center;
+}
+
+.tc-detail-reference-empty strong {
+  color: #273246;
+}

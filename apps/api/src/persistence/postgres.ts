@@ -6,12 +6,15 @@ import {
   quoteIdentifier,
   readIdentifier,
   readInteger,
+  table
+} from "./postgresRepositoryHelpers.js";
+import {
   redactPostgresConnectionString,
   sanitizeDatabaseError,
-  table,
   withRedactedInspect
-} from "./postgresRepositoryHelpers.js";
+} from "./postgresRedaction.js";
 import type { MigrationRow } from "./postgresRows.js";
+import { readStartupProjection, type StartupProjection } from "./postgresStartup.js";
 
 const { Pool } = pg;
 
@@ -69,36 +72,64 @@ export function createPostgresPersistencePlan(
 
 export async function createPostgresPersistence(
   config: PostgresPersistenceConfig
-): Promise<TestHistoryPersistence> {
+): Promise<TestHistoryPersistence & { readStartup(sink: StartupProjection): Promise<void> }> {
   const pool = new Pool({
     connectionString: config.connectionString,
     ssl: config.requireSsl ? { rejectUnauthorized: false } : undefined
   });
 
-  await applyMigrations(pool, config);
+  try {
+    await applyMigrations(pool, config);
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
 
   const repositories = createPostgresRepositories(pool, config);
-  const persistence = {
+  return {
     repositories,
     health: () => readHealth(pool, config),
-    transaction: async <T>(work: (repositories: TestHistoryRepositories) => Promise<T>) => {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-        const result = await work(createPostgresRepositories(client, config));
-        await client.query("COMMIT");
-        return result;
-      } catch (error) {
-        await client.query("ROLLBACK");
-        throw sanitizeDatabaseError(error, "PostgreSQL transaction failed", config);
-      } finally {
-        client.release();
-      }
-    },
+    readStartup: (sink) =>
+      inTransaction(pool, config, "snapshot", (client) =>
+        readStartupProjection(client, config, sink)
+      ),
+    transaction: <T>(work: (repositories: TestHistoryRepositories) => Promise<T>) =>
+      inTransaction(pool, config, "write", (client) =>
+        work(createPostgresRepositories(client, config))
+      ),
     close: () => pool.end()
   };
+}
 
-  return persistence;
+async function inTransaction<T>(
+  pool: pg.Pool,
+  config: PostgresPersistenceConfig,
+  mode: "snapshot" | "write",
+  work: (client: pg.PoolClient) => Promise<T>
+): Promise<T> {
+  let client: pg.PoolClient | undefined;
+  let discard = false;
+  try {
+    client = await pool.connect();
+    await client.query(
+      mode === "snapshot" ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN"
+    );
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Keep the original error and do not put a broken connection back in the pool.
+        discard = true;
+      }
+    }
+    throw sanitizeDatabaseError(error, "PostgreSQL transaction failed", config);
+  } finally {
+    client?.release(discard);
+  }
 }
 
 async function applyMigrations(pool: pg.Pool, config: PostgresPersistenceConfig): Promise<void> {

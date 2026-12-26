@@ -1,3 +1,7 @@
+import { caseCommonText } from "../i18n/caseCommonText.js";
+import { caseText } from "../i18n/caseText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
 import type { CaseRevision, CaseRevisionInfo } from "@testhistory/contracts";
 import { GitCompareArrows, History } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -11,40 +15,40 @@ import {
 import "./CaseRevisions.css";
 
 const actions = {
-  created: "Создание",
-  initial: "Исходная версия",
-  archived: "Архивирование",
-  restored: "Восстановление",
-  edited: "Изменение"
+  created: caseText.created,
+  initial: caseText.originalRevision,
+  archived: caseText.archiving,
+  restored: caseText.restored,
+  edited: commonText.change
 };
 const labels: Record<string, string> = {
-  name: "Название",
-  workflowStatus: "Статус",
-  tags: "Теги",
-  members: "Владельцы",
-  links: "Ссылки",
-  issues: "Задачи",
-  testKeys: "Ключи теста",
-  relations: "Связи",
-  manualSteps: "Шаги",
-  description: "Описание",
-  scenario: "Сценарий",
-  expectedResult: "Общий ожидаемый результат",
-  precondition: "Предусловия",
-  caseFiles: "Вложения",
-  automationId: "Основной АТ",
-  automationIds: "Связанные АТ",
-  layer: "Слой",
-  fullName: "Полное имя",
+  name: commonText.title,
+  workflowStatus: commonText.status,
+  tags: commonText.tags,
+  members: caseCommonText.owners,
+  links: commonText.links,
+  issues: commonText.jobs,
+  testKeys: commonText.testKeys,
+  relations: caseText.relationships,
+  manualSteps: commonText.steps,
+  description: commonText.description,
+  scenario: caseCommonText.scenario,
+  expectedResult: caseCommonText.overallExpectedResult,
+  precondition: commonText.preconditions,
+  caseFiles: commonText.attachments,
+  automationId: caseText.primaryAutomatedTest,
+  automationIds: caseText.linkedAutomatedTests,
+  layer: commonText.layer,
+  fullName: caseText.fullName,
   allureId: "Allure ID",
   ...casePropertyLabels
 };
 const translations: Record<string, Record<string, string>> = {
   workflowStatus: {
-    draft: "Черновик",
-    active: "Активный",
-    archived: "В архиве",
-    deprecated: "Устарел"
+    draft: commonText.draft,
+    active: commonText.active,
+    archived: commonText.archived,
+    deprecated: caseText.deprecated
   },
   priority: priorityLabels,
   template: templateLabels,
@@ -57,12 +61,14 @@ function display(key: string, value: unknown): string {
     const obj = value as Record<string, unknown>;
     if (key === "caseFiles")
       return (
-        (typeof obj.stepIndex === "number" ? "Шаг " + (obj.stepIndex + 1) : "Кейс") +
+        (typeof obj.stepIndex === "number"
+          ? caseText.step + " " + (obj.stepIndex + 1)
+          : commonText.testCase) +
         " · " +
         obj.name +
         " (" +
         obj.size +
-        " Б) · " +
+        (" " + caseText.b + " ") +
         String(obj.id).slice(-8)
       );
     return Object.values(obj).join(" · ");
@@ -74,14 +80,20 @@ function flatten(snapshot: CaseRevision["snapshot"]) {
   for (const [key, value] of Object.entries(snapshot)) {
     if (key === "manualSteps" && Array.isArray(value)) {
       value.forEach((s, i) => {
-        fields.set("action." + i, { name: "Шаг " + (i + 1) + " · Действие", text: s.action });
-        fields.set("expected." + i, { name: "Шаг " + (i + 1) + " · Ожидание", text: s.expected });
+        fields.set("action." + i, {
+          name: caseText.step + " " + (i + 1) + (" " + caseText.action),
+          text: s.action
+        });
+        fields.set("expected." + i, {
+          name: caseText.step + " " + (i + 1) + (" " + caseText.expectedResult),
+          text: s.expected
+        });
       });
     } else if (key === "caseProperties" || key === "customFields") {
       for (const [name, field] of Object.entries(value ?? {})) {
         const custom = key === "customFields";
         fields.set(key + "." + name, {
-          name: custom ? "Поле · " + name : (labels[name] ?? name),
+          name: custom ? caseText.field + " " + name : (labels[name] ?? name),
           text: display(custom ? "" : name, field)
         });
       }
@@ -120,7 +132,7 @@ export function compareRevisions(
 
 // A linear pass keeps very long descriptions and pasted logs responsive.
 function Highlight({ text, other }: { text: string; other: string }) {
-  if (!text) return <span className="case-revisions__empty">Нет значения</span>;
+  if (!text) return <span className="case-revisions__empty">{commonText.noValue}</span>;
   if (text === other) return <>{text}</>;
   const tokens = (value: string) => value.match(/[\p{L}\p{M}\p{N}]+|\s+|./gu) ?? [];
   const chars = tokens(text),
@@ -147,9 +159,9 @@ function option(item: CaseRevisionInfo, index: number) {
     "№" +
     index +
     " · " +
-    new Date(item.createdAt).toLocaleString("ru-RU") +
+    new Date(item.createdAt).toLocaleString(locale) +
     " · " +
-    (item.actorId === "system" ? "Система" : item.actorId) +
+    (item.actorId === "system" ? caseText.system : item.actorId) +
     " · " +
     actions[item.action]
   );
@@ -215,21 +227,21 @@ export function CaseRevisions({ projectId, caseId }: { projectId: string; caseId
     <div className="tc-detail-reference-tab-panel case-revisions">
       <div className="case-revisions__heading">
         <History size={19} />
-        <h3>История изменений</h3>
+        <h3>{caseText.revisionHistory}</h3>
         {list && <span>{list.length}</span>}
       </div>
       {list && list.length > 1 && (
         <div className="case-revisions__selectors">
           <label>
-            Было
+            {caseText.before}
             <select value={from} onChange={(e) => setFrom(e.target.value)}>
               {options}
             </select>
           </label>
           <button
             type="button"
-            aria-label="Поменять версии местами"
-            title="Поменять версии местами"
+            aria-label={caseText.swapRevisions}
+            title={caseText.swapRevisions}
             onClick={() => {
               setTo(from);
               setFrom(to);
@@ -238,7 +250,7 @@ export function CaseRevisions({ projectId, caseId }: { projectId: string; caseId
             <GitCompareArrows size={18} />
           </button>
           <label>
-            Стало
+            {caseText.after}
             <select value={to} onChange={(e) => setTo(e.target.value)}>
               {options}
             </select>
@@ -247,31 +259,36 @@ export function CaseRevisions({ projectId, caseId }: { projectId: string; caseId
       )}
       {error ? (
         <div role="alert">
-          Не удалось загрузить версии.{" "}
+          {caseText.cannotLoadRevisions}{" "}
           <button type="button" onClick={() => setRetry(retry + 1)}>
-            Повторить
+            {commonText.retry}
           </button>
         </div>
       ) : list?.length === 0 ? (
-        <p>После первой правки здесь можно будет сравнить исходную и новую версии кейса.</p>
+        <p>{caseText.afterFirstEditYouCan}</p>
       ) : !pair ? (
-        <p role="status">Загружаем версии…</p>
+        <p role="status">{caseText.loadingRevisions}</p>
       ) : (
         <>
           {pair.left ? (
             <div className="case-revisions__summary">
-              <strong>{count ? "Изменено полей — " + count : "Версии совпадают"}</strong>
+              <strong>
+                {count ? caseText.changedFields + " " + count : caseText.revisionsAreIdentical}
+              </strong>
               <label>
                 <input
                   type="checkbox"
                   checked={showAll}
                   onChange={(e) => setShowAll(e.target.checked)}
                 />
-                Показать все поля
+                {caseText.showAllFields}
               </label>
             </div>
           ) : (
-            <p>{option(pair.right, 1)}. Сравнение станет доступно после следующей правки.</p>
+            <p>
+              {option(pair.right, 1)}
+              {caseText.compareRevisionsAfterNextEdit}
+            </p>
           )}
           {rows
             .filter((r) => showAll || r.changed)
@@ -284,14 +301,14 @@ export function CaseRevisions({ projectId, caseId }: { projectId: string; caseId
                 <h4>{row.name}</h4>
                 {pair.left && (
                   <div className="case-revisions__before">
-                    <b>Было</b>
+                    <b>{caseText.before}</b>
                     <Highlight text={row.from} other={row.to} />
                   </div>
                 )}
                 <div className="case-revisions__after">
                   {pair.left ? (
                     <>
-                      <b>Стало</b>
+                      <b>{caseText.after}</b>
                       <Highlight text={row.to} other={row.from} />
                     </>
                   ) : (

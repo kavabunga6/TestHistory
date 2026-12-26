@@ -1,3 +1,5 @@
+import { commonText } from "../i18n/commonText.js";
+import { integrationsText } from "../i18n/integrationsText.js";
 import { KeyRound, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,10 +16,10 @@ import { toUserErrorMessage } from "../userFacingErrors.js";
 import { Badge } from "./ProjectSettingsReferenceCommon.js";
 
 const roleLabels: Record<EnterpriseRole, string> = {
-  owner: "Владелец",
-  maintainer: "Администратор проекта",
-  editor: "Редактор",
-  viewer: "Наблюдатель",
+  owner: commonText.owner,
+  maintainer: integrationsText.projectAdministrator,
+  editor: commonText.editor,
+  viewer: commonText.viewer,
   ci: "CI"
 };
 
@@ -70,9 +72,7 @@ function EnterpriseAccessProjectPanel({
       return true;
     } catch (error) {
       if (!active.current || sequence !== requestSequence.current) return false;
-      setMessage(
-        toUserErrorMessage(error, "Не удалось загрузить настройки SSO и SCIM. Попробуйте снова.")
-      );
+      setMessage(toUserErrorMessage(error, integrationsText.couldntLoadSsoScimSettings));
       return false;
     } finally {
       if (active.current && sequence === requestSequence.current) setLoading(false);
@@ -95,13 +95,11 @@ function EnterpriseAccessProjectPanel({
       setDraft(emptyProvider);
       setFormOpen(false);
       if (await reload()) {
-        setMessage("OIDC-провайдер добавлен");
+        setMessage(integrationsText.oidcProviderAdded);
       }
     } catch (error) {
       if (active.current) {
-        setMessage(
-          toUserErrorMessage(error, "Не удалось добавить OIDC-провайдер. Попробуйте снова.")
-        );
+        setMessage(toUserErrorMessage(error, integrationsText.couldntAddOidcProviderTry));
       }
     }
   };
@@ -115,12 +113,12 @@ function EnterpriseAccessProjectPanel({
       if (!active.current) return;
       setScimSecret(receipt.secret);
       if (await reload()) {
-        setMessage("SCIM-токен создан и показан один раз");
+        setMessage(integrationsText.scimTokenCreatedDisplayedOnce);
       }
     } catch (error) {
       if (active.current) {
         setScimSecret(undefined);
-        setMessage(toUserErrorMessage(error, "Не удалось создать SCIM-токен. Попробуйте снова."));
+        setMessage(toUserErrorMessage(error, integrationsText.couldntCreateScimTokenTry));
       }
     } finally {
       rotationPending.current = false;
@@ -133,13 +131,13 @@ function EnterpriseAccessProjectPanel({
       await toggleOidcProvider(projectId, providerId, enabled);
       if (!active.current) return;
       if (await reload()) {
-        setMessage(enabled ? "OIDC-провайдер включён" : "OIDC-провайдер выключен");
+        setMessage(
+          enabled ? integrationsText.oidcProviderEnabled : integrationsText.oidcProviderDisabled
+        );
       }
     } catch (error) {
       if (active.current) {
-        setMessage(
-          toUserErrorMessage(error, "Не удалось изменить OIDC-провайдер. Попробуйте снова.")
-        );
+        setMessage(toUserErrorMessage(error, integrationsText.couldntUpdateOidcProviderTry));
       }
     }
   };
@@ -149,7 +147,7 @@ function EnterpriseAccessProjectPanel({
       <div className="project-settings__panel-row">
         <div className="project-settings__panel-title">
           <ShieldCheck aria-hidden="true" size={18} />
-          <h2>SSO и автопровижининг</h2>
+          <h2>{integrationsText.ssoAndAutomaticProvisioning}</h2>
         </div>
         {canEdit ? (
           <button
@@ -166,14 +164,14 @@ function EnterpriseAccessProjectPanel({
       {formOpen ? (
         <div className="project-settings__enterprise-form">
           <label>
-            <span>Название</span>
+            <span>{commonText.title}</span>
             <input
               value={draft.name}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
             />
           </label>
           <label>
-            <span>Issuer HTTPS</span>
+            <span>{integrationsText.issuerHttps}</span>
             <input
               placeholder="https://idp.example/tenant"
               value={draft.issuer}
@@ -181,21 +179,21 @@ function EnterpriseAccessProjectPanel({
             />
           </label>
           <label>
-            <span>Client ID</span>
+            <span>{integrationsText.clientId}</span>
             <input
               value={draft.clientId}
               onChange={(event) => setDraft({ ...draft, clientId: event.target.value })}
             />
           </label>
           <label>
-            <span>Переменная секрета</span>
+            <span>{integrationsText.clientSecretEnvironmentVariable}</span>
             <input
               value={draft.clientSecretEnvVar}
               onChange={(event) => setDraft({ ...draft, clientSecretEnvVar: event.target.value })}
             />
           </label>
           <label>
-            <span>Роль по умолчанию</span>
+            <span>{integrationsText.defaultRole}</span>
             <RoleSelect
               value={draft.defaultRole}
               onChange={(value) => setDraft({ ...draft, defaultRole: value })}
@@ -207,14 +205,14 @@ function EnterpriseAccessProjectPanel({
             type="button"
             onClick={() => void addProvider()}
           >
-            Сохранить
+            {commonText.save}
           </button>
         </div>
       ) : null}
 
       <div className="project-settings__enterprise-grid">
         <div className="project-settings__enterprise-column">
-          <h3>Провайдеры OIDC</h3>
+          <h3>{integrationsText.oidcProviders}</h3>
           {(read?.oidcProviders ?? []).map((provider) => (
             <article className="project-settings__enterprise-card" key={provider.id}>
               <div>
@@ -225,25 +223,22 @@ function EnterpriseAccessProjectPanel({
                 </small>
               </div>
               <Badge tone={provider.enabled ? "green" : "gray"}>
-                {provider.enabled ? "активен" : "выключен"}
+                {provider.enabled ? commonText.activeLowercase : integrationsText.disabledLowercase}
               </Badge>
               <button
-                aria-label={`Проверить OIDC discovery для ${provider.name}`}
+                aria-label={integrationsText.verifyOidcDiscoveryFor(provider.name)}
                 className="project-settings__icon-button"
-                title="Проверить OIDC discovery"
+                title={integrationsText.verifyOidcDiscovery}
                 type="button"
                 onClick={() =>
                   void discoverOidcProvider(projectId, provider.id)
                     .then(() => {
-                      if (active.current) setMessage("OIDC discovery подтверждён");
+                      if (active.current) setMessage(integrationsText.oidcDiscoveryVerified);
                     })
                     .catch((error: unknown) => {
                       if (active.current) {
                         setMessage(
-                          toUserErrorMessage(
-                            error,
-                            "Не удалось проверить OIDC discovery. Попробуйте снова."
-                          )
+                          toUserErrorMessage(error, integrationsText.couldntVerifyOidcDiscoveryTry)
                         );
                       }
                     })
@@ -257,17 +252,19 @@ function EnterpriseAccessProjectPanel({
                   type="button"
                   onClick={() => void toggleProvider(provider.id, !provider.enabled)}
                 >
-                  {provider.enabled ? "Выключить" : "Включить"}
+                  {provider.enabled ? commonText.disable : commonText.enable}
                 </button>
               ) : null}
             </article>
           ))}
           {read !== undefined && (read.oidcProviders?.length ?? 0) === 0 ? (
-            <p className="project-settings__enterprise-empty">OIDC-провайдеры не настроены.</p>
+            <p className="project-settings__enterprise-empty">
+              {integrationsText.noOidcProvidersConfigured}
+            </p>
           ) : null}
           {read === undefined ? (
             <p className="project-settings__enterprise-empty">
-              {loading ? "Загружаем провайдеров…" : "Провайдеры недоступны."}
+              {loading ? integrationsText.loadingProviders : integrationsText.providersUnavailable}
             </p>
           ) : null}
         </div>
@@ -276,24 +273,30 @@ function EnterpriseAccessProjectPanel({
           <h3>SCIM 2.0</h3>
           {read === undefined ? (
             <p className="project-settings__enterprise-empty">
-              {loading ? "Загружаем настройки SCIM…" : "Настройки SCIM недоступны."}
+              {loading
+                ? integrationsText.loadingScimSettings
+                : integrationsText.scimSettingsUnavailable}
             </p>
           ) : (
             <article className="project-settings__enterprise-card project-settings__enterprise-card--scim">
               <KeyRound aria-hidden="true" size={20} />
               <div>
                 <strong>
-                  {read?.scimProvisioning?.enabled ? "Провижининг включён" : "Токен не создан"}
+                  {read?.scimProvisioning?.enabled
+                    ? integrationsText.provisioningEnabled
+                    : integrationsText.noTokenCreated}
                 </strong>
                 <span>
                   {read?.scimProvisioning?.tokenPrefix ??
-                    "SCIM endpoint появится после создания токена"}
+                    integrationsText.scimEndpointWillAppearOnce}
                 </span>
-                <small>Пользователей из SCIM: {read?.scimUsers ?? 0}</small>
+                <small>
+                  {integrationsText.scimUsers} {read?.scimUsers ?? 0}
+                </small>
               </div>
               <div className="project-settings__enterprise-actions">
                 <label className="project-settings__enterprise-role">
-                  <span>Роль новых пользователей</span>
+                  <span>{integrationsText.roleForNewUsers}</span>
                   <RoleSelect disabled={!canEdit} value={scimRole} onChange={setScimRole} />
                 </label>
                 {canEdit ? (
@@ -304,10 +307,10 @@ function EnterpriseAccessProjectPanel({
                     onClick={() => void rotateToken()}
                   >
                     {rotating
-                      ? "Создаём токен…"
+                      ? integrationsText.creatingToken
                       : read?.scimProvisioning
-                        ? "Ротировать"
-                        : "Создать токен"}
+                        ? integrationsText.rotate
+                        : commonText.createToken}
                   </button>
                 ) : null}
               </div>

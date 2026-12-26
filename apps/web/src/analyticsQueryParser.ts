@@ -1,3 +1,4 @@
+import { analyticsText } from "./i18n/analyticsText.js";
 import type {
   FieldReference,
   KeywordValue,
@@ -66,7 +67,7 @@ function tokenize(query: string): Token[] {
     if (/\d/.test(char)) {
       const match = query.slice(index).match(/^\d+(?:\.\d+)?/);
       if (match === null) {
-        throw new Error("Некорректное число в запросе");
+        throw new Error(analyticsText.invalidNumberInQuery);
       }
       tokens.push({ type: "number", value: Number(match[0]) });
       index += match[0].length;
@@ -86,7 +87,7 @@ function tokenize(query: string): Token[] {
       continue;
     }
 
-    throw new Error(`Неизвестный символ "${char}"`);
+    throw new Error(analyticsText.unrecognizedCharacter(char));
   }
 
   return tokens;
@@ -109,7 +110,7 @@ function readQuotedString(query: string, startIndex: number, quote: string) {
     index += 1;
   }
 
-  throw new Error("Строка в запросе не закрыта");
+  throw new Error(analyticsText.unterminatedStringInQuery);
 }
 
 class QueryParser {
@@ -123,7 +124,7 @@ class QueryParser {
 
   expectEnd() {
     if (this.peek() !== undefined) {
-      throw new Error("Лишний текст после конца выражения");
+      throw new Error(analyticsText.unexpectedTextAfterEndExpression);
     }
   }
 
@@ -172,7 +173,7 @@ class QueryParser {
 
     const key = this.parseValue();
     if (typeof key !== "string") {
-      throw new Error("Ключ поля должен быть строкой");
+      throw new Error(analyticsText.fieldKeyMustBeString);
     }
     this.expectSymbol("]");
     return { key, name };
@@ -194,7 +195,7 @@ class QueryParser {
   private parseValue(): QueryValue {
     const token = this.next();
     if (token === undefined) {
-      throw new Error("Ожидалось значение");
+      throw new Error(analyticsText.expectedAValue);
     }
     if (token.type === "string" || token.type === "number") {
       return token.value;
@@ -205,13 +206,13 @@ class QueryParser {
     if (token.type === "identifier") {
       return token.value;
     }
-    throw new Error("Ожидалось строковое, числовое или boolean значение");
+    throw new Error(analyticsText.expectedStringNumberOrBoolean);
   }
 
   private expectIdentifier(): Extract<Token, { type: "identifier" }> {
     const token = this.next();
     if (token?.type !== "identifier") {
-      throw new Error("Ожидалось имя поля");
+      throw new Error(analyticsText.expectedAFieldName);
     }
     return token;
   }
@@ -219,14 +220,14 @@ class QueryParser {
   private expectOperator(): Extract<Token, { type: "operator" }> {
     const token = this.next();
     if (token?.type !== "operator") {
-      throw new Error("Ожидался оператор сравнения");
+      throw new Error(analyticsText.expectedAComparisonOperator);
     }
     return token;
   }
 
   private expectSymbol(value: Extract<Token, { type: "symbol" }>["value"]) {
     if (!this.matchSymbol(value)) {
-      throw new Error(`Ожидался символ ${value}`);
+      throw new Error(analyticsText.expectedTheCharacter(value));
     }
   }
 

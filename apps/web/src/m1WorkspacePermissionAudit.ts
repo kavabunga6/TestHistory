@@ -1,3 +1,9 @@
+import { historyAuditText } from "./i18n/historyAuditText.js";
+import { commonText } from "./i18n/commonText.js";
+import {
+  containsSensitiveHistoryCompareText,
+  historyCompareDenied
+} from "./historyCompareValues.js";
 import type {
   TestCaseHistoryCompareAvailability,
   TestCaseHistoryComparePage,
@@ -18,7 +24,8 @@ export function mergeHistoryComparePermissionAuditRead(
   auditRead: ApiHistoryComparePermissionAuditReadModel | undefined,
   invariantRead?: ApiHistoryComparePermissionAuditInvariantReadModel | undefined
 ): TestCaseHistoryComparePage | undefined {
-  if (compare === undefined) {
+  // Reading audit records cannot grant permission to read the comparison.
+  if (compare === undefined || historyCompareDenied(compare)) {
     return compare;
   }
 
@@ -69,8 +76,8 @@ function normalizePermissionAuditAvailability(
   if (state === "denied") {
     return {
       state: "denied",
-      title: "History compare access denied",
-      message: "This actor or project scope cannot read enriched history compare data.",
+      title: historyAuditText.deniedTitle,
+      message: historyAuditText.deniedMessage,
       reason: safeHistoryCompareText(auditRead.availability?.reason, "permission_denied")
     };
   }
@@ -78,8 +85,8 @@ function normalizePermissionAuditAvailability(
   if (state === "partial") {
     return {
       state: "partial",
-      title: "History compare partially available",
-      message: "Some enriched compare fields are unavailable or hidden by permission.",
+      title: historyAuditText.partialTitle,
+      message: historyAuditText.partialMessage,
       unavailable
     };
   }
@@ -87,9 +94,8 @@ function normalizePermissionAuditAvailability(
   if (state === "empty") {
     return {
       state: "empty",
-      title: "No permission audit records yet",
-      message:
-        "The selected case has no permission audit replay records for the current actor/project scope."
+      title: historyAuditText.emptyTitle,
+      message: historyAuditText.emptyMessage
     };
   }
 
@@ -126,8 +132,8 @@ function normalizePermissionAuditScope(
     actor: safeHistoryCompareValue(actorId, "history-compare-ui"),
     project:
       typeof projectId === "string"
-        ? safeHistoryCompareValue(projectId, "Current project")
-        : (fallback?.project ?? "Current project"),
+        ? safeHistoryCompareValue(projectId, commonText.currentProject)
+        : (fallback?.project ?? commonText.currentProject),
     permission: state === "partial" ? "redacted" : "allowed",
     redactionApplied: true,
     redactedFields: uniqueStrings([
@@ -155,7 +161,7 @@ function normalizePermissionAuditRead(
     auditRead.actor?.actorId ??
     auditRead.query?.actorId ??
     "history-compare-ui";
-  const projectId = auditRead.projectId ?? auditRead.query?.projectId ?? "Current project";
+  const projectId = auditRead.projectId ?? auditRead.query?.projectId ?? commonText.currentProject;
 
   return {
     state,
@@ -166,7 +172,7 @@ function normalizePermissionAuditRead(
     project:
       state === "denied"
         ? { state: "denied" }
-        : safeHistoryCompareValue(projectId, "Current project"),
+        : safeHistoryCompareValue(projectId, commonText.currentProject),
     evaluatedAt: audit?.lastOccurredAt ?? audit?.firstOccurredAt ?? new Date(0).toISOString(),
     source: auditRead.policy?.restParity?.path?.includes("/api/v1/")
       ? "rest-permission-audit"
@@ -221,7 +227,8 @@ function normalizePermissionAuditInvariantRead(
     invariantRead.actor?.actorId ??
     invariantRead.query?.actorId ??
     "history-compare-ui";
-  const projectId = invariantRead.projectId ?? invariantRead.query?.projectId ?? "Current project";
+  const projectId =
+    invariantRead.projectId ?? invariantRead.query?.projectId ?? commonText.currentProject;
   const page = invariantRead.page;
   const actorScoped = invariantRead.invariant?.actorScoped?.passed !== false;
   const leakedActorIds = uniqueStrings(
@@ -244,7 +251,7 @@ function normalizePermissionAuditInvariantRead(
     project:
       state === "denied"
         ? { state: "denied" }
-        : safeHistoryCompareValue(projectId, "Current project"),
+        : safeHistoryCompareValue(projectId, commonText.currentProject),
     evaluatedAt: new Date(0).toISOString(),
     source: invariantRead.kind.includes("replay-invariants")
       ? "rest-permission-audit-invariants"
@@ -320,10 +327,7 @@ function normalizePermissionAuditInvariantRead(
       pathsIncluded: false,
       storageLocationsIncluded: false,
       artifactUrlsIncluded: false,
-      policy: safeHistoryCompareText(
-        invariantRead.redaction?.policy,
-        "Invariant evidence renders metadata only; raw compare inputs and raw history remain hidden."
-      )
+      policy: safeHistoryCompareText(invariantRead.redaction?.policy, historyAuditText.metadataOnly)
     },
     items
   };
@@ -427,17 +431,6 @@ function safeHistoryCompareText(value: string | undefined, fallback: string): st
   }
 
   return normalized.slice(0, 160);
-}
-
-function containsSensitiveHistoryCompareText(value: string): boolean {
-  return (
-    /[A-Za-z]:\\|\\\\|\/Users\/|\/home\/|\/var\/|\/tmp\/|Downloads/i.test(value) ||
-    /\b(authorization|bearer|password|secret|token|api[-_ ]?key|raw-sensitive|storage[-_ ]?key|storage[-_ ]?ref|signed[-_ ]?url)\b/i.test(
-      value
-    ) ||
-    /https?:\/\/\S*(?:[?&](?:token|signature|x-amz-signature|sig|key|secret)=)/i.test(value) ||
-    /(?:s3|gs|az|azure|minio|storage|blob):\/\//i.test(value)
-  );
 }
 
 function uniqueStrings(values: string[]): string[] {

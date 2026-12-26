@@ -1,3 +1,5 @@
+import { migrationText } from "../i18n/migrationText.js";
+import { testRailText } from "../i18n/testRailText.js";
 import type { TestRailImportStage as Stage } from "@testhistory/contracts";
 import { issues, issueMessage } from "./TestRailAnalyzerImport.js";
 
@@ -160,29 +162,27 @@ export function retryStages(attempt: Attempt) {
 
 export function failureMessage(attempt: Attempt) {
   const code = attempt.httpStatus;
-  if (attempt.status === "unfinished")
-    return "Последний запрос остался без подтверждения. Сверьте результат в предпросмотре.";
-  if (attempt.status === "stopped")
-    return "Остановлено пользователем. Уже записанные данные сохранены.";
+  if (attempt.status === "unfinished") return migrationText.lastRequestWasntConfirmedCheck;
+  if (attempt.status === "stopped") return migrationText.stoppedByUserPreviouslySaved;
   if (attempt.status !== "interrupted") return "";
   switch (code) {
     case 400:
-      return "Проверьте параметры подключения и выбранные данные.";
+      return migrationText.checkConnectionSettingsDataYou;
     case 401:
     case 403:
-      return "Проверьте вход в TestHistory и права на импорт.";
+      return migrationText.makeSureYoureSignedTesthistory;
     case 409:
-      return "Сеанс прерван или уже идёт другой импорт. Повторите предпросмотр.";
+      return migrationText.sessionWasInterruptedOrAnother;
     case 422:
-      return "Проверьте логин, ключ API и доступ к проекту TestRail.";
+      return migrationText.checkUsernameApiKeyAccess;
     case 429:
-      return "Достигнут лимит запросов TestRail. Повторите попытку позже.";
+      return migrationText.testrailsRequestLimitWasReached;
     case 500:
-      return "Не удалось обработать пакет в TestHistory. Проверьте журнал API и доступность хранилища.";
+      return testRailText.testhistoryCouldntProcessBatchCheck;
     case 502:
-      return "Не удалось получить или обработать ответ TestRail.";
+      return migrationText.couldntRetrieveOrProcessTestrail;
     default:
-      return "Нет подтверждения от сервера. Проверьте соединение и повторите предпросмотр.";
+      return migrationText.noConfirmationFromServerCheck;
   }
 }
 export function exportAttempt(attempt: Attempt) {

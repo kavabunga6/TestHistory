@@ -970,7 +970,7 @@ paths:
     get:
       tags: [projects]
       operationId: listProjects
-      description: Lists projects visible to the current user or local development token.
+      description: Lists visible project summaries with id, key, name, createdAt and optional artifactRetention. Membership and token metadata require the access settings endpoint.
       responses:
         "200":
           description: Project list
@@ -1020,7 +1020,7 @@ paths:
     patch:
       tags: [projects]
       operationId: updateProjectArtifactSettings
-      description: Updates project artifact retention and cleanup settings used by new artifact descriptors.
+      description: Updates the supplied retention and cleanup settings together. Use retention.version as expectedVersion to reject stale edits.
       parameters:
         - name: projectId
           in: path
@@ -1046,6 +1046,14 @@ paths:
           description: Actor or API token is not allowed to manage project settings
         "404":
           description: Project not found
+        "409":
+          description: Retention version changed. Read settings and reconcile before retrying.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSettingsConflict"
+        "500":
+          description: Settings write could not be confirmed. Read the current retention version before retrying.
   /api/v1/projects/{projectId}/settings/access:
     get:
       tags: [projects, security]
@@ -1075,7 +1083,7 @@ paths:
     patch:
       tags: [projects, security]
       operationId: updateProjectAccessSettings
-      description: Updates project visibility, memberships, visibility policies, link providers, and custom field mappings. API tokens are managed through dedicated token endpoints.
+      description: Updates supplied sections atomically. Arrays replace whole lists. Send expectedVersion for one section or omit it for an unconditional patch. API tokens use dedicated endpoints.
       parameters:
         - name: projectId
           in: path
@@ -1096,7 +1104,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProjectAccessSettingsReadModel"
         "400":
-          description: Invalid access settings patch
+          description: Invalid access settings or a versioned patch targeting zero or multiple sections
         "403":
           description: Missing settings write scope or project access
           content:
@@ -1105,6 +1113,14 @@ paths:
                 $ref: "#/components/schemas/PermissionDeniedError"
         "404":
           description: Project not found
+        "409":
+          description: Section version changed. Read settings and reconcile before retrying.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSettingsConflict"
+        "500":
+          description: Settings write could not be confirmed. Read the current section version before retrying.
   /api/v1/projects/{projectId}/settings/access/tokens:
     post:
       tags: [projects, security]
@@ -1760,7 +1776,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SimpleError"
         "409":
-          description: Active launch cannot be deleted
+          description: Launch is active or upload cleanup is pending
           content:
             application/json:
               schema:
@@ -2046,7 +2062,7 @@ paths:
     post:
       tags: [launches]
       operationId: closeLaunch
-      description: Closes a launch and synchronizes automated test cases from imported results.
+      description: Checks outstanding sessions and jobs before synchronizing automated cases. Repeating close on a closed or failed launch returns its terminal state.
       parameters:
         - name: launchId
           in: path
@@ -2055,7 +2071,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Closed launch
+          description: Terminal launch state. Check status and errors for a failed case sync.
           content:
             application/json:
               schema:
@@ -2066,8 +2082,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PermissionDeniedError"
+        "404":
+          description: Launch or project not found
         "409":
-          description: Launch has pending uploads or cannot be closed
+          description: Launch is archived or uploads are pending or changed during close. Check closePipeline.pendingUploads before retrying.
           content:
             application/json:
               schema:
@@ -2102,7 +2120,7 @@ paths:
     get:
       tags: [uploads]
       operationId: getLaunchIngestionStatus
-      description: Returns aggregate ingestion progress, diagnostics, upload sessions, upload jobs, and bounded inline queue status for a launch.
+      description: Returns ingestion progress, diagnostics, sessions, jobs and queue status for a launch. Project tokens need both uploads:read and launches:read.
       parameters:
         - name: launchId
           in: path
@@ -2149,6 +2167,10 @@ paths:
                         type: string
                       content:
                         type: string
+                      contentEncoding:
+                        type: string
+                        enum: [utf8, base64]
+                        default: utf8
       responses:
         "200":
           description: Upload completed
@@ -2168,11 +2190,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PermissionDeniedError"
+        "404":
+          description: Launch or project not found
+        "409":
+          description: Launch does not accept uploads
+        "413":
+          description: Request body or synchronous batch exceeds its size or file limit
   /api/v1/launches/{launchId}/uploads/archive:
     post:
       tags: [uploads]
       operationId: intakeAllureArchiveManifest
-      description: Accepts archive entry metadata for bounded asynchronous Allure archive processing. The endpoint never receives or extracts archive payload bytes; unsafe paths and over-limit manifests are rejected with redacted diagnostics.
+      description: Validates archive entry metadata only. No archive bytes are received or extracted. Manifest records retain queued status for compatibility and do not block launch close.
       parameters:
         - name: launchId
           in: path
@@ -2197,7 +2225,7 @@ paths:
                   compressedSizeBytes: 420
       responses:
         "202":
-          description: Archive manifest accepted for deferred bounded processing
+          description: Archive manifest accepted for diagnostics
           content:
             application/json:
               schema:
@@ -2222,7 +2250,7 @@ paths:
     get:
       tags: [uploads]
       operationId: listArchiveUploadStatuses
-      description: Returns synthetic in-memory archive intake status projections for a launch. Diagnostics are worker-facing, paginated, bounded, and redacted; archive payload bytes and storage locations are never returned.
+      description: Returns archive manifest intake statuses for a launch, with paginated diagnostics. No archive payload bytes or storage locations are returned.
       parameters:
         - name: launchId
           in: path
@@ -2573,7 +2601,8 @@ paths:
     get:
       tags: [uploads]
       operationId: listUploadJobsForWorkerPolling
-      description: Bounded metadata-only upload job queue listing for external workers. Raw result payloads, chunk paths, storage keys, signed URLs, and buffered bytes are never returned.
+      security: [{ workerBearer: [] }]
+      description: Lists job metadata for workers, excluding diagnostic archive manifests. Use source=chunked-session to select chunked imports.
       parameters:
         - name: status
           in: query
@@ -2608,10 +2637,15 @@ paths:
                 $ref: "#/components/schemas/UploadJobQueueReadModel"
         "400":
           description: Invalid cursor or limit
+        "401":
+          description: Missing or invalid worker credential
+        "503":
+          description: Worker authentication is not configured in production
   /api/v1/uploads/jobs/claim:
     post:
       tags: [uploads]
       operationId: claimUploadJobsForWorker
+      security: [{ workerBearer: [] }]
       description: Atomically leases queued or expired chunked-session upload jobs for a worker before processing. Claim tokens are returned only in this response and must be supplied to the process endpoint.
       requestBody:
         required: false
@@ -2628,11 +2662,15 @@ paths:
                 $ref: "#/components/schemas/UploadJobClaimReadModel"
         "400":
           description: Invalid claim limit or lease duration
+        "401":
+          description: Missing or invalid worker credential
+        "503":
+          description: Worker authentication is not configured in production
   /api/v1/uploads/{uploadId}:
     get:
       tags: [uploads]
       operationId: getUploadJob
-      description: Reads one upload job status with redacted worker and artifact metadata.
+      description: Reads one upload job by job ID with redacted worker metadata. Project tokens need both uploads:read and launches:read.
       parameters:
         - name: uploadId
           in: path
@@ -2646,11 +2684,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadJobReadModel"
+        "403":
+          description: Missing upload read scopes or project access
+        "404":
+          description: Job or launch not found
   /api/v1/uploads/{uploadId}/status:
     get:
       tags: [uploads]
       operationId: getUploadIngestionStatus
-      description: Resolves either an upload session or upload job id and returns progress, diagnostics, links, and inline queue status.
+      description: Returns progress and diagnostics for a session ID or job ID. Use the job ID for the import outcome. Project tokens need both uploads:read and launches:read.
       parameters:
         - name: uploadId
           in: path
@@ -2664,13 +2706,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadIngestionStatusReadModel"
+        "403":
+          description: Missing upload read scopes or project access
         "404":
           description: Upload status not found
   /api/v1/launches/{launchId}/uploads/chunked:
     post:
       tags: [uploads]
       operationId: createChunkedUploadSession
-      description: Creates a resumable chunked upload session for a large Allure result or attachment file.
+      description: Creates a resumable session on an open launch with uploads:write. Declare one file or supply files with distinct safe relative paths.
       parameters:
         - name: launchId
           in: path
@@ -2683,6 +2727,9 @@ paths:
           application/json:
             schema:
               type: object
+              anyOf:
+                - required: [path, totalChunks]
+                - required: [files]
               properties:
                 path:
                   type: string
@@ -2692,8 +2739,11 @@ paths:
                 totalBytes:
                   type: integer
                   minimum: 0
+                  description: Exact decoded file size in bytes.
                 files:
                   type: array
+                  minItems: 1
+                  description: Takes precedence over top-level file fields.
                   items:
                     $ref: "#/components/schemas/ChunkedUploadFileInput"
       responses:
@@ -2715,7 +2765,7 @@ paths:
     put:
       tags: [uploads]
       operationId: uploadChunk
-      description: Uploads or replaces a single chunk in a chunked upload session.
+      description: Stores one zero-based chunk with uploads:write. Retry the same path and index with identical bytes while the session is open. Accepted chunks cannot be replaced.
       parameters:
         - name: uploadId
           in: path
@@ -2740,23 +2790,41 @@ paths:
                   type: string
                 path:
                   type: string
+                  description: Declared file path. Required for multi-file sessions.
                 contentEncoding:
                   type: string
                   enum: [utf8, base64]
+                  default: utf8
                 sha256:
                   type: string
+                  pattern: "^[0-9a-f]{64}$"
+                  description: Lowercase SHA-256 digest of the decoded chunk.
       responses:
         "200":
-          description: Chunk accepted
+          description: Chunk accepted or identical retry confirmed without changing counts
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadSessionReadModel"
+        "400":
+          description: Invalid path, index, encoding or checksum
+        "403":
+          description: Missing upload write scope or project access
+        "404":
+          description: Session, launch or project not found
+        "409":
+          description: Upload is no longer writable, the index has different content or the accepted chunk is missing or invalid
+        "413":
+          description: Request, chunk, file, session or interrupted write limit exceeded
+        "500":
+          description: Write could not be confirmed. Check session state and retry the same bytes if still open.
+        "503":
+          description: Unable to verify stored chunk. Retry with the original content.
   /api/v1/uploads/{uploadId}/session:
     get:
       tags: [uploads]
       operationId: getUploadSession
-      description: Reads one chunked upload session with progress, policy, and retry state.
+      description: Reads session state and per-file counts. Track accepted indexes locally. Project tokens need both uploads:read and launches:read.
       parameters:
         - name: uploadId
           in: path
@@ -2770,11 +2838,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadSessionReadModel"
+        "403":
+          description: Missing upload read scopes or project access
+        "404":
+          description: Session, launch or project not found
   /api/v1/uploads/{uploadId}/complete:
     post:
       tags: [uploads]
       operationId: completeChunkedUpload
-      description: Validates a completed chunked upload session and returns the upload job ID. Result IDs become available in the completed job/status response after worker processing.
+      description: Checks chunk indexes, byte totals and stored payload availability before queuing one job. Requires uploads:write. After a lost reply, read session.completedJobId and poll that job.
       parameters:
         - name: uploadId
           in: path
@@ -2788,11 +2860,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ChunkedUploadCompleteResponse"
+        "403":
+          description: Missing upload write scope or project access
+        "404":
+          description: Session, launch or project not found
+        "409":
+          description: Session is incomplete, already closed or invalid, or the launch no longer accepts uploads
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, session]
+                properties:
+                  message: { type: string }
+                  session: { $ref: "#/components/schemas/UploadSessionReadModel" }
+                  missing:
+                    type: array
+                    description: Per-file totals and counts for incomplete files.
+                    items:
+                      type: object
+                      required: [path, totalChunks, receivedChunks, receivedBytes]
+                      properties:
+                        path: { type: string }
+                        totalChunks: { type: integer }
+                        receivedChunks: { type: integer }
+                        totalBytes: { type: integer }
+                        receivedBytes: { type: integer }
+        "500":
+          description: Completion could not be confirmed. Read the session and check completedJobId.
+        "503":
+          description: Storage check unavailable. Retry completion while the session is open.
   /api/v1/uploads/{uploadId}/process:
     post:
       tags: [uploads]
       operationId: processQueuedChunkedUploadJob
-      description: Worker-compatible processing boundary for a queued or claimed chunked-session upload job. Workers should claim jobs through `/api/v1/uploads/jobs/claim` and pass the returned claim token here; legacy queued jobs without a lease remain processable for compatibility.
+      security: [{ workerBearer: [] }]
+      description: Processes a chunked job by job ID. Supply its current claim token from `/api/v1/uploads/jobs/claim`. Legacy queued jobs without a lease remain processable.
       parameters:
         - name: uploadId
           in: path
@@ -2816,15 +2919,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadJobProcessResponse"
+        "401":
+          description: Missing or invalid worker credential
+        "403":
+          description: Missing upload write access when development project authentication is required without a worker credential
         "404":
           description: Upload job or retained session payload not found
         "409":
-          description: Upload job is not processable by this worker boundary
+          description: Invalid lease, unprocessable job or unconfirmed import. If retryable is true, retry this job with a valid claim.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, job]
+                properties:
+                  message: { type: string }
+                  job: { $ref: "#/components/schemas/UploadJobReadModel" }
+                  retryable: { type: boolean }
+                  session: { $ref: "#/components/schemas/UploadSessionReadModel" }
+                  status: { $ref: "#/components/schemas/UploadIngestionStatusReadModel" }
+        "503":
+          description: Worker authentication is not configured in production
   /api/v1/uploads/{uploadId}/abort:
     post:
       tags: [uploads]
       operationId: abortChunkedUpload
-      description: Aborts an active chunked upload session and returns its final redacted state.
+      description: Aborts an open chunked session with uploads:write. Repeating abort on an aborted session succeeds. Queued jobs cannot be cancelled here.
       parameters:
         - name: uploadId
           in: path
@@ -2838,11 +2958,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadSessionReadModel"
+        "403":
+          description: Missing upload write scope or project access
+        "404":
+          description: Session, launch or project not found
+        "409":
+          description: Session has expired, completed, failed or belongs to the compatibility adapter
   /api/rs/launch:
     post:
       tags: [uploads]
       operationId: createAllureCtlCompatibleLaunch
-      description: Creates an Allure-compatible launch for allurectl-style clients. The request body is intentionally extensible so compatibility clients can pass vendor-specific fields without narrowing the contract.
+      description: Creates an Allure-compatible launch. Project tokens require launches:write.
       requestBody:
         required: false
         content:
@@ -2857,16 +2983,20 @@ paths:
               schema:
                 $ref: "#/components/schemas/AllureCtlLaunchResponse"
         "400":
-          description: Project id is required for compatibility launch creation
+          description: Missing project ID or conflicting identifiers
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlError"
+        "403":
+          description: Missing launch write scope or project access
+        "404":
+          description: Project not found
   /api/rs/launch/{launchId}/close:
     post:
       tags: [uploads]
       operationId: closeAllureCtlCompatibleLaunch
-      description: Closes an allurectl-compatible launch route after validating lifecycle and project access.
+      description: Checks outstanding uploads and closes a launch. Project tokens require launches:write.
       parameters:
         - name: launchId
           in: path
@@ -2880,6 +3010,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlLaunchResponse"
+        "400":
+          description: Conflicting identifiers
+        "403":
+          description: Missing launch write scope or project access
         "404":
           description: Launch not found
         "409":
@@ -2892,7 +3026,7 @@ paths:
     post:
       tags: [uploads]
       operationId: createAllureCtlCompatibleSession
-      description: Creates an upload session for allurectl-compatible clients. Request fields are compatibility-driven and remain extensible.
+      description: Opens a compatibility session with uploads:write. Creating its launch also requires launches:write.
       requestBody:
         required: false
         content:
@@ -2907,18 +3041,22 @@ paths:
               schema:
                 $ref: "#/components/schemas/AllureCtlSessionResponse"
         "400":
-          description: Launch id or project id is required
+          description: Missing launch or project ID, or conflicting identifiers
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlError"
+        "403":
+          description: Missing required write scope or project access
+        "404":
+          description: Project or launch not found
         "409":
           description: Launch does not currently accept uploads
   /api/rs/session/{sessionId}/file:
     post:
       tags: [uploads]
       operationId: uploadAllureCtlCompatibleSessionFile
-      description: Receives one allurectl-compatible session file and stores it through the upload pipeline.
+      description: Imports a file or file batch synchronously into a compatibility session. Project tokens require uploads:write.
       parameters:
         - name: sessionId
           in: path
@@ -2945,20 +3083,22 @@ paths:
               schema:
                 $ref: "#/components/schemas/AllureCtlSessionFileUploadResponse"
         "400":
-          description: No files were supplied
+          description: Missing files or conflicting identifiers
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlError"
+        "403":
+          description: Missing upload write scope or project access
         "404":
           description: Upload session or launch not found
         "409":
-          description: Launch does not currently accept uploads
+          description: Session or launch no longer accepts files
   /api/rs/session/{sessionId}/close:
     post:
       tags: [uploads]
       operationId: closeAllureCtlCompatibleSession
-      description: Closes an allurectl-compatible upload session and queues bounded import work.
+      description: Requires uploads:write and launches:write. Another pending upload can block launch close after the compatibility session closes.
       parameters:
         - name: sessionId
           in: path
@@ -2972,19 +3112,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlSessionResponse"
+        "400":
+          description: Conflicting identifiers
+        "403":
+          description: Missing required write scope or project access
         "404":
           description: Upload session or launch not found
         "409":
-          description: Launch has pending uploads and cannot be closed yet
+          description: Session can no longer close or another upload blocks launch close
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AllureCtlLaunchClosePendingResponse"
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+                  session: { $ref: "#/components/schemas/AllureCtlSessionResponse" }
+                  closePipeline: { $ref: "#/components/schemas/LaunchClosePipeline" }
   /api/rs/session/{sessionId}:
     get:
       tags: [uploads]
       operationId: getAllureCtlCompatibleSession
-      description: Reads an allurectl-compatible upload session status for CLI compatibility.
+      description: Reads only compatibility sessions. Project tokens need both uploads:read and launches:read.
       parameters:
         - name: sessionId
           in: path
@@ -2998,13 +3147,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlSessionResponse"
+        "400":
+          description: Conflicting identifiers
+        "403":
+          description: Missing upload read scopes or project access
         "404":
-          description: Upload session or launch not found
+          description: Compatibility session or launch not found, including a native chunked session ID
   /api/rs/import/{projectId}:
     post:
       tags: [uploads]
       operationId: importAllureCtlCompatibleProjectFiles
-      description: Imports allurectl-compatible project files through the bounded JSON batch pipeline.
+      description: Imports files synchronously with uploads:write. Creating or closing the launch also requires launches:write.
       parameters:
         - name: projectId
           in: path
@@ -3031,18 +3184,22 @@ paths:
               schema:
                 $ref: "#/components/schemas/AllureCtlUploadResponse"
         "400":
-          description: Launch or files are required
+          description: Missing launch, project or files, or conflicting identifiers
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlError"
+        "403":
+          description: Missing required write scope or project access
+        "404":
+          description: Project or launch not found
         "409":
           description: Launch does not currently accept uploads or has pending uploads on close
   /api/allurectl/upload:
     post:
       tags: [uploads]
       operationId: uploadAllureCtlCompatibleBatch
-      description: Compatibility endpoint for allurectl-style batch uploads. The request body remains extensible and response metadata is bounded and redacted.
+      description: Imports a compatible batch with uploads:write. Creating or closing the launch also requires launches:write. Close can return 409 after the import commits.
       requestBody:
         required: false
         content:
@@ -3063,11 +3220,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/AllureCtlUploadResponse"
         "400":
-          description: Launch or files are required
+          description: Missing launch, project or files, or conflicting identifiers
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AllureCtlError"
+        "403":
+          description: Missing required write scope or project access
+        "404":
+          description: Project or launch not found
         "409":
           description: Launch does not currently accept uploads or has pending uploads on close
   /api/v1/artifacts:
@@ -6414,6 +6575,7 @@ paths:
     post:
       tags: [integrations]
       operationId: dispatchIntegrationDeliveries
+      security: [{ workerBearer: [] }]
       description: Claims and dispatches a bounded outbox batch for an authenticated TestHistory worker.
       requestBody:
         required: true
@@ -6422,8 +6584,15 @@ paths:
             schema: { type: object }
       responses:
         "200": { description: Bounded integration delivery dispatch result }
+        "401": { description: Missing or invalid worker credential }
+        "503": { description: Worker authentication is not configured in production }
 components:
   securitySchemes:
+    workerBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque worker credential
+      description: Use TESTHISTORY_WORKER_TOKEN for internal queue and delivery requests.
     sessionBearer:
       type: http
       scheme: bearer
@@ -6434,8 +6603,8 @@ components:
       scheme: bearer
       bearerFormat: opaque session or API token
       description: >
-        Use `Authorization: Bearer <session-or-personal-token>`. Project API tokens may also
-        require `x-testhistory-project-scope` and `x-testhistory-scopes` headers.
+        Use a session or an API token with the scopes required by the operation.
+        Project token scopes and the project are resolved from the token.
   parameters:
     ProjectId:
       name: projectId
@@ -7560,10 +7729,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Widget"
+    ProjectSettingsConflict:
+      type: object
+      required: [error, message, redacted]
+      properties:
+        error: { type: string, enum: [ProjectSettingsConflict] }
+        message: { type: string }
+        redacted: { type: boolean, enum: [true] }
     ProjectArtifactSettingsPatch:
       type: object
       additionalProperties: false
       properties:
+        expectedVersion:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Current retention.version from the artifact settings response.
         attachmentRetentionDays:
           type: integer
           minimum: 1
@@ -7582,34 +7763,48 @@ components:
             $ref: "#/components/schemas/ProjectArtifactRetentionPolicy"
     ProjectArtifactRetentionPolicy:
       type: object
+      additionalProperties: false
       required: [id, artifact, passedDays, failedDays, quarantinedDays, maxSizeMb]
       properties:
         id:
           type: string
+          minLength: 1
+          maxLength: 80
         artifact:
           type: string
+          minLength: 1
+          maxLength: 120
         passedDays:
           type: integer
           minimum: 0
+          maximum: 3650
         failedDays:
           type: integer
           minimum: 0
+          maximum: 3650
         quarantinedDays:
           type: integer
           minimum: 0
+          maximum: 3650
         maxSizeMb:
           type: integer
           minimum: 1
+          maximum: 102400
     ProjectArtifactRetentionSettings:
       type: object
       required:
         [
+          version,
           attachmentRetentionDays,
           cleanupGraceDays,
           compressRetainedTextArtifacts,
           deleteBinaryArtifactsAfterRetention
         ]
       properties:
+        version:
+          type: integer
+          minimum: 0
+          description: Zero for unversioned settings. Advances on each successful retention patch.
         attachmentRetentionDays:
           type: integer
           minimum: 1
@@ -8076,6 +8271,7 @@ components:
           kind,
           project,
           schemaVersion,
+          sectionVersions,
           updatedAt,
           memberships,
           apiTokens,
@@ -8103,6 +8299,15 @@ components:
         schemaVersion:
           type: integer
           enum: [1]
+        sectionVersions:
+          type: object
+          description: Each section starts at zero. Visibility and visibilityPolicies share a version.
+          required: [memberships, visibility, integrationProviders, customFieldMappings]
+          properties:
+            memberships: { type: integer, minimum: 0 }
+            visibility: { type: integer, minimum: 0 }
+            integrationProviders: { type: integer, minimum: 0 }
+            customFieldMappings: { type: integer, minimum: 0 }
         updatedAt:
           type: string
           format: date-time
@@ -8129,7 +8334,22 @@ components:
     ProjectAccessSettingsPatch:
       type: object
       additionalProperties: false
+      if:
+        required: [expectedVersion]
+      then:
+        oneOf:
+          - required: [memberships]
+          - anyOf:
+              - required: [visibility]
+              - required: [visibilityPolicies]
+          - required: [integrationProviders]
+          - required: [customFieldMappings]
       properties:
+        expectedVersion:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Current sectionVersions value for exactly one access section.
         visibility:
           type: string
           enum: [private, internal, public-demo]
@@ -8920,8 +9140,10 @@ components:
           format: date-time
         completedJobId:
           type: string
+          description: ID of the import job queued by completion. Poll job status for its result.
         cleanup:
           type: object
+          description: A reason without chunksClearedAt means cleanup is pending.
           required: [reason]
           properties:
             chunksClearedAt:
@@ -9032,11 +9254,23 @@ components:
           required: [self, file, close, launch]
           additionalProperties:
             type: string
+    AllureCtlImportFields:
+      type: object
+      required: [imported, results, compatibilityFiles, artifacts]
+      properties:
+        imported:
+          $ref: "#/components/schemas/UploadBatchResponse/properties/imported"
+        results:
+          $ref: "#/components/schemas/UploadBatchResponse/properties/results"
+        compatibilityFiles:
+          $ref: "#/components/schemas/UploadBatchResponse/properties/compatibilityFiles"
+        artifacts:
+          $ref: "#/components/schemas/UploadBatchResponse/properties/artifacts"
     AllureCtlSessionFileUploadResponse:
       allOf:
-        - $ref: "#/components/schemas/UploadBatchResponse"
+        - $ref: "#/components/schemas/AllureCtlImportFields"
         - type: object
-          required: [kind, accepted, session, upload]
+          required: [kind, accepted, session, upload, launch]
           additionalProperties: true
           properties:
             kind:
@@ -9046,11 +9280,13 @@ components:
               type: boolean
             session:
               $ref: "#/components/schemas/AllureCtlSessionResponse"
+            launch:
+              $ref: "#/components/schemas/LaunchSummary"
             upload:
               $ref: "#/components/schemas/UploadJobReadModel"
     AllureCtlUploadResponse:
       allOf:
-        - $ref: "#/components/schemas/UploadBatchResponse"
+        - $ref: "#/components/schemas/AllureCtlImportFields"
         - type: object
           required: [kind, accepted, launch, upload]
           additionalProperties: true
@@ -9231,9 +9467,8 @@ components:
                 required: [mode, payloadAvailable]
                 properties:
                   mode:
-                    type: string
-                    nullable: true
-                    enum: [chunked-session]
+                    type: [string, "null"]
+                    enum: [chunked-session, null]
                   payloadAvailable:
                     type: boolean
               progress:

@@ -1,25 +1,23 @@
 import type { FastifyInstance } from "fastify";
 import { type AppStore, type Launch } from "../store.js";
 import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
-import {
-  toPersistentLaunch,
-  toPersistentProject,
-  toPersistentUploadSession
-} from "../storeMappers.js";
+import { openUpload } from "./uploadOpen.js";
+import { closeLaunch } from "./launchClose.js";
 
 import { importFiles, ensureLaunchAcceptsUploads } from "./uploadCore.js";
 import { serializeUploadJob } from "./uploadSerialization.js";
+import { isAllureCtlSession } from "./uploadSessionStore.js";
 import {
   allureCtlError,
   allureCtlLaunchResponse,
   allureCtlSessionResponse,
-  closeAllureCtlLaunch,
-  createAllureCtlLaunch,
+  allureCtlLaunch,
   createAllureCtlSession,
-  ensureAllureCtlProject,
   handleAllureCtlBatchUpload,
   normalizeAllureCtlFiles,
+  resolveAllureCtlAccess,
   resolveAllureCtlProjectId,
+  resolveAllureCtlSession,
   resolveOrCreateAllureCtlLaunch,
   updateAllureCtlSessionFromFiles
 } from "./uploadAllureCtl.js";
@@ -45,14 +43,10 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
         return reply.code(400).send(allureCtlError("allurectl.project_id.required"));
       }
 
-      ensureAllureCtlProject(store, projectId);
-      const launch = createAllureCtlLaunch(store, projectId, request.body);
-      if (store.driver === "postgres") {
-        await store.transaction(async (repositories) => {
-          await repositories.projects.save(toPersistentProject(store.projects.get(projectId)!));
-          await repositories.launches.save(toPersistentLaunch(launch));
-        });
-      }
+      const launch = allureCtlLaunch(store, projectId, request.body);
+      const access = resolveAllureCtlAccess(store, request, launch, "launch");
+      if (!access.project) return reply.code(access.code).send(access.body);
+      await openUpload(store, { launch, project: access.project, newLaunch: true });
       return reply.code(201).send(allureCtlLaunchResponse(launch, request.headers.host));
     }
   );
@@ -66,18 +60,21 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
         return reply.code(404).send({ message: "Launch not found" });
       }
 
-      const closeResult = await closeAllureCtlLaunch(store, launch);
+      const access = resolveAllureCtlAccess(store, request, launch, "launch");
+      if (!access.project) return reply.code(access.code).send(access.body);
+      const closeResult = await closeLaunch(store, launch);
       if (closeResult.closed === false) {
         return reply.code(409).send({
-          message: "Launch has pending uploads",
+          message: closeResult.message,
           ...allureCtlLaunchResponse(launch, request.headers.host),
           closePipeline: launch.closePipeline
         });
       }
-      await enqueueLaunchNotifications(store, launch, {
-        type: "service",
-        serviceId: "allurectl"
-      });
+      if (closeResult.changed)
+        await enqueueLaunchNotifications(store, launch, {
+          type: "service",
+          serviceId: "allurectl"
+        });
       return allureCtlLaunchResponse(launch, request.headers.host);
     }
   );
@@ -91,20 +88,19 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
         return reply.code(400).send(allureCtlError("allurectl.launch.required"));
       }
 
+      const access = resolveAllureCtlAccess(store, request, launch, "upload");
+      if (!access.project) return reply.code(access.code).send(access.body);
       const uploadStateError = ensureLaunchAcceptsUploads(launch);
       if (uploadStateError !== undefined) {
         return reply.code(409).send(uploadStateError);
       }
 
-      const session = createAllureCtlSession(store, launch);
-      if (store.driver === "postgres") {
-        await store.transaction(async (repositories) => {
-          await repositories.projects.save(
-            toPersistentProject(store.projects.get(launch.projectId)!)
-          );
-          await repositories.launches.save(toPersistentLaunch(launch));
-          await repositories.uploadSessions.save(toPersistentUploadSession(session));
-        });
+      const session = createAllureCtlSession(launch);
+      const opening = store.launches.has(launch.id)
+        ? { launch, session }
+        : { launch, session, project: access.project, newLaunch: true as const };
+      if (!(await openUpload(store, opening))) {
+        return reply.code(409).send({ message: "Launch no longer accepts uploads" });
       }
       return reply.code(201).send(allureCtlSessionResponse(session, launch, request.headers.host));
     }
@@ -118,15 +114,12 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
     "/api/rs/session/:sessionId/file",
     { schema: { tags: ["uploads"], body: { type: "object", additionalProperties: true } } },
     async (request, reply) => {
-      const session = store.uploadSessions.get(request.params.sessionId);
-      if (session === undefined) {
-        return reply.code(404).send({ message: "Upload session not found" });
+      const access = await resolveAllureCtlSession(store, request, "upload");
+      if (!("session" in access)) return reply.code(access.code).send(access.body);
+      const { session, launch } = access;
+      if (session.status !== "open") {
+        return reply.code(409).send({ message: `Upload session is ${session.status}` });
       }
-      const launch = store.launches.get(session.launchId) as Launch | undefined;
-      if (launch === undefined) {
-        return reply.code(404).send({ message: "Launch not found" });
-      }
-
       const files = normalizeAllureCtlFiles(request.body, request.query);
       if (files.length === 0) {
         return reply.code(400).send(allureCtlError("allurectl.files.required"));
@@ -137,15 +130,25 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
         return reply.code(409).send(uploadStateError);
       }
 
-      const result = await importFiles(store, launch.id, files);
-      updateAllureCtlSessionFromFiles(session, files);
-      if (store.driver === "postgres") {
-        await store.repositories.uploadSessions.save(toPersistentUploadSession(session));
-      }
+      const result = await importFiles(store, launch.id, files, undefined, {
+        session: {
+          id: session.id,
+          update(current) {
+            if (!isAllureCtlSession(current)) throw new Error("Upload session type changed");
+            const next = { ...current, files: new Map(current.files) };
+            updateAllureCtlSessionFromFiles(next, files);
+            return next;
+          }
+        }
+      });
       return reply.code(result.job.errors.length > 0 ? 207 : 200).send({
         kind: "allurectl-file-upload",
         accepted: true,
-        session: allureCtlSessionResponse(session, launch, request.headers.host),
+        session: allureCtlSessionResponse(
+          store.uploadSessions.get(session.id)!,
+          launch,
+          request.headers.host
+        ),
         upload: serializeUploadJob(result.job),
         imported: result.imported,
         results: result.results,
@@ -160,31 +163,29 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
     "/api/rs/session/:sessionId/close",
     { schema: { tags: ["uploads"], params: { type: "object", additionalProperties: true } } },
     async (request, reply) => {
-      const session = store.uploadSessions.get(request.params.sessionId);
-      if (session === undefined) {
-        return reply.code(404).send({ message: "Upload session not found" });
+      const access = await resolveAllureCtlSession(store, request, "upload-and-close");
+      if (!("session" in access)) return reply.code(access.code).send(access.body);
+      const { session, launch } = access;
+      if (session.status !== "open" && session.status !== "completed") {
+        return reply.code(409).send({ message: `Upload session is ${session.status}` });
       }
-      const launch = store.launches.get(session.launchId) as Launch | undefined;
-      if (launch === undefined) {
-        return reply.code(404).send({ message: "Launch not found" });
-      }
-
-      session.status = "completed";
-      session.closedAt = new Date().toISOString();
-      session.updatedAt = session.closedAt;
-      const closeResult = await closeAllureCtlLaunch(store, launch, session);
+      const closeResult = await closeLaunch(store, launch, session);
+      const current = store.uploadSessions.get(session.id);
+      const closed =
+        current?.launchId === launch.id && isAllureCtlSession(current) ? current : session;
       if (closeResult.closed === false) {
         return reply.code(409).send({
-          message: "Launch has pending uploads",
-          session: allureCtlSessionResponse(session, launch, request.headers.host),
+          message: closeResult.message,
+          session: allureCtlSessionResponse(closed, launch, request.headers.host),
           closePipeline: launch.closePipeline
         });
       }
-      await enqueueLaunchNotifications(store, launch, {
-        type: "service",
-        serviceId: "allurectl"
-      });
-      return allureCtlSessionResponse(session, launch, request.headers.host);
+      if (closeResult.changed)
+        await enqueueLaunchNotifications(store, launch, {
+          type: "service",
+          serviceId: "allurectl"
+        });
+      return allureCtlSessionResponse(closed, launch, request.headers.host);
     }
   );
 
@@ -192,14 +193,9 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
     "/api/rs/session/:sessionId",
     { schema: { tags: ["uploads"], params: { type: "object", additionalProperties: true } } },
     async (request, reply) => {
-      const session = store.uploadSessions.get(request.params.sessionId);
-      if (session === undefined) {
-        return reply.code(404).send({ message: "Upload session not found" });
-      }
-      const launch = store.launches.get(session.launchId) as Launch | undefined;
-      if (launch === undefined) {
-        return reply.code(404).send({ message: "Launch not found" });
-      }
+      const access = await resolveAllureCtlSession(store, request, "read");
+      if (!("session" in access)) return reply.code(access.code).send(access.body);
+      const { session, launch } = access;
       return allureCtlSessionResponse(session, launch, request.headers.host);
     }
   );
@@ -212,13 +208,7 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
     "/api/rs/import/:projectId",
     { schema: { tags: ["uploads"], body: { type: "object", additionalProperties: true } } },
     async (request, reply) => {
-      return handleAllureCtlBatchUpload(
-        store,
-        { ...request.body, projectId: request.body.projectId ?? request.params.projectId },
-        request.query,
-        request.headers.host,
-        reply
-      );
+      return handleAllureCtlBatchUpload(store, request, reply, request.params.projectId);
     }
   );
 
@@ -229,13 +219,7 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
     "/api/allurectl/upload",
     { schema: { tags: ["uploads"], body: { type: "object", additionalProperties: true } } },
     async (request, reply) => {
-      return handleAllureCtlBatchUpload(
-        store,
-        request.body,
-        request.query,
-        request.headers.host,
-        reply
-      );
+      return handleAllureCtlBatchUpload(store, request, reply);
     }
   );
 }

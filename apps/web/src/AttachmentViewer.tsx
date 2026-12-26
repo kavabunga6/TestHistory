@@ -1,3 +1,6 @@
+import { formatFileSize } from "./unitFormatters.js";
+import { attachmentsText } from "./i18n/attachmentsText.js";
+import { commonText } from "./i18n/commonText.js";
 import { Download, Eye, FileText, Image, Paperclip, PlaySquare, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
@@ -11,36 +14,25 @@ import { maxArtifactPngBytes } from "./artifactPng.js";
 import type { ResultAttachment } from "./m1Workspace.js";
 
 const text = {
-  closeViewer:
-    "\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u044f",
-  download: "\u0421\u043a\u0430\u0447\u0430\u0442\u044c",
-  downloadAttachment:
-    "\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0435",
-  filePreviewUnavailable:
-    "\u041f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u0444\u0430\u0439\u043b\u0430 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d",
-  filePreviewUnavailableText:
-    "\u0414\u043b\u044f \u044d\u0442\u043e\u0433\u043e \u0442\u0438\u043f\u0430 \u0444\u0430\u0439\u043b\u0430 \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u043c \u0442\u043e\u043b\u044c\u043a\u043e \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u044b\u0435 \u043c\u0435\u0442\u0430\u0434\u0430\u043d\u043d\u044b\u0435.",
-  fileTooLarge:
-    "\u0424\u0430\u0439\u043b \u0441\u043b\u0438\u0448\u043a\u043e\u043c \u0431\u043e\u043b\u044c\u0448\u043e\u0439 \u0434\u043b\u044f \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0430 \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435",
-  imageNoInline: "Предпросмотр изображения недоступен",
-  imagePreviewUnavailable:
-    "\u041f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u0438\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d",
-  imagePreviewUnavailableText: "Не удалось показать изображение. Попробуйте открыть его ещё раз.",
-  notSaved: "\u043d\u0435 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e",
-  open: "\u041e\u0442\u043a\u0440\u044b\u0442\u044c",
-  openAttachment:
-    "\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0435",
-  openPreview:
-    "\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u044f",
-  saved: "\u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e",
-  source: "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a",
-  storage: "\u0425\u0440\u0430\u043d\u0435\u043d\u0438\u0435",
-  videoNoInline:
-    "\u0412\u0438\u0434\u0435\u043e \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e \u0431\u0435\u0437 inline-\u043f\u0440\u0435\u0432\u044c\u044e",
-  videoPreviewUnavailable:
-    "\u041f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u0432\u0438\u0434\u0435\u043e \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d",
-  videoPreviewUnavailableText:
-    "\u0412\u0438\u0434\u0435\u043e \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e \u043a\u0430\u043a \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0435, \u043d\u043e \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0435 \u043f\u0440\u0435\u0432\u044c\u044e \u043d\u0435 \u0431\u044b\u043b\u043e \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u0438\u0437\u043e\u0432\u0430\u043d\u043e."
+  closeViewer: attachmentsText.closeAttachmentViewer,
+  download: commonText.download,
+  downloadAttachment: commonText.downloadAttachment,
+  filePreviewUnavailable: attachmentsText.filePreviewUnavailable,
+  filePreviewUnavailableText: attachmentsText.onlySafeMetadataShownFile,
+  fileTooLarge: attachmentsText.fileTooLargePreviewBrowser,
+  imageNoInline: attachmentsText.imagePreviewUnavailable,
+  imagePreviewUnavailable: attachmentsText.imagePreviewUnavailable,
+  imagePreviewUnavailableText: attachmentsText.couldntDisplayImageTryOpening,
+  notSaved: attachmentsText.notSaved,
+  open: commonText.open,
+  openAttachment: attachmentsText.openAttachment,
+  openPreview: attachmentsText.openAttachmentPreview,
+  saved: attachmentsText.saved,
+  source: commonText.source,
+  storage: commonText.retention,
+  videoNoInline: attachmentsText.videoSavedWithoutInlinePreview,
+  videoPreviewUnavailable: attachmentsText.videoPreviewUnavailable,
+  videoPreviewUnavailableText: attachmentsText.videoWasSavedAttachmentBut
 };
 
 export function AttachmentViewerButton({
@@ -94,7 +86,7 @@ export function AttachmentDownloadButton({
         aria-label={`${text.downloadAttachment} ${attachment.name}`}
         className={className}
         disabled={!available}
-        title={available ? undefined : "Исходный файл недоступен"}
+        title={available ? undefined : attachmentsText.originalFileUnavailable}
         type="button"
         onClick={() => {
           setDownloadError(false);
@@ -107,9 +99,9 @@ export function AttachmentDownloadButton({
       {downloadError
         ? createPortal(
             <div className="attachment-download-error" role="alert">
-              <span>Не удалось скачать файл. Попробуйте ещё раз.</span>
+              <span>{commonText.cannotDownloadFileTryAgain}</span>
               <button
-                aria-label="Закрыть сообщение об ошибке"
+                aria-label={attachmentsText.dismissErrorMessage}
                 type="button"
                 onClick={() => setDownloadError(false)}
               >
@@ -151,7 +143,7 @@ export function AttachmentPreview({
         className="attachment-inline-preview-state"
         role={imageSource.failed ? "alert" : "status"}
       >
-        {imageSource.loading ? "Загружаем изображение…" : text.imageNoInline}
+        {imageSource.loading ? attachmentsText.loadingImage : text.imageNoInline}
       </div>
     );
   }
@@ -236,7 +228,12 @@ export function AttachmentViewerDialog({
             {canDownloadAttachment(attachment) ? (
               <AttachmentDownloadButton attachment={attachment} label={text.download} />
             ) : null}
-            <button aria-label={text.closeViewer} type="button" onClick={onClose}>
+            <button
+              className="attachment-viewer__close"
+              aria-label={text.closeViewer}
+              type="button"
+              onClick={onClose}
+            >
               <X aria-hidden="true" size={17} />
             </button>
           </div>
@@ -283,12 +280,8 @@ export function AttachmentViewerContent({
       />
     ) : (
       <ViewerUnavailable
-        title={imageSource.loading ? "Загружаем изображение…" : text.imagePreviewUnavailable}
-        text={
-          imageSource.loading
-            ? "Подождите, пока файл загрузится."
-            : text.imagePreviewUnavailableText
-        }
+        title={imageSource.loading ? attachmentsText.loadingImage : text.imagePreviewUnavailable}
+        text={imageSource.loading ? attachmentsText.waitFileLoad : text.imagePreviewUnavailableText}
       />
     );
   }
@@ -368,7 +361,7 @@ function RemoteTextPreview({ preview }: { preview: NonNullable<ResultAttachment[
     return (
       <ViewerUnavailable
         title={text.fileTooLarge}
-        text={`Предпросмотр доступен для файлов размером до ${formatPreviewBytes(preview.maxPreviewBytes)}.`}
+        text={attachmentsText.previewsAreAvailableFilesUp(formatFileSize(preview.maxPreviewBytes))}
       />
     );
   }
@@ -380,11 +373,11 @@ function RemoteTextPreview({ preview }: { preview: NonNullable<ResultAttachment[
   return (
     <div className="attachment-viewer__text-state" role={failed ? "alert" : "status"}>
       <FileText aria-hidden="true" size={24} />
-      <strong>{failed ? "Не удалось загрузить предпросмотр" : "Загружаем предпросмотр…"}</strong>
+      <strong>
+        {failed ? attachmentsText.couldntLoadThePreview : attachmentsText.loadingPreview}
+      </strong>
       <span>
-        {failed
-          ? "Попробуйте открыть предпросмотр ещё раз."
-          : "Будет загружен только ограниченный безопасный фрагмент."}
+        {failed ? attachmentsText.tryOpeningPreviewAgain : attachmentsText.onlyShortSafeExcerptWill}
       </span>
     </div>
   );
@@ -401,10 +394,14 @@ function TextPreviewContent({
     <div className="attachment-viewer__text-preview">
       <div className="attachment-viewer__text-meta">
         <span>{previewKindLabel(preview.kind)}</span>
-        <span>{body.lineCount} строк</span>
-        {body.redacted ? <span>Секреты скрыты</span> : null}
+        <span>
+          {body.lineCount} {commonText.linesMany}
+        </span>
+        {body.redacted ? <span>{attachmentsText.secretsHidden}</span> : null}
         {body.truncated ? (
-          <span>Показаны первые {formatPreviewBytes(preview.previewBytes)}</span>
+          <span>
+            {commonText.showingTheFirst} {formatFileSize(preview.previewBytes)}
+          </span>
         ) : null}
       </div>
       <pre className="attachment-viewer__text">{body.value}</pre>
@@ -420,16 +417,7 @@ function isTextPreviewAttachment(attachment: ResultAttachment): boolean {
 function previewKindLabel(kind: NonNullable<ResultAttachment["preview"]>["kind"]): string {
   if (kind === "json") return "JSON";
   if (kind === "xml") return "XML";
-  return "Текст";
-}
-
-function formatPreviewBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes >= 1024 * 1024) {
-    const mebibytes = bytes / (1024 * 1024);
-    return `${Number.isInteger(mebibytes) ? mebibytes : mebibytes.toFixed(1)} МБ`;
-  }
-  return `${Math.ceil(bytes / 1024)} КБ`;
+  return commonText.text;
 }
 
 function ViewerUnavailable({

@@ -1,12 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
-import type { FastifyBaseLogger } from "fastify";
 import type {
   TestRailCaseAuthoring,
   TestRailAuthoringImportReport as Report
 } from "@testhistory/contracts";
-import { saveTestCase } from "../routes/testCaseFiles.js";
-import { caseContentError } from "../routes/testCaseProperties.js";
+import { saveTestCase } from "../testManagement/casePersistence.js";
+import { currentCaseForWrite } from "../testManagement/caseRecovery.js";
+import { caseContentError } from "../testManagement/caseContent.js";
 import { serializeWrites } from "../serializeWrites.js";
+import type { WarningLogger } from "../serviceLogger.js";
 import type { AppStore, TestCaseRecord } from "../store.js";
 import {
   numeric,
@@ -161,7 +162,7 @@ export async function importAuthoring(
   reader: TestRailReader,
   { sourceProjectId, mode, limit = 100, offset = 0, cursor }: ImportOptions,
   actorId: string,
-  log: FastifyBaseLogger,
+  log: WarningLogger,
   skipUnavailableCatalog = false
 ): Promise<Report> {
   const base = railBase(reader.connection);
@@ -266,8 +267,8 @@ export async function importAuthoring(
         throw new RailError("invalid_case");
       const id = sourceId + "-C" + caseId;
       await serializeWrites(store.testCases, [id], async () => {
+        const current = await currentCaseForWrite(store, id);
         checkReader(reader);
-        const current = store.testCases.get(id);
         const last = current?.testRailImport;
         if (!current) {
           report.missingCases++;

@@ -1,3 +1,8 @@
+import { commonText } from "../i18n/commonText.js";
+import { qualityText } from "../i18n/qualityText.js";
+import { unspecifiedGroup } from "./dashboardStorageValues.js";
+import { dashboardGroupLabel } from "./dashboardDisplay.js";
+import { formatVerdict } from "../resultStatus.js";
 import type {
   DashboardAggregateReadyWidget,
   LaunchDashboardAggregateReadModel
@@ -15,11 +20,7 @@ import {
 import { useState } from "react";
 import type { LaunchListItem } from "../m1Workspace.js";
 import { formatLaunchState, getHashFromRoute } from "../workspaceRouting.js";
-import {
-  formatCount,
-  formatDurationMilliseconds,
-  formatStatus
-} from "./AnalyticsReferenceModel.js";
+import { formatCount, formatDurationMilliseconds } from "./AnalyticsReferenceModel.js";
 import type { BoardWidgetConfig } from "./WidgetSettings.js";
 import { failureFilter, failureWidgets, launchResultFilter } from "./launchWidgetQueries.js";
 import { launchHref } from "./qualityMetrics.js";
@@ -52,7 +53,7 @@ export function FailureDashboard({
   ) {
     return (
       <div role="alert" className="dashboard-reference-data-state is-error">
-        Не удалось рассчитать показатели сбоев.
+        {qualityText.couldntCalculateFailureMetrics}
         <div className="board-recover">
           {configs.map((config, i) => (
             <span key={i}>
@@ -62,7 +63,7 @@ export function FailureDashboard({
           ))}
         </div>
         <button className="dashboard-reference-secondary-button" type="button" onClick={onRefresh}>
-          Повторить
+          {commonText.retry}
         </button>
       </div>
     );
@@ -79,7 +80,7 @@ export function FailureDashboard({
         <div className="board-section-head">
           <h2>
             <a href={launchHref(launchId)}>
-              {launch?.name ?? "Выбранный запуск"} <ArrowUpRight aria-hidden size={16} />
+              {launch?.name ?? commonText.selectedLaunch} <ArrowUpRight aria-hidden size={16} />
             </a>
           </h2>
           {launch?.state ? (
@@ -88,8 +89,8 @@ export function FailureDashboard({
           {main.settings}
           <button
             className="board-refresh"
-            aria-label="Обновить данные дашборда"
-            title="Обновить данные"
+            aria-label={commonText.refreshDashboardData}
+            title={qualityText.refreshData}
             type="button"
             onClick={onRefresh}
           >
@@ -110,7 +111,7 @@ export function FailureDashboard({
                 >
                   <CircleX size={18} aria-hidden />
                   <strong className="quality-number">{formatCount(statusCount("failed"))}</strong>
-                  <span>Провалено</span>
+                  <span>{commonText.failedCount}</span>
                 </a>
                 <a
                   className="is-broken"
@@ -118,7 +119,7 @@ export function FailureDashboard({
                 >
                   <Wrench size={18} aria-hidden />
                   <strong className="quality-number">{formatCount(statusCount("broken"))}</strong>
-                  <span>Сломано</span>
+                  <span>{qualityText.broken}</span>
                 </a>
               </>
             ) : (
@@ -137,12 +138,12 @@ export function FailureDashboard({
                   )}
                 >
                   <strong className="quality-number">{formatCount(group.value)}</strong>
-                  <span>{group.label}</span>
+                  <span>{dashboardGroupLabel(group)}</span>
                 </a>
               ))
             )}
             <a className="quality-link" href={launchHref(launchId, query)}>
-              {standard ? "Открыть все сбои" : "Все результаты"}{" "}
+              {standard ? qualityText.viewAllFailures : commonText.allResults}{" "}
               <ArrowUpRight aria-hidden size={16} />
             </a>
           </div>
@@ -151,12 +152,10 @@ export function FailureDashboard({
             {aggregate.totalResults ? (
               <>
                 <CircleCheck size={18} aria-hidden />
-                {standard
-                  ? "Нет проваленных или сломанных тестов вне карантина."
-                  : "Нет результатов по запросу."}
+                {standard ? qualityText.thereAreNoFailedOr : qualityText.noResultsMatchQuery}
               </>
             ) : (
-              "В этом запуске пока нет результатов."
+              qualityText.noResultsLaunchYet
             )}
           </p>
         )}
@@ -174,17 +173,19 @@ export function FailureDashboard({
             {table.settings}
           </h2>
           <span>
-            {slowest.tableRows.length} из {formatCount(slowest.filteredCount)}
+            {slowest.tableRows.length} {commonText.of} {formatCount(slowest.filteredCount)}
           </span>
         </div>
-        {!slowest.tableRows.length && <p className="quality-empty">Нет результатов по запросу.</p>}
+        {!slowest.tableRows.length && (
+          <p className="quality-empty">{qualityText.noResultsMatchQuery}</p>
+        )}
         {slowest.tableRows.map((row) => (
           <a
             className="triage-result"
             key={row.uuid}
             href={getHashFromRoute({ mode: "launch", launchId, resultId: row.uuid })}
           >
-            <span className={"triage-badge is-" + row.status}>{formatStatus(row.status)}</span>
+            <span className={"triage-badge is-" + row.status}>{formatVerdict(row.status)}</span>
             <strong>{row.name}</strong>
             <span>{row.durationMs == null ? "—" : formatDurationMilliseconds(row.durationMs)}</span>
             <ArrowUpRight aria-hidden size={16} />
@@ -220,11 +221,15 @@ function Breakdown({
         </h2>
         <span>{widget.groupCount}</span>
       </div>
-      {!shown.length && <p className="quality-empty">Нет результатов по запросу.</p>}
+      {!shown.length && <p className="quality-empty">{qualityText.noResultsMatchQuery}</p>}
       {shown.map((group) => {
-        const missing = field === "tag" && group.key === "Не задано";
+        const missing = field === "tag" && group.key === unspecifiedGroup;
         const label =
-          owner && group.key === "Unassigned" ? "Не назначен" : missing ? "Без тегов" : group.key;
+          owner && group.key === "Unassigned"
+            ? commonText.unassigned
+            : missing
+              ? qualityText.noTags
+              : group.key;
         const content = (
           <>
             <span>{label}</span>
@@ -255,15 +260,18 @@ function Breakdown({
       })}
       {widget.groups.length > limit && (
         <button type="button" className="quality-more" onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Свернуть" : "Показать ещё (" + (widget.groups.length - limit) + ")"}
+          {expanded
+            ? commonText.collapse
+            : qualityText.showMore + (widget.groups.length - limit) + ")"}
         </button>
       )}
       {widget.groupsTruncated && (
         <small>
-          Показаны крупнейшие группы · {widget.groups.length} из {widget.groupCount}
+          {qualityText.showingTheLargestGroups} {widget.groups.length} {commonText.of}{" "}
+          {widget.groupCount}
         </small>
       )}
-      {field === "tag" && <small>У одного результата может быть несколько тегов.</small>}
+      {field === "tag" && <small>{qualityText.resultCanHaveMultipleTags}</small>}
     </section>
   );
 }

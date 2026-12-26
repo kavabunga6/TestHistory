@@ -1,14 +1,18 @@
+import { caseText } from "../i18n/caseText.js";
+import { commonText } from "../i18n/commonText.js";
+import { locale } from "../i18n/language.js";
+import type { ApiState } from "../api.js";
+import { TestCaseHistoryCompare } from "../HistoryComparePanels.js";
+import { historyCompareDenied } from "../historyCompareValues.js";
+import { CaseIdentityHistory } from "./CaseIdentityHistory.js";
+import { formatStatus } from "../resultStatus.js";
 import { useState } from "react";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
 import type { TestResult } from "../m1Workspace.js";
 import { collapseHistoryToFinalRunResults, getCurrentRunAttempts } from "../resultHistory.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
-import {
-  formatHistoryDate,
-  formatHistoryRailLabel,
-  formatStatus
-} from "./TestCaseDetailReferenceUtils.js";
+import { formatHistoryDate, formatHistoryRailLabel } from "../resultFormatters.js";
 import "./CaseAutomationLinks.css";
 
 export type OpenTestResult = (resultId: string, launchId?: string, testCaseId?: string) => void;
@@ -49,13 +53,16 @@ export function RunSummary({ points }: { points: NonNullable<TestResult["history
       <div className="case-run-ratio">
         <strong>{rate}%</strong>
         <small>
-          Успешно {passed.toLocaleString("ru-RU")} из {points.length.toLocaleString("ru-RU")}
+          {commonText.success} {passed.toLocaleString(locale)} {commonText.of}{" "}
+          {points.length.toLocaleString(locale)}
         </small>
       </div>
       <div
         className="case-run-sequence"
         role="img"
-        aria-label={`Последние результаты от раннего к новому: ${recent.map((p) => formatStatus(p.status)).join(", ")}`}
+        aria-label={caseText.recentResultsFromOldestNewest(
+          recent.map((p) => formatStatus(p.status)).join(", ")
+        )}
       >
         {recent.map((point, index) => (
           <span
@@ -82,7 +89,7 @@ export function HistoryRail({
     >
       <h3>
         <Activity aria-hidden="true" size={18} />
-        Запуски АТ
+        {commonText.automatedLaunches}
       </h3>
       {points.length > 0 && (
         <>
@@ -105,11 +112,11 @@ export function HistoryRail({
                   disabled={!navigable}
                   key={`${point.resultUuid}-${index}`}
                   type="button"
-                  aria-label={`Открыть результат ${label}: ${formatStatus(point.status)}`}
+                  aria-label={caseText.openResultFor(label, formatStatus(point.status))}
                   title={
                     navigable
-                      ? `Открыть результат ${label}`
-                      : "Для этой записи нет ссылки на конкретный результат запуска"
+                      ? commonText.openResultWithValue(label)
+                      : caseText.entryNoLinkSpecificLaunch
                   }
                   onClick={() =>
                     openHistoryPoint(point, onOpenResult, result.automationId ?? result.id)
@@ -133,7 +140,7 @@ export function HistoryRail({
           </div>
 
           <button className="case-show-history" type="button" onClick={onHistory}>
-            Все результаты <ChevronRight size={14} aria-hidden="true" />
+            {commonText.allResults} <ChevronRight size={14} aria-hidden="true" />
           </button>
         </>
       )}
@@ -141,8 +148,47 @@ export function HistoryRail({
   );
 }
 
+function HistoryEvidence({
+  apiState,
+  result,
+  selected
+}: {
+  apiState: ApiState;
+  result: TestResult;
+  selected: string;
+}) {
+  if (apiState.denied || (selected && selected !== result.latestAutomationId)) return null;
+  const { identity, historyCompare } = result;
+  const showIdentity =
+    identity?.canonicalTestCaseId === result.id &&
+    !apiState.loading &&
+    apiState.error === undefined &&
+    !historyCompareDenied(historyCompare) &&
+    historyCompare?.availability?.state !== "loading" &&
+    historyCompare?.availability?.state !== "error";
+  return (
+    <>
+      {showIdentity && <CaseIdentityHistory identity={identity} />}
+      {historyCompare &&
+        result.historyPoints?.length !== 0 &&
+        result.totalResults !== 0 &&
+        !result.latestResultUnavailable && (
+          <details className="case-history-evidence">
+            <summary>{caseText.historyComparison}</summary>
+            <TestCaseHistoryCompare apiState={apiState} compare={historyCompare} />
+          </details>
+        )}
+    </>
+  );
+}
+
 const pageSize = 40;
-export function HistoryTab({ onOpenResult, result }: RunProps) {
+
+export function HistoryTab({
+  onOpenResult,
+  result,
+  apiState = { loading: false }
+}: RunProps & { apiState?: ApiState }) {
   const [shown, setShown] = useState(pageSize);
   const [problems, setProblems] = useState(false);
   const [withRetries, setWithRetries] = useState(false);
@@ -153,13 +199,19 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
   const all = result.historyPoints ?? [];
   const points = selected ? all.filter((point) => point.testCaseId === selected) : all;
   const finals = collapseHistoryToFinalRunResults(points);
+  const evidence = <HistoryEvidence apiState={apiState} result={result} selected={selected} />;
   if (!all.length)
     return (
       <div className="tc-detail-reference-tab-panel">
         <section>
-          <h3>История результатов</h3>
-          <p className="muted">У этого тест-кейса ещё нет запусков АТ.</p>
+          <h3>{commonText.resultHistory}</h3>
+          {(result.historyPoints !== undefined ||
+            !result.historyCompare ||
+            result.totalResults === 0) && (
+            <p className="muted">{caseText.testCaseNoAutomatedTest}</p>
+          )}
         </section>
+        {evidence}
       </div>
     );
   const source = withRetries ? points : finals;
@@ -170,18 +222,21 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
     <div className="tc-detail-reference-tab-panel">
       <section>
         <div className="case-history-controls">
-          <h3>История результатов ({historyPoints.length})</h3>
+          <h3>
+            {caseText.resultHistory}
+            {historyPoints.length})
+          </h3>
           {multiple && (
             <label className="case-automation-filter">
               <select
-                aria-label="Автотест"
+                aria-label={commonText.automatedTest}
                 value={selected}
                 onChange={(event) => {
                   setTarget(event.target.value);
                   setShown(pageSize);
                 }}
               >
-                <option value="">Все автотесты</option>
+                <option value="">{caseText.allAutomatedTests}</option>
                 {automations.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -201,7 +256,7 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
                 setShown(pageSize);
               }}
             />
-            Только ошибки и сбои
+            {caseText.failedBrokenTestsOnly}
           </label>
           {points.length > finals.length && (
             <label>
@@ -213,19 +268,19 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
                   setShown(pageSize);
                 }}
               />
-              Все попытки
+              {caseText.allAttempts}
             </label>
           )}
         </div>
         <p className="tc-detail-reference-history-note">
           {withRetries
-            ? "Показаны все попытки, включая перезапуски."
-            : "Итоговые результаты по запускам и наборам параметров."}
+            ? caseText.showingAllAttemptsIncludingRetries
+            : caseText.finalResultsByLaunchParameter}
         </p>
         {!points.length ? (
-          <p className="muted">У этого автотеста ещё нет запусков.</p>
+          <p className="muted">{caseText.automatedTestNoLaunchesYet}</p>
         ) : historyPoints.length === 0 ? (
-          <p className="muted">Ошибок и сбоев нет.</p>
+          <p className="muted">{caseText.noFailedOrBrokenTests}</p>
         ) : (
           <div className="tc-detail-reference-history-table">
             {historyPoints.slice(0, shown).map((point, index) => {
@@ -238,8 +293,8 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
                   type="button"
                   title={
                     navigable
-                      ? `Открыть результат ${point.launchName}`
-                      : "Для этой записи нет ссылки на конкретный результат запуска"
+                      ? commonText.openResultWithValue(point.launchName)
+                      : caseText.entryNoLinkSpecificLaunch
                   }
                   onClick={() =>
                     openHistoryPoint(point, onOpenResult, result.automationId ?? result.id)
@@ -259,8 +314,10 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
                     <small>
                       {formatStatus(point.status)}
                       {point.startedAt ? ` · ${formatHistoryDate(point.startedAt)}` : ""}
-                      {withRetries || point.attempt > 1 ? " · попытка " + point.attempt : ""}
-                      {point.flaky ? " · нестабилен" : ""}
+                      {withRetries || point.attempt > 1
+                        ? " " + caseText.attempt + " " + point.attempt
+                        : ""}
+                      {point.flaky ? " " + commonText.flakySuffix : ""}
                     </small>
                     {point.variant && <small>{point.variant}</small>}
                   </span>
@@ -276,10 +333,11 @@ export function HistoryTab({ onOpenResult, result }: RunProps) {
             type="button"
             onClick={() => setShown(shown + pageSize)}
           >
-            Показать ещё · осталось {historyPoints.length - shown}
+            {caseText.showMoreRemaining} {historyPoints.length - shown}
           </button>
         )}
       </section>
+      {evidence}
     </div>
   );
 }
@@ -288,10 +346,8 @@ export function RetriesTab({ result, onOpenResult }: RunProps) {
   return (
     <div className="tc-detail-reference-tab-panel">
       <section>
-        <h3>Перезапуски</h3>
-        <p className="tc-detail-reference-history-note">
-          Попытки относятся только к последнему запуску. Итоговой считается последняя попытка.
-        </p>
+        <h3>{commonText.retries}</h3>
+        <p className="tc-detail-reference-history-note">{caseText.theseAttemptsAreFromLatest}</p>
         <RetryAttemptsSection result={result} onOpenResult={onOpenResult} />
       </section>
     </div>
@@ -302,12 +358,12 @@ function RetryAttemptsSection({ result, onOpenResult }: RunProps) {
   const attempts = getCurrentRunAttempts(result);
 
   if (attempts.length <= 1) {
-    return <p className="muted">В последнем запуске перезапусков не было.</p>;
+    return <p className="muted">{caseText.thereWereNoRetriesLatest}</p>;
   }
 
   return (
-    <div className="tc-detail-reference-attempts" aria-label="Попытки последнего запуска">
-      <h4>Попытки последнего запуска</h4>
+    <div className="tc-detail-reference-attempts" aria-label={caseText.attemptsLatestLaunch}>
+      <h4>{caseText.attemptsLatestLaunch}</h4>
       <div className="tc-detail-reference-attempt-list">
         {attempts.map((attempt) => (
           <article className={attempt.final ? "is-final" : ""} key={attempt.attempt}>
@@ -316,8 +372,8 @@ function RetryAttemptsSection({ result, onOpenResult }: RunProps) {
             </span>
             <div>
               <strong>
-                Попытка {attempt.attempt}
-                {attempt.final ? " · итоговый результат" : ""}
+                {commonText.attempt} {attempt.attempt}
+                {attempt.final ? " " + commonText.finalResult : ""}
               </strong>
               <small>
                 {formatStatus(attempt.status)}
@@ -331,7 +387,7 @@ function RetryAttemptsSection({ result, onOpenResult }: RunProps) {
                 <button
                   className="case-show-history"
                   type="button"
-                  aria-label={`Открыть попытку ${attempt.attempt}`}
+                  aria-label={caseText.openAttempt(attempt.attempt)}
                   onClick={() => {
                     if (attempt.resultUuid)
                       onOpenResult(
@@ -347,7 +403,7 @@ function RetryAttemptsSection({ result, onOpenResult }: RunProps) {
                       );
                   }}
                 >
-                  Открыть
+                  {commonText.open}
                 </button>
               )}
             </div>

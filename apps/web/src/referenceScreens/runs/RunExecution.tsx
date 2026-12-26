@@ -1,3 +1,6 @@
+import { commonText } from "../../i18n/commonText.js";
+import { locale } from "../../i18n/language.js";
+import { runsText } from "../../i18n/runsText.js";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -116,10 +119,11 @@ function ExecutionRow({
                 aria-expanded={showTargets}
                 onClick={() => setShowTargets(!showTargets)}
               >
-                Запуски АТ ({targets.length})
+                {runsText.automatedLaunches}
+                {targets.length})
               </button>
             ) : targets[0] ? (
-              <a href={caseLink(targets[0], "history")}>Запуски АТ</a>
+              <a href={caseLink(targets[0], "history")}>{commonText.automatedLaunches}</a>
             ) : null}
             {(editable || item.comment) && (
               <button
@@ -128,7 +132,11 @@ function ExecutionRow({
                 onClick={() => setNote(!note)}
                 aria-expanded={note}
               >
-                {note ? "Свернуть" : item.comment ? "Комментарий" : "+ Комментарий"}
+                {note
+                  ? commonText.collapse
+                  : item.comment
+                    ? runsText.comment
+                    : runsText.commentSuffix}
               </button>
             )}
             <button
@@ -137,7 +145,7 @@ function ExecutionRow({
               aria-expanded={history}
               onClick={() => setHistory(!history)}
             >
-              История проверок
+              {runsText.checkHistory}
             </button>
           </div>
           {showTargets && targets.length > 1 && (
@@ -152,7 +160,11 @@ function ExecutionRow({
           )}
         </div>
         {editable && (
-          <div className="runs-actions runs-marks" role="group" aria-label={"Итог · " + item.name}>
+          <div
+            className="runs-actions runs-marks"
+            role="group"
+            aria-label={runsText.verdictPrefix + " " + item.name}
+          >
             {results
               .filter((key) => key !== "untested" || item.result !== "untested")
               .map((key) => (
@@ -161,8 +173,8 @@ function ExecutionRow({
                   className={key}
                   key={key}
                   aria-pressed={key === item.result}
-                  title={key === "untested" ? "Снять отметку" : verdicts[key]}
-                  aria-label={key === "untested" ? "Снять отметку" : verdicts[key]}
+                  title={key === "untested" ? runsText.clearVerdict : verdicts[key]}
+                  aria-label={key === "untested" ? runsText.clearVerdict : verdicts[key]}
                   disabled={busy || key === item.result}
                   onClick={async () => {
                     const saved = await save({
@@ -185,9 +197,9 @@ function ExecutionRow({
         (editable ? (
           <div className="runs-note">
             <textarea
-              aria-label="Комментарий к проверке"
+              aria-label={runsText.testComment}
               maxLength={10000}
-              placeholder="Фактический результат, окружение, номер дефекта"
+              placeholder={runsText.actualResultEnvironmentDefectId}
               value={comment}
               disabled={busy}
               onChange={(e) => setDraft(e.target.value)}
@@ -204,7 +216,7 @@ function ExecutionRow({
                 }}
               >
                 <Save size={15} />
-                Сохранить
+                {commonText.save}
               </button>
               <button
                 type="button"
@@ -214,7 +226,7 @@ function ExecutionRow({
                   setNote(false);
                 }}
               >
-                Отмена
+                {commonText.cancel}
               </button>
             </div>
           </div>
@@ -292,7 +304,7 @@ export function RunExecution({
       setConfirm(false);
       return true;
     } catch (e) {
-      setError(toUserErrorMessage(e, "Не удалось обновить прогон."));
+      setError(toUserErrorMessage(e, runsText.cannotUpdateTestRun));
       return false;
     } finally {
       setBusy(false);
@@ -302,21 +314,23 @@ export function RunExecution({
     <>
       <div className="runs-between runs-detail-bar">
         <a href="#runs" className="runs-back">
-          <ArrowLeft size={17} /> Все прогоны
+          <ArrowLeft size={17} /> {commonText.allTestRuns}
         </a>
         <label>
           <Flag size={16} aria-hidden="true" />
-          <span>Майлстоун</span>
+          <span>{commonText.milestone}</span>
           <select
-            aria-label="Майлстоун прогона"
+            aria-label={runsText.testRunMilestone}
             title={
-              "Майлстоун прогона · " + (milestone ? milestoneLabel(milestone) : "Без майлстоуна")
+              runsText.testRunMilestoneLabel +
+              " " +
+              (milestone ? milestoneLabel(milestone) : runsText.noMilestone)
             }
             disabled={busy || !writable || !open}
             value={run.milestoneId ?? ""}
             onChange={(e) => void save({ milestoneId: e.target.value || null })}
           >
-            <option value="">Без майлстоуна</option>
+            <option value="">{runsText.noMilestone}</option>
             {milestones
               .filter((m) => m.status === "open" || m.id === run.milestoneId)
               .map((m) => (
@@ -331,16 +345,18 @@ export function RunExecution({
         <header className="runs-between">
           <div className="runs-copy">
             <h1>{run.name}</h1>
-            {baseline.error && <p role="alert">Не удалось загрузить базовую версию сценариев.</p>}
+            {baseline.error && <p role="alert">{runsText.cannotLoadScenarioBaseline}</p>}
             <div className="runs-actions">
-              <span className={"runs-badge " + run.status}>{open ? "В работе" : "Завершён"}</span>
+              <span className={"runs-badge " + run.status}>
+                {open ? commonText.inProgress : commonText.completed}
+              </span>
               <small>
                 {[
-                  new Date(run.createdAt).toLocaleDateString("ru-RU"),
+                  new Date(run.createdAt).toLocaleDateString(locale),
                   planName,
                   runSourceLabel(run),
                   milestone?.testRail && milestoneLabel(milestone),
-                  run.context?.baselineId && "Базовая версия",
+                  run.context?.baselineId && runsText.baseline,
                   ...(run.context?.configurations?.map((c) => c.group + " · " + c.name) ?? [])
                 ]
                   .filter(Boolean)
@@ -353,13 +369,13 @@ export function RunExecution({
               {stats.issues > 0 && (
                 <button
                   type="button"
-                  aria-label={"Повторить проблемные (" + stats.issues + ")"}
-                  title="Повторить проваленные и заблокированные кейсы, а также назначенные на перепроверку"
+                  aria-label={runsText.retryProblems + stats.issues + ")"}
+                  title={runsText.retryFailedBlockedTestCases}
                   disabled={busy}
                   onClick={() =>
                     onRepeat({
                       kind: "run",
-                      initialName: ("Повтор · " + run.name).slice(0, 200),
+                      initialName: (runsText.retry + " " + run.name).slice(0, 200),
                       ids: run.cases.filter(needsRepeat).map((c) => c.id),
                       ...(milestone?.status === "open" ? { milestoneId: milestone.id } : {})
                     })
@@ -367,21 +383,23 @@ export function RunExecution({
                 >
                   <RotateCcw size={16} />
                   <span>
-                    Повторить<span className="runs-extended"> проблемные</span> ({stats.issues})
+                    {commonText.retry}
+                    <span className="runs-extended"> {runsText.problemsLowercase}</span> (
+                    {stats.issues})
                   </span>
                 </button>
               )}
               <button
                 className="runs-primary"
                 type="button"
-                aria-label={open ? "Завершить прогон" : "Возобновить прогон"}
+                aria-label={open ? runsText.completeTestRun : runsText.resumeTestRun}
                 disabled={busy}
                 onClick={() => (open ? setConfirm(true) : void save({ status: "open" }))}
               >
                 <Check size={16} />
                 <span>
-                  {open ? "Завершить" : "Возобновить"}
-                  <span className="runs-extended"> прогон</span>
+                  {open ? commonText.finish : runsText.resume}
+                  <span className="runs-extended"> {runsText.testRun}</span>
                 </span>
               </button>
             </div>
@@ -401,12 +419,12 @@ export function RunExecution({
       <div className="runs-data">
         <div className="runs-toolbar runs-case-tools">
           <h2>
-            Кейсы <span>{filtered.length}</span>
+            {commonText.cases} <span>{filtered.length}</span>
           </h2>
           <input
             type="search"
-            aria-label="Поиск по прогону"
-            placeholder="Кейс, ID, комментарий"
+            aria-label={runsText.searchTestRun}
+            placeholder={runsText.testCaseIdComment}
             value={query}
             onChange={(e) => {
               setLimit(40);
@@ -422,7 +440,7 @@ export function RunExecution({
                 setLimit(40);
               }}
             >
-              Сбросить фильтры
+              {commonText.resetFilters}
             </button>
           )}
         </div>
@@ -433,7 +451,7 @@ export function RunExecution({
         )}
         {!filtered.length ? (
           <p className="runs-empty" role="status">
-            Нет кейсов с такими условиями.
+            {runsText.noTestCasesMatchCriteria}
           </p>
         ) : (
           <ul className="runs-list">
@@ -456,30 +474,33 @@ export function RunExecution({
         )}
         {limit < filtered.length && (
           <button type="button" onClick={() => setLimit((n) => n + 40)}>
-            Показать ещё · {filtered.length - limit}
+            {runsText.showMore} {filtered.length - limit}
           </button>
         )}
       </div>
       {confirm && (
         <RunDialog
-          title="Завершить прогон?"
+          title={runsText.confirmCompleteRun}
           error={error}
           busy={busy}
           onClose={() => setConfirm(false)}
           onSubmit={() => void save({ status: "closed" })}
           actions={
             <button type="submit" disabled={busy} className="runs-primary">
-              Завершить
+              {commonText.finish}
             </button>
           }
         >
           <strong>{run.name}</strong>
           {drafts.size > 0 && (
-            <p>Несохранённых комментариев — {drafts.size}. Они не войдут в результаты прогона.</p>
+            <p>
+              {runsText.unsavedComments} {drafts.size}
+              {runsText.theyWillBeExcludedFrom}
+            </p>
           )}
           <p>
-            Осталось без проверки · {stats.total - stats.done}. Для изменения результатов можно
-            будет возобновить прогон.
+            {runsText.untestedCount} {stats.total - stats.done}
+            {runsText.resumeTestRunChangeResults}
           </p>
         </RunDialog>
       )}

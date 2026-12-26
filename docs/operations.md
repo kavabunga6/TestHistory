@@ -8,6 +8,19 @@ The API has three runtime store modes: an in-memory development store, an explic
 transitional store, and PostgreSQL. Production startup refuses an ephemeral memory store and
 requires either `TESTHISTORY_DATABASE_URL`/`DATABASE_URL` or `TESTHISTORY_STORE_FILE`.
 
+PostgreSQL stores the keys for upload chunks and artifacts. The API stores their bytes in
+the configured S3 bucket or, when S3 is unset, in `TESTHISTORY_ARTIFACT_DIR` (default
+`.testhistory/postgres.objects` relative to the API working directory). Use a dedicated
+writable directory on a persistent volume. Keep the path stable across restarts and back
+up the objects at the same recovery point as the database. A change of directory or S3
+configuration requires moving the objects before resuming uploads.
+
+On upgrade from a PostgreSQL deployment without S3, finish pending imports and retain the
+original source files before stopping the old process. Its in-memory objects cannot be
+recovered from database keys alone. If an accepted chunk is missing or fails verification,
+restore the original object and metadata from backup before retrying the job. For an open
+session without a backup, abort it and start a fresh upload from the original files.
+
 PostgreSQL is the supported Kubernetes persistence mode. Startup migrates and hydrates the durable
 repositories, but the running API still maintains a process-local read model. The base manifest and
 production overlay therefore pin `Deployment/testhistory-api` to exactly one replica and omit an API
@@ -90,6 +103,42 @@ Windows PowerShell:
 ```powershell
 docker compose --profile operations run --rm api-migrate
 ```
+
+## Case file cleanup
+
+The file-backed store records new attachment IDs in the snapshot before writing their
+bytes. Saving a case replaces these reservations with the IDs of detached files in the
+same snapshot as the new revision. Unconfirmed deletions stay in the queue across restarts.
+The API retries them at startup and once a minute, skipping files linked to the active
+case. Interrupted uploads receive a final check after 15 minutes. A provider finishing
+a write beyond that window may require a separate inventory check.
+
+If cleanup warnings persist, restore access to the configured object store. Keep the
+snapshot and the matching objects together during recovery. Let the updated server drain
+the queue before reverting to a version that does not understand it. PostgreSQL stores
+case files and revisions in one transaction and does not use this object queue.
+
+## Launch deletion and artifact cleanup
+
+Apply `202612260001_launch_artifact_cleanup` before updating the API. The migration adds
+`launch_artifact_cleanup` without changing existing launch records. PostgreSQL records the
+object keys in the transaction that removes the launch. File deployments retain the same
+information in the store snapshot. A successful DELETE confirms removal of launch metadata.
+The API attempts object cleanup immediately and retries incomplete batches at startup and
+every minute. Objects already missing count as cleaned.
+
+Check `SELECT count(*) FROM launch_artifact_cleanup` in the configured schema. A growing
+count or repeated cleanup warnings warrant checking the object store and database connection.
+Keep object keys out of logs and support tickets. After recovery, verify that the count
+returns to zero.
+
+For rollback, pause new deletions and allow the updated API to drain the queue first. Keep
+the table and migration ledger intact if reverting the API. An older API cannot process
+pending rows. If cleanup is unavailable, preserve the queue and resume with the updated
+API when storage recovers. For file deployments, back up the snapshot and its matching
+`.objects` directory together. Avoid writing a snapshot with pending cleanup from an older
+build, which could discard those entries. Restoring deleted launches requires a matching
+pre-deletion backup of metadata and object storage.
 
 ## Test management upgrade
 

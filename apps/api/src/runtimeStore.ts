@@ -31,12 +31,15 @@ export async function createRuntimeAppStore(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<AppStore> {
   const plan = resolveRuntimeStorePlan(env);
-  const store =
-    plan.mode === "file"
-      ? createFileBackedAppStore(plan.filePath)
-      : plan.mode === "postgres"
-        ? await createPostgresAppStore(resolvePostgresPersistenceConfig(env)!)
-        : createAppStore();
-  const artifactObjects = createS3ArtifactObjectStoreFromEnv(env);
-  return artifactObjects === undefined ? store : { ...store, artifactObjects };
+  if (plan.mode === "postgres") {
+    return createPostgresAppStore(resolvePostgresPersistenceConfig(env)!, env);
+  }
+  const store = plan.mode === "file" ? createFileBackedAppStore(plan.filePath) : createAppStore();
+  try {
+    const artifactObjects = createS3ArtifactObjectStoreFromEnv(env);
+    return artifactObjects === undefined ? store : { ...store, artifactObjects };
+  } catch (error) {
+    await store.closePersistence?.();
+    throw error;
+  }
 }

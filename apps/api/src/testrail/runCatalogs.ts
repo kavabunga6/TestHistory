@@ -6,7 +6,7 @@ import {
   type RunContext,
   type TestRun
 } from "@testhistory/domain";
-import { withRunLock } from "../routes/testPlanningAccess.js";
+import { withRunLock } from "../testManagement/runLock.js";
 import type { AppStore } from "../store.js";
 import { Catalog } from "./catalogAssets.js";
 import { configurations, readSuites, resultFields } from "./catalogDictionaries.js";

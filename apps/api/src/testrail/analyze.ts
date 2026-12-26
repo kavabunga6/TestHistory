@@ -1,6 +1,6 @@
 import type { TestRailIssue, TestRailProject, TestRailReport } from "@testhistory/contracts";
 import { numeric, object, RailError, type Row, type TestRailReader } from "./client.js";
-import { maxRunCases } from "../routes/testPlanningSchemas.js";
+import { maxRunCases } from "../testManagement/limits.js";
 
 export function projectOf(reader: TestRailReader, row: Row): TestRailProject {
   const suiteMode = numeric(row.suite_mode);

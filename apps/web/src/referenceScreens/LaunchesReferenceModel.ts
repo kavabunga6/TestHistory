@@ -1,3 +1,10 @@
+import { statusText } from "../i18n/statusText.js";
+import { commonText } from "../i18n/commonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { launchText } from "../i18n/launchText.js";
+import { parseDurationMs } from "../resultDuration.js";
+import { statusSearchTerms } from "../resultStatus.js";
+import { isResultQuarantined } from "../resultQuarantine.js";
 import type {
   LaunchListItem,
   ResultAttachment,
@@ -10,13 +17,8 @@ import type {
 import { filterRecordsByQuery } from "../analyticsQuery.js";
 import { collapseHistoryToFinalRunResults, getCurrentRunRetryCount } from "../resultHistory.js";
 import { isLikelyThqlQuery } from "../thqlQueryDetection.js";
-import {
-  formatHistoryDate,
-  formatLaunchId,
-  formatOptionalCount,
-  formatStatus,
-  uniqueStrings
-} from "./LaunchesReferenceFormatters.js";
+import { formatHistoryDate, uniqueStrings } from "../resultFormatters.js";
+import { formatLaunchId, formatOptionalCount } from "./LaunchesReferenceFormatters.js";
 import { resultStatusOrder } from "./resultStatusPresentation.js";
 
 export type LaunchTab = "overview" | "results" | "errors" | "charts" | "comparison";
@@ -32,9 +34,6 @@ export type ErrorGroup = {
   failed: number;
   broken: number;
   results: TestResult[];
-};
-export type TimelineRow = TestCaseHistoryPoint & {
-  result: TestResult;
 };
 export type DefectOverviewItem = {
   id: string;
@@ -60,39 +59,43 @@ export const filterStatusOrder: ResultStatus[] = [...resultStatusOrder];
 export const overviewListPageSizeOptions = [5, 10, 20, 50] as const;
 export const defaultOverviewListPageSize = 5;
 export const launchTabs: Array<{ id: LaunchTab; label: string }> = [
-  { id: "overview", label: "Обзор" },
-  { id: "results", label: "Результаты тестов" },
-  { id: "errors", label: "Ошибки" },
-  { id: "charts", label: "Графики" },
-  { id: "comparison", label: "Сравнение" }
+  { id: "overview", label: commonText.overview },
+  { id: "results", label: commonText.testResults },
+  { id: "errors", label: commonText.errors },
+  { id: "charts", label: launchText.charts },
+  { id: "comparison", label: launchText.comparison }
 ];
 
 export const launchStateLabels: Record<string, string> = {
-  closed: "Закрыт",
-  open: "Открыт"
+  closed: statusText.closed.label,
+  open: statusText.open.label
 };
 export const resultReportTabs: Array<{
   id: ResultReportTab;
   label: string;
   count?: (result: TestResult) => number;
 }> = [
-  { id: "overview", label: "Обзор" },
+  { id: "overview", label: commonText.overview },
   {
     id: "history",
-    label: "История результатов",
+    label: commonText.resultHistory,
     count: (result) => getHistoryPoints(result).length
   },
-  { id: "retries", label: "Перезапуски", count: getCurrentRunRetryCount },
-  { id: "attachments", label: "Вложения", count: (result) => collectAttachments(result).length },
+  { id: "retries", label: commonText.retries, count: getCurrentRunRetryCount },
+  {
+    id: "attachments",
+    label: commonText.attachments,
+    count: (result) => collectAttachments(result).length
+  },
   {
     id: "defects",
-    label: "Дефекты",
+    label: commonText.defects,
     count: (result) => getActiveDefectValues(result).length + (result.defectHistory?.length ?? 0)
   },
-  { id: "fields", label: "Поля и связи" },
+  { id: "fields", label: commonText.fieldsAndLinks },
   {
     id: "quarantine",
-    label: "Карантин",
+    label: statusText.quarantine.label,
     count: (result) => (isResultQuarantined(result) ? 1 : 0)
   }
 ];
@@ -115,7 +118,7 @@ export function getDefectValues(result: TestResult): string[] {
   return uniqueStrings([
     result.defect,
     ...result.issues,
-    ...(result.defectHistory ?? []).map((defect) => `${defect.id} (история)`)
+    ...(result.defectHistory ?? []).map((defect) => launchCommonText.history(defect.id))
   ]);
 }
 
@@ -126,11 +129,11 @@ export function getActiveDefectValues(result: TestResult): string[] {
 export function getQuarantineSummary(result: TestResult): string {
   if (result.defectMute !== undefined) {
     return result.defectMute.expiresAt === undefined
-      ? "Активен без срока"
-      : `Активен до ${formatHistoryDate(result.defectMute.expiresAt)}`;
+      ? launchText.activeIndefinitely
+      : launchText.activeUntil(formatHistoryDate(result.defectMute.expiresAt));
   }
 
-  return result.muted || result.status === "muted" ? "Результат в карантине" : "";
+  return isResultQuarantined(result) ? launchText.resultInQuarantine : "";
 }
 
 export function getQuarantineTitle(result: TestResult): string {
@@ -139,45 +142,24 @@ export function getQuarantineTitle(result: TestResult): string {
     return reason;
   }
 
-  return result.muted || result.status === "muted" ? "Карантин результата" : "";
+  return isResultQuarantined(result) ? commonText.resultQuarantine : "";
 }
 
 export function getQuarantineMeta(result: TestResult): string {
   const values = [getQuarantineSummary(result)];
   if (result.defectMute?.actor !== undefined) {
-    values.push(`Создатель: ${result.defectMute.actor}`);
+    values.push(launchText.createdBy(result.defectMute.actor));
   }
   if (result.defectMute?.taskId !== undefined) {
-    values.push(`Задача: ${result.defectMute.taskId}`);
+    values.push(launchText.issue(result.defectMute.taskId));
   }
   if (result.defectMute?.defectId !== undefined) {
-    values.push(`Дефект: ${result.defectMute.defectId}`);
+    values.push(launchText.defect(result.defectMute.defectId));
   } else if (result.defectMute?.id !== undefined) {
-    values.push(`Дефект: ${result.defectMute.id}`);
+    values.push(launchText.defect(result.defectMute.id));
   }
 
   return values.join(" · ");
-}
-
-export function getDefectCreator(result: TestResult, _defectId: string): string {
-  return result.owner || "Не назначен";
-}
-
-export function findLaunchIdForResult(
-  results: TestResult[],
-  resultId: string | undefined
-): string | undefined {
-  if (resultId === undefined || resultId === "") {
-    return undefined;
-  }
-
-  const result = results.find((item) => item.id === resultId);
-  return (
-    result?.launchId ??
-    result?.historyCompare?.to.launchId ??
-    result?.historyCompare?.from.launchId ??
-    result?.historyPoints?.[0]?.launchId
-  );
 }
 
 export function getLaunchResults(results: TestResult[], launch: LaunchListItem): TestResult[] {
@@ -231,7 +213,7 @@ export function filterResults(
       result.name,
       result.suite,
       result.status,
-      formatStatus(result.status),
+      statusSearchTerms[result.status],
       result.duration,
       result.allureId,
       ...result.tags,
@@ -263,7 +245,11 @@ export function filterLaunchItems(launchItems: LaunchListItem[], query: string):
       launch.id,
       launch.name,
       launch.state,
-      launchStateLabels[launch.state],
+      launch.state === "closed"
+        ? statusText.closed.terms
+        : launch.state === "open"
+          ? statusText.open.terms
+          : undefined,
       ...launch.metadata,
       findBranch(launch.metadata),
       inferLaunchGroup([launch])
@@ -282,10 +268,11 @@ function toLaunchResultSearchRecord(result: TestResult) {
       (value): value is string => value !== undefined
     ),
     duration: result.duration,
+    durationms: parseDurationMs(result.duration),
     id: result.id,
     issue: result.issues,
     link: result.links,
-    muted: result.status === "muted" || result.muted,
+    muted: isResultQuarantined(result),
     name: result.name,
     owner: result.owner,
     status: result.status,
@@ -342,9 +329,10 @@ export function getPartialStateMessage(
 
   const countText =
     partial.loadedCount !== undefined || partial.totalCount !== undefined
-      ? `Загружено ${formatOptionalCount(partial.loadedCount)} из ${formatOptionalCount(
-          partial.totalCount
-        )}.`
+      ? launchText.loadedOf(
+          formatOptionalCount(partial.loadedCount),
+          formatOptionalCount(partial.totalCount)
+        )
       : undefined;
 
   return [partial.message, countText, fallbackMessage].filter(Boolean).join(" ");
@@ -390,30 +378,8 @@ export function parseLaunchMetadata(item: LaunchListItem): ParsedLaunchMetadata 
     closedAt: inferClosedAt(item),
     group: inferLaunchGroup([item]),
     openedAt: inferOpenedAt(item),
-    tags: tags.length > 0 ? tags : ["без тегов"]
+    tags: tags.length > 0 ? tags : [launchText.noTags]
   };
-}
-
-export function collectDefectItems(results: TestResult[]): DefectOverviewItem[] {
-  const items = new Map<string, DefectOverviewItem>();
-
-  for (const result of results) {
-    const defectIds = uniqueStrings([result.defect, ...result.issues]);
-    for (const defectId of defectIds) {
-      if (items.has(defectId)) {
-        continue;
-      }
-
-      items.set(defectId, {
-        id: defectId,
-        resultId: result.id,
-        subtitle: `${result.name} · ${result.owner}`,
-        title: result.trace?.message ?? result.description ?? result.name
-      });
-    }
-  }
-
-  return [...items.values()];
 }
 
 export function collectErrorGroups(results: TestResult[]): ErrorGroup[] {
@@ -423,7 +389,7 @@ export function collectErrorGroups(results: TestResult[]): ErrorGroup[] {
       continue;
     }
 
-    const name = result.trace?.message.split(":")[0] || result.defect || "Без категории";
+    const name = result.trace?.message.split(":")[0] || result.defect || launchText.uncategorized;
     const group = groups.get(name) ?? { name, failed: 0, broken: 0, results: [] };
     if (result.status === "failed") {
       group.failed += 1;
@@ -439,84 +405,8 @@ export function collectErrorGroups(results: TestResult[]): ErrorGroup[] {
   );
 }
 
-export function collectTimelineRows(results: TestResult[]): TimelineRow[] {
-  return results
-    .flatMap((result) =>
-      (result.historyPoints ?? []).map((point) => ({
-        ...point,
-        result
-      }))
-    )
-    .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
-}
-
-export function buildDonutSegments(
-  counters: Record<ResultStatus, number>,
-  total: number,
-  radius: number,
-  gapDegrees: number
-) {
-  if (total <= 0) {
-    return [];
-  }
-
-  const visibleStatuses = analyticsStatusOrder
-    .filter((status) => counters[status] > 0)
-    .map((status) => ({ status, value: counters[status] }));
-  const totalGap = visibleStatuses.length > 1 ? gapDegrees * visibleStatuses.length : 0;
-  const availableDegrees = Math.max(0, 360 - totalGap);
-  const minVisibleDegrees = 9;
-  const rawDegrees = visibleStatuses.map((item) => (item.value / total) * availableDegrees);
-  const boostedDegrees = rawDegrees.map((degrees) => Math.max(minVisibleDegrees, degrees));
-  const degreesSum = boostedDegrees.reduce((sum, degrees) => sum + degrees, 0);
-  const scale = Math.min(1, availableDegrees / degreesSum);
-
-  let cursor = 0;
-  return visibleStatuses.map((item, index) => {
-    const length = boostedDegrees[index]! * scale;
-    const startAngle = cursor;
-    const endAngle = cursor + length;
-    const segment = {
-      endAngle,
-      path: describeDonutArc(60, 60, radius, startAngle, endAngle),
-      startAngle,
-      status: item.status,
-      value: item.value
-    };
-    cursor += length + (visibleStatuses.length > 1 ? gapDegrees : 0);
-    return segment;
-  });
-}
-
-function describeDonutArc(
-  centerX: number,
-  centerY: number,
-  radius: number,
-  startAngle: number,
-  endAngle: number
-) {
-  const start = polarToCartesian(centerX, centerY, radius, startAngle);
-  const end = polarToCartesian(centerX, centerY, radius, Math.min(endAngle, 359.99));
-  const largeArcFlag = endAngle - startAngle > 180 ? 1 : 0;
-
-  return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArcFlag} 1 ${end.x} ${end.y}`;
-}
-
-function polarToCartesian(centerX: number, centerY: number, radius: number, angle: number) {
-  const angleInRadians = ((angle - 90) * Math.PI) / 180;
-
-  return {
-    x: centerX + radius * Math.cos(angleInRadians),
-    y: centerY + radius * Math.sin(angleInRadians)
-  };
-}
-
 export function getLaunchTotal(item: { counters: Record<ResultStatus, number> }) {
   return analyticsStatusOrder.reduce((total, status) => total + item.counters[status], 0);
-}
-
-export function isResultQuarantined(result: TestResult): boolean {
-  return result.muted || result.defectMute !== undefined || result.status === "muted";
 }
 
 export function matchesStatusFilter(result: TestResult, status: ResultStatus): boolean {
@@ -526,13 +416,13 @@ export function matchesStatusFilter(result: TestResult, status: ResultStatus): b
 export function inferOpenedAt(item: LaunchListItem) {
   const idNumber = Number(formatLaunchId(item.id));
   const minute = Number.isFinite(idNumber) ? Math.max(0, 55 - (idNumber % 20)) : 34;
-  return `30 мая в 05:${String(minute).padStart(2, "0")}`;
+  return launchText.may30At05(String(minute).padStart(2, "0"));
 }
 
 export function inferClosedAt(item: LaunchListItem) {
   const idNumber = Number(formatLaunchId(item.id));
   const minute = Number.isFinite(idNumber) ? Math.max(0, 10 - (idNumber % 8)) : 10;
-  return `30 мая в 10:${String(minute).padStart(2, "0")}`;
+  return launchText.may30At10(String(minute).padStart(2, "0"));
 }
 
 export function inferLaunchGroup(launchItems: LaunchListItem[]) {

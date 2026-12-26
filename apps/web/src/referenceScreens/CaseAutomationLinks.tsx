@@ -1,8 +1,10 @@
+import { automationText } from "../i18n/automationText.js";
+import { commonText } from "../i18n/commonText.js";
+import { formatStatus } from "../resultStatus.js";
 import { ArrowUpRight, Link2, Star } from "lucide-react";
 import type { CaseAutomation } from "../m1WorkspaceTypes.js";
 import type { OpenCase } from "./CaseSpecification.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
-import { formatStatus } from "./TestCaseDetailReferenceUtils.js";
 import "./CaseAutomationLinks.css";
 
 export function CaseAutomationLinks({
@@ -16,7 +18,9 @@ export function CaseAutomationLinks({
     <section className="case-linked-automations">
       <h3>
         <Link2 aria-hidden="true" size={17} />
-        {items.length === 1 ? "Связанный автотест" : "Связанные автотесты (" + items.length + ")"}
+        {items.length === 1
+          ? commonText.linkedAutomatedTest
+          : automationText.linkedAutomatedTestsLabel + items.length + ")"}
       </h3>
       <div>
         {items.map((item, index) => {
@@ -35,17 +39,23 @@ export function CaseAutomationLinks({
               <span>
                 <strong>
                   {index === 0 && items.length > 1 && (
-                    <Star aria-label="Основной автотест" size={14} fill="currentColor" />
+                    <Star
+                      aria-label={automationText.primaryAutomatedTest}
+                      size={14}
+                      fill="currentColor"
+                    />
                   )}
                   {item.name}
                 </strong>
                 <small>
                   {item.unavailable
-                    ? "Автотест недоступен"
+                    ? automationText.automatedTestUnavailable
                     : item.totalResults
-                      ? formatStatus(item.lastStatus) + " · Результатов " + item.totalResults
-                      : "Нет запусков"}
-                  {archived ? " · В архиве" : ""}
+                      ? formatStatus(item.lastStatus) +
+                        (" " + automationText.results + " ") +
+                        item.totalResults
+                      : commonText.noLaunches}
+                  {archived ? " " + commonText.archivedSuffix : ""}
                   {item.name !== item.id && " · " + item.id}
                 </small>
               </span>

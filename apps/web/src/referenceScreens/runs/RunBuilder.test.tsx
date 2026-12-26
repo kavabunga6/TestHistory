@@ -126,6 +126,38 @@ async function change(label: string, value: string) {
   });
 }
 
+it.each([0, 1, 50, 51, 10000, 10001])(
+  "validates the full selection across preview pages for %i cases",
+  async (count) => {
+    const cases = Array.from({ length: count }, (_, i) => ({ id: "id-" + i, name: "Кейс " + i }));
+    vi.mocked(previewCases).mockResolvedValueOnce({ items: cases, total: count });
+    await open({ kind: "run", initialName: "Релиз" });
+    await preview();
+    const rows = () =>
+      host.querySelectorAll<HTMLInputElement>('.runs-preview input[type="checkbox"]');
+    const checkSelection = (selected: number) => {
+      expect(submit().disabled).toBe(selected === 0 || selected > 10000);
+      expect(host.querySelector(".runs-preview-tools h3")?.textContent).toBe(
+        `Выбрано ${selected} из ${count}`
+      );
+    };
+    expect(rows()).toHaveLength(Math.min(50, count));
+    checkSelection(count);
+    if (!count) return;
+    if (count > 50) {
+      await click("Показать ещё");
+      expect(rows()).toHaveLength(Math.min(100, count));
+      checkSelection(count);
+    }
+    await click(rows()[0]!);
+    checkSelection(count - 1);
+    await click("Выбрать все");
+    checkSelection(count);
+    await click("Снять выбор");
+    checkSelection(0);
+  }
+);
+
 it("saves a dynamic plan as the exact grouped THQL used by preview", async () => {
   await open({ kind: "plan" });
   await change("Название", "  Регресс ");

@@ -315,7 +315,7 @@
   justify-content: center;
 }
 
-.automation-table[aria-label="CI-задачи"] .automation-table-row > span:nth-child(3) {
+.automation-table[data-kind="jobs"] .automation-table-row > span:nth-child(3) {
   display: block;
   align-self: center;
   padding-right: 14px;
@@ -667,7 +667,7 @@
   color: #1456d9;
 }
 
-.automation-integration-actions > .automation-integration-copy[title="Адрес скопирован"] {
+.automation-integration-actions > .automation-integration-copy[data-copied="true"] {
   color: #23873a;
 }
 
@@ -831,7 +831,7 @@
     overflow-wrap: anywhere;
   }
 
-  .automation-table[aria-label="CI-задачи"]
+  .automation-table[data-kind="jobs"]
     .automation-table-row:not(.automation-table-head)
     > span:nth-child(3) {
     display: grid;
@@ -843,37 +843,12 @@
     justify-items: start;
   }
 
-  .automation-table-row:not(.automation-table-head) > span:nth-child(2)::before,
-  .automation-table-row:not(.automation-table-head) > span:nth-child(3)::before,
-  .automation-table-row:not(.automation-table-head) > span:nth-child(4)::before {
+  .automation-table-row > [data-label]::before {
+    content: attr(data-label);
     color: #64748b;
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-  }
-
-  .automation-table[aria-label="CI-задачи"] .automation-table-row > span:nth-child(2)::before {
-    content: "Провайдер";
-  }
-
-  .automation-table[aria-label="CI-задачи"] .automation-table-row > span:nth-child(3)::before {
-    content: "План";
-  }
-
-  .automation-table[aria-label="Доставки интеграций"]
-    .automation-table-row
-    > span:nth-child(2)::before {
-    content: "Тип";
-  }
-
-  .automation-table[aria-label="Доставки интеграций"]
-    .automation-table-row
-    > span:nth-child(3)::before {
-    content: "Попытки";
-  }
-
-  .automation-table-row > span:nth-child(4)::before {
-    content: "Статус";
   }
 
   .automation-table-row > span:last-child:empty {

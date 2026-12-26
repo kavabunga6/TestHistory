@@ -3,7 +3,7 @@ import type { CaseCoverageChange } from "@testhistory/domain";
 import type { FastifyInstance } from "fastify";
 import type { AppStore, TestCaseRecord } from "../store.js";
 import { compileCoverageThql, maxCaseThqlLength } from "./caseSelector.js";
-import { automationIds } from "./testCaseAutomations.js";
+import { automationIds } from "../testManagement/caseContent.js";
 import {
   authorizeTestCaseReadQuery,
   maxListLimit,

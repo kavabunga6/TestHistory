@@ -1,3 +1,4 @@
+import { commonText } from "./i18n/commonText.js";
 import type {
   ApiDefectClusterReadModel,
   ApiDefectListReadModel,
@@ -63,7 +64,7 @@ export function emptyLaunchDetails(projectId: string): ApiLaunchDetailsReadModel
   return {
     id: "",
     projectId,
-    name: "No launches",
+    name: commonText.noLaunches,
     status: "closed",
     counters: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 },
     results: []

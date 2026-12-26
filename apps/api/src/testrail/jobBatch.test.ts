@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { FastifyBaseLogger } from "fastify";
 import type {
   TestRailExtrasReport,
   TestRailJob,
@@ -17,7 +16,7 @@ type Batch = TestRailProjectBatch | { stage: "extras"; report: TestRailExtrasRep
 const stages = [...project.projectStages, "extras"] as const;
 const ctx = {
   store: createAppStore(),
-  log: {} as FastifyBaseLogger,
+  log: { warn: vi.fn() },
   connection: {
     deployment: "cloud" as const,
     baseUrl: "https://batch.testrail.io",

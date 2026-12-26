@@ -1,3 +1,9 @@
+import { commonText } from "../i18n/commonText.js";
+import { dashboardText } from "../i18n/dashboardText.js";
+import { locale } from "../i18n/language.js";
+import { widgetTitle, entityLabel, metricLabel, dashboardGroupLabel } from "./dashboardDisplay.js";
+import { widgetUnavailableReason } from "./DashboardReferenceQuery.js";
+import { formatStatus } from "../resultStatus.js";
 import type {
   DashboardAggregateGroup,
   DashboardAggregateReadyWidget,
@@ -7,10 +13,10 @@ import type {
 import { AlertCircle, Pencil, Trash2 } from "lucide-react";
 
 import { buildDonutGradient, emptyGroupRows, formatPercent } from "./DashboardReferenceVisuals.js";
-import { formatResultCount } from "./DashboardReferenceFormatting.js";
+import { formatResultCount } from "../localizedCounts.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
 import type { SavedDashboardWidget } from "./DashboardReferenceModel.js";
-import { statusLabels, widgetTypes } from "./DashboardReferenceModel.js";
+import { widgetTypes } from "./DashboardReferenceModel.js";
 
 type AggregateWidget = LaunchDashboardAggregateReadModel["widgets"][number];
 type OpenResult = (id: string, launchId: string) => void;
@@ -30,7 +36,10 @@ export function DashboardWidgetGrid({
 }) {
   const aggregateById = new Map(aggregate.widgets.map((item) => [item.id, item]));
   return (
-    <section className="dashboard-reference-widget-grid" aria-label="Виджеты дашборда">
+    <section
+      className="dashboard-reference-widget-grid"
+      aria-label={dashboardText.dashboardWidgets}
+    >
       {widgets.map((widget) => (
         <DashboardWidgetCard
           key={widget.id}
@@ -71,22 +80,26 @@ function DashboardWidgetCard({
           <Icon aria-hidden="true" size={18} />
         </span>
         <div>
-          <strong>{widget.title}</strong>
+          <strong>{widgetTitle(widget)}</strong>
           <small>
             {ready
               ? `${type.title} · ${formatResultCount(ready.filteredCount)}`
-              : `${type.title} · требуется настройка`}
+              : dashboardText.setupRequired(type.title)}
           </small>
         </div>
         <div className="dashboard-reference-widget-actions">
           <button
-            aria-label={`Редактировать виджет ${widget.title}`}
+            aria-label={dashboardText.editNamedWidget(widgetTitle(widget))}
             onClick={onEdit}
             type="button"
           >
             <Pencil aria-hidden="true" size={15} />
           </button>
-          <button aria-label={`Удалить виджет ${widget.title}`} onClick={onDelete} type="button">
+          <button
+            aria-label={dashboardText.deleteNamedWidget(widgetTitle(widget))}
+            onClick={onDelete}
+            type="button"
+          >
             <Trash2 aria-hidden="true" focusable="false" size={15} strokeWidth={2.2} />
           </button>
         </div>
@@ -98,37 +111,37 @@ function DashboardWidgetCard({
         <div className="dashboard-reference-widget-unavailable" role="note">
           <AlertCircle aria-hidden="true" size={18} />
           <div>
-            <strong>Виджет не может показать данные</strong>
+            <strong>{dashboardText.widgetCantDisplayData}</strong>
             <p>
               {result?.status === "unsupported"
-                ? result.reason
-                : "Сервер не вернул данные для этого виджета."}
+                ? (widgetUnavailableReason(widget) ?? result.reason)
+                : dashboardText.serverReturnedNoDataWidget}
             </p>
             <button onClick={onEdit} type="button">
-              Изменить запрос
+              {dashboardText.editQuery}
             </button>
           </div>
         </div>
       )}
 
       <details className="dashboard-reference-widget-details">
-        <summary>THQL и параметры</summary>
+        <summary>{dashboardText.thqlAndSettings}</summary>
         <dl>
           <div>
-            <dt>Сущность</dt>
-            <dd>{widget.entity}</dd>
+            <dt>{dashboardText.entity}</dt>
+            <dd>{entityLabel(widget.entity)}</dd>
           </div>
           <div>
-            <dt>Метрика</dt>
-            <dd>{widget.metric}</dd>
+            <dt>{dashboardText.metric}</dt>
+            <dd>{metricLabel(widget.metric)}</dd>
           </div>
           <div>
-            <dt>Группировка</dt>
+            <dt>{dashboardText.groupBy}</dt>
             <dd>{widget.groupBy}</dd>
           </div>
           <div>
-            <dt>Область</dt>
-            <dd>Выбранный запуск</dd>
+            <dt>{dashboardText.scope}</dt>
+            <dd>{commonText.selectedLaunch}</dd>
           </div>
         </dl>
         <code>{widget.thql}</code>
@@ -177,21 +190,21 @@ function GroupedTableWidget({
   groupBy: string;
 }) {
   const groupLabel: Record<string, string> = {
-    owner: "Владелец",
-    severity: "Серьёзность",
-    status: "Статус",
-    suite: "Набор",
-    tag: "Тег",
-    tags: "Тег",
-    layer: "Слой"
+    owner: commonText.owner,
+    severity: dashboardText.severity,
+    status: commonText.status,
+    suite: commonText.suite,
+    tag: commonText.tag,
+    tags: commonText.tag,
+    layer: commonText.layer
   };
   const parsedGroupBy = groupBy.toLowerCase();
-  const title = groupLabel[parsedGroupBy] ?? "Группа";
+  const title = groupLabel[parsedGroupBy] ?? dashboardText.group;
 
   return (
     <div className="dashboard-reference-widget-visual">
       <div
-        aria-label="Таблица по группам"
+        aria-label={dashboardText.groupedTable}
         className="dashboard-reference-table-widget is-grouped"
         role="region"
       >
@@ -199,13 +212,13 @@ function GroupedTableWidget({
           <thead>
             <tr>
               <th>{title}</th>
-              <th>Результатов</th>
+              <th>{commonText.resultsCount}</th>
             </tr>
           </thead>
           <tbody>
             {evaluation.groups.map((group) => (
               <tr key={group.key}>
-                <td>{group.label}</td>
+                <td>{dashboardGroupLabel(group)}</td>
                 <td>
                   <div className="dashboard-reference-grouped-value">
                     <span aria-hidden="true">
@@ -214,14 +227,14 @@ function GroupedTableWidget({
                         style={{ width: `${group.percent}%` }}
                       />
                     </span>
-                    <strong>{group.value.toLocaleString("ru-RU")}</strong>
+                    <strong>{group.value.toLocaleString(locale)}</strong>
                   </div>
                 </td>
               </tr>
             ))}
             {evaluation.groups.length === 0 ? (
               <tr>
-                <td colSpan={2}>Нет результатов по THQL</td>
+                <td colSpan={2}>{dashboardText.noResultsMatchThqlQuery}</td>
               </tr>
             ) : null}
           </tbody>
@@ -235,11 +248,11 @@ function GroupedTableWidget({
 function MetricWidget({ evaluation }: { evaluation: DashboardAggregateReadyWidget }) {
   const average =
     evaluation.averageDurationMs === null ? "—" : formatResultDuration(evaluation.averageDuration);
-  let description = "результатов по условиям THQL";
+  let description = dashboardText.resultsMatchingThqlQuery;
   if (evaluation.metricKind === "passRate") {
-    description = `Успешных результатов: ${evaluation.passedCount.toLocaleString("ru-RU")}`;
+    description = dashboardText.passedResults(evaluation.passedCount.toLocaleString(locale));
   } else if (evaluation.metricKind === "averageDuration") {
-    description = "средняя продолжительность результатов";
+    description = dashboardText.averageResultDuration;
   }
 
   return (
@@ -248,10 +261,20 @@ function MetricWidget({ evaluation }: { evaluation: DashboardAggregateReadyWidge
       <span>{description}</span>
       <div className="dashboard-reference-metric-strip">
         {evaluation.metricKind !== "passRate" ? (
-          <span className="is-passed">Успешность {formatPercent(evaluation.passRate)}</span>
+          <span className="is-passed">
+            {commonText.passRate} {formatPercent(evaluation.passRate)}
+          </span>
         ) : null}
-        {evaluation.metricKind !== "averageDuration" ? <span>Среднее {average}</span> : null}
-        {evaluation.retryCount !== null ? <span>Ретраи {evaluation.retryCount}</span> : null}
+        {evaluation.metricKind !== "averageDuration" ? (
+          <span>
+            {dashboardText.average} {average}
+          </span>
+        ) : null}
+        {evaluation.retryCount !== null ? (
+          <span>
+            {dashboardText.retries} {evaluation.retryCount}
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -265,14 +288,14 @@ function BarWidget({ evaluation }: { evaluation: DashboardAggregateReadyWidget }
       <div className="dashboard-reference-bar-widget">
         {groups.map((group) => (
           <div className="dashboard-reference-bar-row" key={group.key}>
-            <span title={group.label}>{group.label}</span>
+            <span title={dashboardGroupLabel(group)}>{dashboardGroupLabel(group)}</span>
             <div>
               <i
                 className={group.status ? `is-${group.status}` : undefined}
                 style={{ width: `${Math.max(group.percent, group.value > 0 ? 3 : 0)}%` }}
               />
             </div>
-            <strong>{group.value.toLocaleString("ru-RU")}</strong>
+            <strong>{group.value.toLocaleString(locale)}</strong>
           </div>
         ))}
       </div>
@@ -290,14 +313,14 @@ function DonutWidget({ evaluation }: { evaluation: DashboardAggregateReadyWidget
     <div className="dashboard-reference-widget-visual">
       <div className="dashboard-reference-donut-widget">
         <div className="dashboard-reference-donut" style={{ background: gradient }}>
-          <strong>{groupedCount.toLocaleString("ru-RU")}</strong>
-          <span>в группах</span>
+          <strong>{groupedCount.toLocaleString(locale)}</strong>
+          <span>{dashboardText.inGroups}</span>
         </div>
         <div className="dashboard-reference-donut-legend">
           {segments.map((group) => (
             <span key={group.key}>
               <i className={group.status ? `is-${group.status}` : undefined} />
-              {group.label} {group.value.toLocaleString("ru-RU")}
+              {dashboardGroupLabel(group)} {group.value.toLocaleString(locale)}
             </span>
           ))}
         </div>
@@ -311,8 +334,8 @@ function GroupLimitNote({ evaluation }: { evaluation: DashboardAggregateReadyWid
   return evaluation.groupsTruncated ? (
     <small className="dashboard-reference-group-limit">
       {evaluation.groups.some((group) => group.key === "__remaining_groups__")
-        ? `Показаны крупнейшие группы, остальные объединены · всего ${evaluation.groupCount}`
-        : `Показаны ${evaluation.groups.length} из ${evaluation.groupCount} групп`}
+        ? dashboardText.showingLargestGroupsRestCombined(evaluation.groupCount)
+        : dashboardText.showingOfGroups(evaluation.groups.length, evaluation.groupCount)}
     </small>
   ) : null;
 }
@@ -362,9 +385,9 @@ function TableWidget({
       <table>
         <thead>
           <tr>
-            <th>Статус</th>
-            <th>Тест</th>
-            <th>Длит.</th>
+            <th>{commonText.status}</th>
+            <th>{commonText.test}</th>
+            <th>{commonText.dur}</th>
           </tr>
         </thead>
         <tbody>
@@ -372,7 +395,7 @@ function TableWidget({
             <tr key={result.uuid}>
               <td>
                 <span className={`dashboard-reference-status is-${result.status}`}>
-                  {result.status === "unknown" ? "Неизвестен" : statusLabels[result.status]}
+                  {formatStatus(result.status)}
                 </span>
               </td>
               <td>
@@ -380,7 +403,7 @@ function TableWidget({
                   <button
                     className="dashboard-reference-result-link"
                     onClick={() => onOpenResult(result.uuid, result.launchId)}
-                    title={`Открыть результат ${result.uuid}`}
+                    title={commonText.openResultWithValue(result.uuid)}
                     type="button"
                   >
                     {result.name}
@@ -394,7 +417,7 @@ function TableWidget({
           ))}
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={3}>Нет результатов по THQL</td>
+              <td colSpan={3}>{dashboardText.noResultsMatchThqlQuery}</td>
             </tr>
           ) : null}
         </tbody>

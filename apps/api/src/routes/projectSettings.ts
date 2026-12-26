@@ -3,15 +3,17 @@ import type { AuthTokenScope } from "@testhistory/contracts";
 import type {
   SecurityAuditEvent,
   Project,
+  ProjectAccessSection,
   ProjectAccessSettings,
   ProjectApiTokenRecord,
   ProjectArtifactRetentionSettings,
   ProjectCustomFieldMapping,
   ProjectIntegrationLinkProvider,
   ProjectMembership,
-  ProjectVisibilityPolicy
+  ProjectVisibilityPolicy,
+  TestHistoryRepositories
 } from "@testhistory/domain";
-import { appendSecurityAuditEvent, createSecurityAuditEvent } from "@testhistory/domain";
+import { createSecurityAuditEvent } from "@testhistory/domain";
 import type { AppStore } from "../store.js";
 
 export type ArtifactSettingsPatch = Partial<
@@ -23,9 +25,10 @@ export type ArtifactSettingsPatch = Partial<
     | "deleteBinaryArtifactsAfterRetention"
     | "retentionPolicies"
   >
->;
+> & { expectedVersion?: number };
 
 export type AccessSettingsPatch = Partial<{
+  expectedVersion: number;
   visibility: ProjectAccessSettings["visibility"];
   memberships: ProjectMembership[];
   visibilityPolicies: ProjectVisibilityPolicy[];
@@ -39,6 +42,43 @@ export type ApiTokenCreateRequest = {
   scopes: AuthTokenScope[];
   expiresAt?: string;
 };
+
+export function serializeProjectSummary(project: Project) {
+  const { id, key, name, createdAt, artifactRetention } = project;
+  return { id, key, name, createdAt, artifactRetention };
+}
+
+export function projectSectionVersions(
+  settings: ProjectAccessSettings
+): Record<ProjectAccessSection, number> {
+  return {
+    memberships: 0,
+    visibility: 0,
+    integrationProviders: 0,
+    customFieldMappings: 0,
+    ...settings.sectionVersions
+  };
+}
+
+export function patchedSections(patch: AccessSettingsPatch): ProjectAccessSection[] {
+  const sections: ProjectAccessSection[] = [];
+  if (patch.memberships !== undefined) sections.push("memberships");
+  if (patch.visibility !== undefined || patch.visibilityPolicies !== undefined) {
+    sections.push("visibility");
+  }
+  if (patch.integrationProviders !== undefined) sections.push("integrationProviders");
+  if (patch.customFieldMappings !== undefined) sections.push("customFieldMappings");
+  return sections;
+}
+
+export function advanceSectionVersions(
+  settings: ProjectAccessSettings,
+  sections: ProjectAccessSection[]
+) {
+  const versions = projectSectionVersions(settings);
+  for (const section of sections) versions[section]++;
+  return versions;
+}
 
 export function defaultProjectArtifactRetentionSettings(
   updatedAt: string
@@ -67,7 +107,7 @@ export function serializeProjectArtifactSettings(project: Project) {
     kind: "project-artifact-settings",
     projectId: project.id,
     source: project.artifactRetention === undefined ? "default" : "project",
-    retention: effective,
+    retention: { ...effective, version: effective.version ?? 0 },
     retentionPolicies: effective.retentionPolicies ?? defaultRetentionPolicies(),
     effectivePolicy: normalizedPolicy,
     cleanup: {
@@ -123,6 +163,7 @@ export function serializeProjectAccessSettings(project: Project) {
       visibility: settings.visibility
     },
     schemaVersion: settings.schemaVersion,
+    sectionVersions: projectSectionVersions(settings),
     updatedAt: settings.updatedAt,
     memberships: settings.memberships,
     apiTokens: settings.apiTokens.map(serializeApiToken),
@@ -144,21 +185,21 @@ export function serializeProjectAccessSettings(project: Project) {
   };
 }
 
-export async function appendStoreSecurityAuditEvents(
-  store: AppStore,
+export function appendStoreSecurityAuditEvents(store: AppStore, events: SecurityAuditEvent[]) {
+  return persistSecurityEvents(store.repositories, events);
+}
+
+export async function persistSecurityEvents(
+  repositories: TestHistoryRepositories,
   events: SecurityAuditEvent[]
 ) {
   for (const event of events) {
-    const nextEvents = appendSecurityAuditEvent(store.securityAuditEvents, event);
-    store.securityAuditEvents.splice(0, store.securityAuditEvents.length, ...nextEvents);
-    if (store.driver === "postgres") {
-      await store.repositories.securityAudit.append({
-        ...event,
-        createdAt: event.occurredAt,
-        updatedAt: event.occurredAt,
-        version: 1
-      });
-    }
+    await repositories.securityAudit.append({
+      ...event,
+      createdAt: event.occurredAt,
+      updatedAt: event.occurredAt,
+      version: 1
+    });
   }
 }
 
@@ -314,7 +355,12 @@ export function validateApiTokenCreateRequest(body: ApiTokenCreateRequest): stri
 
 export function validateAccessSettingsPatch(body: AccessSettingsPatch): string | undefined {
   for (const membership of body.memberships ?? []) {
-    if (membership.subject.trim().length === 0 || membership.displayName.trim().length === 0) {
+    if (
+      typeof membership.subject !== "string" ||
+      !membership.subject.trim() ||
+      typeof membership.displayName !== "string" ||
+      !membership.displayName.trim()
+    ) {
       return "membership subject and displayName are required";
     }
   }
@@ -323,8 +369,14 @@ export function validateAccessSettingsPatch(body: AccessSettingsPatch): string |
     if (urlError !== undefined) {
       return urlError;
     }
-    if (!provider.suffixTemplate.includes("{value}")) {
+    if (
+      typeof provider.suffixTemplate !== "string" ||
+      !provider.suffixTemplate.includes("{value}")
+    ) {
       return "integration provider suffixTemplate must include {value}";
+    }
+    if (!provider.source || typeof provider.source !== "object") {
+      return "integration provider source is required";
     }
     if (provider.source.matchMode === "regex" && provider.source.regex !== undefined) {
       try {

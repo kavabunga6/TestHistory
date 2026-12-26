@@ -1,3 +1,5 @@
+import { formatFileSize } from "./unitFormatters.js";
+import { commonText } from "./i18n/commonText.js";
 export function sanitizeArchiveText(value: string, fallback: string): string {
   if (containsSensitiveArchiveText(value)) {
     return fallback;
@@ -7,20 +9,7 @@ export function sanitizeArchiveText(value: string, fallback: string): string {
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes <= 0) {
-    return "not advertised";
-  }
-
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes;
-  let unitIndex = 0;
-
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-
-  return `${value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
+  return bytes > 0 ? formatFileSize(bytes) : commonText.unspecified;
 }
 
 function containsSensitiveArchiveText(value: string): boolean {

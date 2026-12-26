@@ -1,3 +1,5 @@
+import { automationText } from "../i18n/automationText.js";
+import { commonText } from "../i18n/commonText.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
@@ -37,7 +39,7 @@ export function AutomationPlanForm({
       ...(testCaseIds.length > 0 ? { testCaseIds } : {})
     };
     if (Object.keys(selector).length === 0) {
-      setSelectorError("Укажите THQL, теги или ID тест-кейсов.");
+      setSelectorError(automationText.specifyThqlQueryTagsOr);
       return;
     }
     setSelectorError(undefined);
@@ -68,19 +70,21 @@ export function AutomationPlanForm({
       onSubmit={(event) => void handleSubmit(event)}
     >
       <div className="automation-plan-form-heading">
-        <strong>{plan === undefined ? "Новый тест-план" : `Редактирование: ${plan.name}`}</strong>
-        <span>Выборка должна содержать THQL, теги или ID тест-кейсов.</span>
+        <strong>
+          {plan === undefined ? commonText.newTestPlan : automationText.editing(plan.name)}
+        </strong>
+        <span>{automationText.selectionMustIncludeThqlQuery}</span>
       </div>
       <label>
-        Название
+        {commonText.title}
         <input defaultValue={plan?.name ?? ""} maxLength={200} name="name" ref={nameRef} required />
       </label>
       <label>
-        Статус
+        {commonText.status}
         <select defaultValue={plan?.status ?? "active"} name="status">
-          <option value="active">Активен</option>
-          <option value="disabled">Выключен</option>
-          {plan !== undefined ? <option value="archived">Архив</option> : null}
+          <option value="active">{commonText.enabled}</option>
+          <option value="disabled">{automationText.disabled}</option>
+          {plan !== undefined ? <option value="archived">{commonText.archive}</option> : null}
         </select>
       </label>
       <label className="automation-form-wide">
@@ -93,15 +97,15 @@ export function AutomationPlanForm({
         />
       </label>
       <label>
-        Теги через запятую
+        {automationText.commaSeparatedTags}
         <input defaultValue={plan?.selector.tags?.join(", ") ?? ""} name="tags" />
       </label>
       <label>
-        ID тест-кейсов через запятую
+        {automationText.commaSeparatedTestCaseIds}
         <input defaultValue={plan?.selector.testCaseIds?.join(", ") ?? ""} name="testCaseIds" />
       </label>
       <label className="automation-form-wide">
-        Описание
+        {commonText.description}
         <textarea
           defaultValue={plan?.description ?? ""}
           maxLength={4000}
@@ -110,12 +114,12 @@ export function AutomationPlanForm({
         />
       </label>
       <label className="automation-form-wide">
-        Шаблон названия запуска
+        {automationText.launchNameTemplate}
         <input
           defaultValue={plan?.launchNameTemplate ?? ""}
           maxLength={300}
           name="launchNameTemplate"
-          placeholder="Например: Smoke · {branch}"
+          placeholder={automationText.forExampleSmoke}
         />
       </label>
       {selectorError || error ? (
@@ -125,10 +129,14 @@ export function AutomationPlanForm({
       ) : null}
       <div className="automation-form-actions">
         <button disabled={busy} onClick={onCancel} type="button">
-          Отмена
+          {commonText.cancel}
         </button>
         <button className="reference-primary-action" disabled={busy} type="submit">
-          {busy ? "Сохраняем…" : plan === undefined ? "Создать план" : "Сохранить изменения"}
+          {busy
+            ? commonText.saving
+            : plan === undefined
+              ? automationText.createPlan
+              : commonText.saveChanges}
         </button>
       </div>
     </form>

@@ -339,7 +339,7 @@ function expectArchiveMaterializedFixtureParityEvidence() {
     readFileSync(path.join(workspace, "apps/web/src/apiArchiveState.ts"), "utf8"),
     readFileSync(path.join(workspace, "apps/web/src/apiArchiveIntake.ts"), "utf8")
   ].join("\n");
-  const webMain = readFileSync(path.join(workspace, "apps/web/src/WorkspaceSurface.tsx"), "utf8");
+  const webChecklist = readFileSync(path.join(workspace, "docs/ui-smoke-checks.md"), "utf8");
   const requiredMarkers = [
     [
       "OpenAPI materialized fixture route",
@@ -363,8 +363,8 @@ function expectArchiveMaterializedFixtureParityEvidence() {
       webApi,
       "/archive/diagnostics/replay/fixtures/materialized?limit=3"
     ],
-    ["UI read-only smoke guidance", webMain, "статусы диагностики только для чтения"],
-    ["UI raw archive smoke guidance", webMain, "исходные данные архива"]
+    ["UI read-only smoke guidance", webChecklist, "статусы диагностики только для чтения"],
+    ["UI raw archive smoke guidance", webChecklist, "исходные данные архива"]
   ];
 
   for (const [label, source, marker] of requiredMarkers) {
@@ -373,7 +373,7 @@ function expectArchiveMaterializedFixtureParityEvidence() {
     }
   }
 
-  expectArchiveMaterializedFixtureSurfaceAlignment({ openApi, mcpServer, webApi, webMain });
+  expectArchiveMaterializedFixtureSurfaceAlignment({ openApi, mcpServer, webApi, webChecklist });
 }
 
 function expectArchiveMaterializedFixtureSummary(summary, projectId) {
@@ -433,7 +433,12 @@ function expectArchiveMaterializedFixtureEvidence(evidence) {
   }
 }
 
-function expectArchiveMaterializedFixtureSurfaceAlignment({ openApi, mcpServer, webApi, webMain }) {
+function expectArchiveMaterializedFixtureSurfaceAlignment({
+  openApi,
+  mcpServer,
+  webApi,
+  webChecklist
+}) {
   const restAndUiSummaryMarkers = [
     ...Object.keys(archiveMaterializedFixtureExpectedSummary),
     ...archiveMaterializedFixtureFalseFields,
@@ -455,7 +460,7 @@ function expectArchiveMaterializedFixtureSurfaceAlignment({ openApi, mcpServer, 
     "data.page.limit",
     "rawArchivePayloadsIncluded"
   ]);
-  expectMarkers("UI materialized fixture smoke guidance", webMain, [
+  expectMarkers("UI materialized fixture smoke guidance", webChecklist, [
     "материализованные синтетические фикстуры replay",
     "статусы диагностики только для чтения",
     "исходные данные архива",

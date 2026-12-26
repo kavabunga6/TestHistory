@@ -1,48 +1,25 @@
+import { formatStatus } from "../resultStatus.js";
+import { formatDurationSeconds } from "../unitFormatters.js";
+import { commonText } from "../i18n/commonText.js";
+import { comparisonText } from "../i18n/comparisonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { locale } from "../i18n/language.js";
+import {
+  useLaunchMatrix,
+  type LaunchComparisonMatrixSession,
+  type MatrixFocus
+} from "./useLaunchMatrix.js";
+export type {
+  LaunchComparisonMatrixReadModel,
+  LaunchComparisonMatrixSession
+} from "./useLaunchMatrix.js";
 import { GitCompareArrows, LoaderCircle, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
-import { getJson } from "../apiHttp.js";
 import type { LaunchListItem } from "../m1Workspace.js";
-import { ReferenceListPagination, type ReferenceListPageSize } from "./ReferenceListPagination.js";
+import { ReferenceListPagination } from "./ReferenceListPagination.js";
 import "./LaunchComparisonMatrix.css";
 
-type MatrixFocus = "all" | "problems" | "changed";
-type MatrixPoint = { resultUuid: string; status: string; durationMs?: number };
-
-export type LaunchComparisonMatrixReadModel = {
-  kind: "launch-comparison-matrix";
-  launches: Array<{
-    id: string;
-    name: string;
-    createdAt: string;
-    metrics: { total: number; passRate: number | null };
-  }>;
-  summary: {
-    testCases: number;
-    currentProblems: number;
-    changed: number;
-    new: number;
-    removed: number;
-  };
-  page: { limit: number; offset: number; returned: number; total: number; hasMore: boolean };
-  rows: Array<{
-    testCaseId: string;
-    name: string;
-    points: Array<MatrixPoint | null>;
-    changed: boolean;
-    currentProblem: boolean;
-  }>;
-};
-
-export type LaunchComparisonMatrixSession = {
-  selectedIds: string[];
-  matrix?: LaunchComparisonMatrixReadModel;
-  focus: MatrixFocus;
-  page: number;
-  pageSize: ReferenceListPageSize;
-};
-
-const matrixDateFormatter = new Intl.DateTimeFormat("ru-RU", {
+const matrixDateFormatter = new Intl.DateTimeFormat(locale, {
   day: "2-digit",
   month: "2-digit",
   year: "2-digit"
@@ -69,81 +46,20 @@ export function LaunchComparisonMatrix({
   onSessionChange: (session: LaunchComparisonMatrixSession) => void;
   reloadCandidates: () => void;
 }) {
-  const [selectedIds, setSelectedIds] = useState(initialSession.selectedIds);
-  const [search, setSearch] = useState("");
-  const [matrix, setMatrix] = useState(initialSession.matrix);
-  const [focus, setFocus] = useState<MatrixFocus>(initialSession.focus);
-  const [page, setPage] = useState(initialSession.page);
-  const [pageSize, setPageSize] = useState(initialSession.pageSize);
-  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">(
-    initialSession.matrix === undefined ? "idle" : "ready"
-  );
-  const [pickerOpen, setPickerOpen] = useState(initialSession.matrix === undefined);
-  const requestController = useRef<AbortController | undefined>(undefined);
-
-  useEffect(() => () => requestController.current?.abort(), []);
-
-  const updateSelection = (id: string) => {
-    requestController.current?.abort();
-    const nextIds = selectedIds.includes(id)
-      ? selectedIds.filter((selected) => selected !== id)
-      : [...selectedIds, id];
-    setSelectedIds(nextIds);
-    setMatrix(undefined);
-    setState("idle");
-    setFocus("all");
-    setPage(0);
-    onSessionChange({ selectedIds: nextIds, focus: "all", page: 0, pageSize });
-  };
-
-  const requestMatrix = async (nextPage = page, nextSize = pageSize, nextFocus = focus) => {
-    if (launch.projectId === undefined || selectedIds.length === 0) return;
-    requestController.current?.abort();
-    const controller = new AbortController();
-    requestController.current = controller;
-    setPage(nextPage);
-    setPageSize(nextSize);
-    setFocus(nextFocus);
-    setMatrix(undefined);
-    setState("loading");
-    onSessionChange({ selectedIds, focus: nextFocus, page: nextPage, pageSize: nextSize });
-    const orderedIds = [...selectedIds].sort((left, right) => {
-      const leftDate = Date.parse(candidates.find((item) => item.id === left)?.createdAt ?? "");
-      const rightDate = Date.parse(candidates.find((item) => item.id === right)?.createdAt ?? "");
-      return (
-        (Number.isFinite(leftDate) ? leftDate : 0) - (Number.isFinite(rightDate) ? rightDate : 0) ||
-        left.localeCompare(right)
-      );
-    });
-    const params = new URLSearchParams({
-      launchIds: [...orderedIds, launch.id].join(","),
-      focus: nextFocus,
-      limit: String(nextSize),
-      offset: String(nextPage * nextSize)
-    });
-    try {
-      const value = await getJson<LaunchComparisonMatrixReadModel>(
-        `/api/v1/projects/${encodeURIComponent(launch.projectId)}/launches/compare/matrix?${params.toString()}`,
-        { signal: controller.signal }
-      );
-      if (controller.signal.aborted) return;
-      setMatrix(value);
-      setState("ready");
-      setPickerOpen(false);
-      onSessionChange({
-        selectedIds,
-        matrix: value,
-        focus: nextFocus,
-        page: nextPage,
-        pageSize: nextSize
-      });
-    } catch (error: unknown) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setState("error");
-      setPickerOpen(true);
-    }
-  };
-
+  const {
+    selectedIds,
+    search,
+    setSearch,
+    matrix,
+    focus,
+    page,
+    pageSize,
+    state,
+    pickerOpen,
+    setPickerOpen,
+    updateSelection,
+    requestMatrix
+  } = useLaunchMatrix(initialSession, launch, candidates, onSessionChange);
   const matchingCandidates = candidates.filter((item) => {
     const query = search.trim().toLocaleLowerCase("ru");
     return (
@@ -164,11 +80,14 @@ export function LaunchComparisonMatrix({
       <div className="launches-reference-matrix-setup">
         <div className="launches-reference-matrix-setup-top">
           <div className="launches-reference-matrix-setup-copy">
-            <strong>История тестов между запусками</strong>
+            <strong>{comparisonText.testHistoryAcrossLaunches}</strong>
             <span>
               {matrix === undefined
-                ? "Выберите до четырёх запусков. Текущий запуск всегда будет последним столбцом."
-                : `${matrix.launches.length} ${matrix.launches.length === 5 ? "запусков" : "запуска"} · текущий запуск в последнем столбце`}
+                ? comparisonText.selectUpFourLaunchesCurrent
+                : comparisonText.currentLaunchLastColumn(
+                    matrix.launches.length,
+                    matrix.launches.length === 5 ? commonText.launchMany : commonText.launchFew
+                  )}
             </span>
           </div>
           {matrix !== undefined ? (
@@ -178,7 +97,7 @@ export function LaunchComparisonMatrix({
               onClick={() => setPickerOpen((open) => !open)}
               type="button"
             >
-              {pickerOpen ? "Скрыть выбор" : "Изменить запуски"}
+              {pickerOpen ? comparisonText.hideSelection : comparisonText.changeLaunches}
             </button>
           ) : null}
         </div>
@@ -187,15 +106,18 @@ export function LaunchComparisonMatrix({
             <label className="launches-reference-matrix-search">
               <Search aria-hidden="true" />
               <input
-                aria-label="Найти запуск для матрицы"
+                aria-label={comparisonText.findLaunchMatrix}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Название, ID или ветка"
+                placeholder={comparisonText.nameIdOrBranch}
                 type="search"
                 value={search}
               />
             </label>
             <fieldset className="launches-reference-matrix-candidates">
-              <legend>Запуски ({selectedIds.length} из 4 выбрано)</legend>
+              <legend>
+                {comparisonText.launches}
+                {selectedIds.length} {comparisonText.of4Selected}
+              </legend>
               {visibleCandidates.map((item) => (
                 <label className="launches-reference-matrix-candidate" key={item.id}>
                   <input
@@ -215,13 +137,13 @@ export function LaunchComparisonMatrix({
               ))}
               {visibleCandidates.length === 0 ? (
                 <span className="launches-reference-matrix-candidate-empty">
-                  Запуски не найдены
+                  {launchCommonText.noLaunchesFound}
                 </span>
               ) : null}
             </fieldset>
             {matchingCandidates.length > visibleCandidates.length ? (
               <small className="launches-reference-matrix-search-note">
-                Показаны первые 12 запусков. Уточните поиск, чтобы найти более ранний.
+                {comparisonText.showingFirst12LaunchesRefine}
               </small>
             ) : null}
             {hasMoreCandidates ? (
@@ -232,8 +154,8 @@ export function LaunchComparisonMatrix({
                 type="button"
               >
                 {candidateStatus === "loading-more"
-                  ? "Загружаем…"
-                  : "Загрузить более ранние запуски"}
+                  ? commonText.loadingProgress
+                  : comparisonText.loadEarlierLaunches}
               </button>
             ) : null}
             {candidateStatus === "error" ? (
@@ -242,7 +164,7 @@ export function LaunchComparisonMatrix({
                 onClick={reloadCandidates}
                 type="button"
               >
-                Не удалось загрузить список запусков · Повторить
+                {comparisonText.couldntLoadLaunchesRetry}
               </button>
             ) : null}
             <button
@@ -256,7 +178,7 @@ export function LaunchComparisonMatrix({
               ) : (
                 <GitCompareArrows aria-hidden="true" />
               )}
-              {state === "loading" ? "Строим матрицу…" : "Построить матрицу"}
+              {state === "loading" ? comparisonText.buildingMatrix : comparisonText.buildMatrix}
             </button>
           </>
         ) : null}
@@ -264,58 +186,59 @@ export function LaunchComparisonMatrix({
 
       {state === "idle" ? (
         <p className="launches-reference-matrix-message">
-          Выберите запуски, чтобы увидеть историю статусов каждого теста.
+          {comparisonText.selectLaunchesSeeEachTests}
         </p>
       ) : null}
       {state === "loading" ? (
-        <p className="launches-reference-matrix-message">Сопоставляем тесты…</p>
+        <p className="launches-reference-matrix-message">{comparisonText.matchingTests}</p>
       ) : null}
       {state === "error" ? (
         <p className="launches-reference-matrix-message is-error">
-          Не удалось построить матрицу. Проверьте доступность выбранных запусков и повторите запрос.
+          {comparisonText.couldntBuildMatrixCheckSelected}
         </p>
       ) : null}
       {matrix !== undefined ? (
         <div className="launches-reference-matrix-result">
-          <div className="launches-reference-matrix-summary" aria-label="Сводка матрицы">
+          <div
+            className="launches-reference-matrix-summary"
+            aria-label={comparisonText.matrixSummary}
+          >
             <span>
-              <strong>{matrix.summary.testCases}</strong> уникальных кейсов
+              <strong>{matrix.summary.testCases}</strong> {comparisonText.uniqueTestCases}
             </span>
             <span className="is-problem">
-              <strong>{matrix.summary.currentProblems}</strong> проблемных сейчас
+              <strong>{matrix.summary.currentProblems}</strong> {comparisonText.withCurrentIssues}
             </span>
             <span>
-              <strong>{matrix.summary.changed}</strong> менялись
+              <strong>{matrix.summary.changed}</strong> {comparisonText.changedStatus}
             </span>
           </div>
           <p className="launches-reference-matrix-scope">
-            Для каждого кейса в выбранном запуске показывается одна строка. Повторные результаты
-            этого кейса не увеличивают число строк, поэтому число кейсов может отличаться от числа
-            результатов запуска.
+            {comparisonText.eachTestCaseSelectedLaunch}
           </p>
           <div className="launches-reference-matrix-toolbar">
-            <strong>Статусы по запускам</strong>
+            <strong>{comparisonText.statusesByLaunch}</strong>
             <label>
-              <span>Показать</span>
+              <span>{commonText.show}</span>
               <select
-                aria-label="Фильтр тестов в матрице"
+                aria-label={comparisonText.filterTestsMatrix}
                 onChange={(event) =>
                   void requestMatrix(0, pageSize, event.target.value as MatrixFocus)
                 }
                 value={focus}
               >
-                <option value="all">Все тесты</option>
-                <option value="problems">Проблемные сейчас</option>
-                <option value="changed">Менялись</option>
+                <option value="all">{comparisonText.allTests}</option>
+                <option value="problems">{comparisonText.currentIssues}</option>
+                <option value="changed">{comparisonText.changedResults}</option>
               </select>
             </label>
           </div>
           <p className="launches-reference-matrix-scroll-hint">
-            Листайте таблицу по горизонтали, чтобы увидеть остальные запуски.
+            {comparisonText.scrollHorizontallySeeOtherLaunches}
           </p>
           <div className="launches-reference-matrix-scroller">
             <table
-              aria-label="Матрица статусов тестов по запускам"
+              aria-label={comparisonText.testStatusMatrixByLaunch}
               className="launches-reference-matrix-table"
               style={{
                 minWidth: `calc(var(--matrix-name-column-width) + ${matrix.launches.length * 220}px)`
@@ -329,7 +252,7 @@ export function LaunchComparisonMatrix({
               </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">Тест</th>
+                  <th scope="col">{commonText.test}</th>
                   {matrix.launches.map((item, index) => (
                     <th
                       className={index === matrix.launches.length - 1 ? "is-current" : undefined}
@@ -339,7 +262,7 @@ export function LaunchComparisonMatrix({
                     >
                       <strong>{item.name}</strong>
                       <small>
-                        {index === matrix.launches.length - 1 ? "Текущий · " : ""}
+                        {index === matrix.launches.length - 1 ? comparisonText.current + " " : ""}
                         {formatDate(item.createdAt)} · {formatPassRate(item.metrics.passRate)}
                       </small>
                     </th>
@@ -356,7 +279,7 @@ export function LaunchComparisonMatrix({
                       <strong>{row.name}</strong>
                       <small>
                         {row.testCaseId}
-                        {row.changed ? " · менялся" : ""}
+                        {row.changed ? " " + comparisonText.statusChangedSuffix : ""}
                       </small>
                     </td>
                     {matrix.launches.map((item, index) => {
@@ -372,19 +295,19 @@ export function LaunchComparisonMatrix({
                             <span className="launches-reference-matrix-absent">—</span>
                           ) : (
                             <button
-                              aria-label={`${row.name}, ${item.name}: ${statusLabel(point.status)}`}
+                              aria-label={`${row.name}, ${item.name}: ${formatStatus(point.status)}`}
                               className="launches-reference-matrix-point"
                               onClick={() => onSelectResult(point.resultUuid, item.id)}
-                              title="Открыть результат"
+                              title={commonText.openResult}
                               type="button"
                             >
                               <span
                                 className={`launches-reference-comparison-status is-${point.status}`}
                               >
-                                {statusLabel(point.status)}
+                                {formatStatus(point.status)}
                               </span>
                               {point.durationMs !== undefined ? (
-                                <small>{formatDuration(point.durationMs)}</small>
+                                <small>{formatDurationSeconds(point.durationMs / 1000)}</small>
                               ) : null}
                             </button>
                           )}
@@ -399,7 +322,7 @@ export function LaunchComparisonMatrix({
                       className="launches-reference-matrix-empty"
                       colSpan={matrix.launches.length + 1}
                     >
-                      Тестов для выбранного фильтра нет.
+                      {comparisonText.noTestsMatchFilter}
                     </td>
                   </tr>
                 ) : null}
@@ -408,7 +331,7 @@ export function LaunchComparisonMatrix({
           </div>
           <ReferenceListPagination
             count={matrix.page.total}
-            label="матрица запусков"
+            label={comparisonText.launchMatrixLowercase}
             offset={matrix.page.offset}
             onPageChange={(nextPage) => void requestMatrix(nextPage)}
             onPageSizeChange={(nextSize) => void requestMatrix(0, nextSize)}
@@ -424,27 +347,11 @@ export function LaunchComparisonMatrix({
 
 function formatDate(value: string | undefined) {
   const date = Date.parse(value ?? "");
-  return Number.isFinite(date) ? matrixDateFormatter.format(date) : "Дата не указана";
+  return Number.isFinite(date) ? matrixDateFormatter.format(date) : comparisonText.dateUnavailable;
 }
 
 function formatPassRate(value: number | null) {
-  return value === null ? "успешность —" : `${Math.round(value * 100)}% успеха`;
-}
-
-function formatDuration(value: number) {
-  return value < 1_000 ? `${Math.round(value)} мс` : `${Math.round(value / 10) / 100} с`;
-}
-
-function statusLabel(status: string) {
-  return (
-    (
-      {
-        passed: "Успешный",
-        failed: "Провален",
-        broken: "Сломан",
-        skipped: "Пропущен",
-        unknown: "Неизвестен"
-      } as Record<string, string>
-    )[status] ?? status
-  );
+  return value === null
+    ? comparisonText.passRate
+    : comparisonText.passRateWithValue(Math.round(value * 100));
 }

@@ -4,9 +4,9 @@ import type { FastifyRequest } from "fastify";
 import type { AppStore, TestCaseRecord, TestCaseWorkflowStatus } from "../store.js";
 import { authorizeProjectVisibilityRead, hasProjectAuthSignals } from "./project-auth.js";
 import type { HistoryPoint } from "./testCaseHistory.js";
-import type { CaseFileInput } from "./testCaseFiles.js";
+import type { CaseFileInput } from "../testManagement/caseFiles.js";
 import type { TestCaseListItem } from "./testCaseCatalog.js";
-import { automationIds } from "./testCaseAutomations.js";
+import { automationIds } from "../testManagement/caseContent.js";
 
 export type HistoryQuery = {
   projectId?: string;

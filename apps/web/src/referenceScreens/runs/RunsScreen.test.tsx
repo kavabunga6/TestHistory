@@ -64,6 +64,51 @@ async function setup(route = "") {
   };
 }
 
+it.each(["plans", "milestones"])(
+  "opens only the linked runs from %s with read-only access",
+  async (tab) => {
+    const ui = await setup(tab);
+    const previousUrl = window.location.href;
+    try {
+      vi.mocked(loadRuns).mockResolvedValue({
+        items: [
+          { ...open, milestoneId: "release" },
+          { ...closed, testPlanId: "regression" }
+        ],
+        canWrite: false
+      });
+      vi.mocked(loadMilestones).mockResolvedValue({
+        items: [{ id: "release", name: "Релиз", status: "open" }],
+        canWrite: false
+      });
+      vi.mocked(loadPlans).mockResolvedValue([
+        {
+          id: "regression",
+          name: "Регресс",
+          status: "active",
+          projectId: "p",
+          selector: { testCaseIds: ["card"] },
+          updatedAt: open.createdAt
+        }
+      ]);
+      await ui.click('[aria-label="Обновить прогоны"]');
+      expect(ui.host.querySelector(".runs-index-header .runs-primary")).toBeNull();
+      expect(ui.host.querySelectorAll(".runs-list button")).toHaveLength(1);
+      expect(ui.host.querySelector(".runs-list button")?.textContent).toBe("Прогоны (1)");
+      await ui.click(".runs-list button");
+      expect(window.location.hash).toBe("#runs");
+      await ui.render("");
+      expect(ui.rows()).toBe(1);
+      expect(ui.host.querySelector(".runs-row")?.textContent).toContain(
+        tab === "plans" ? closed.name : open.name
+      );
+    } finally {
+      window.history.replaceState(null, "", previousUrl);
+      await ui.unmount();
+    }
+  }
+);
+
 it("summarises only matching runs and restores filters after returning from a run", async () => {
   const ui = await setup();
   try {

@@ -60,8 +60,11 @@ describe("file artifact object store", () => {
     const digest = createHash("sha256").update(key).digest("hex");
     await writeFile(join(temporaryRoot, digest.slice(0, 2), `${digest}.bin`), "short");
 
+    await expect(store.headObject(key)).resolves.toBeUndefined();
     await expect(store.getObject(key)).rejects.toThrow(
       "Artifact object size does not match its metadata"
     );
+    await rm(join(temporaryRoot, digest.slice(0, 2), `${digest}.bin`));
+    await expect(store.headObject(key)).resolves.toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 import type { TestRailConnection } from "@testhistory/contracts";
 import { afterEach, expect, it, vi } from "vitest";
-import { maxRunCases } from "../routes/testPlanningSchemas.js";
+import { maxRunCases } from "../testManagement/limits.js";
 import type { TestCaseRecord } from "../store.js";
 import { newTestCaseRecord } from "../storeTestCaseSync.js";
 import { TestRailReader, type Row } from "./client.js";

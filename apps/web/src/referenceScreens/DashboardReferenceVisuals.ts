@@ -1,19 +1,6 @@
+import { locale } from "../i18n/language.js";
+import { commonText } from "../i18n/commonText.js";
 import type { DashboardAggregateGroup } from "@testhistory/contracts";
-
-import type { MetricKind } from "./DashboardReferenceModel.js";
-
-export function metricLabel(metric: MetricKind): string {
-  if (metric === "passRate") {
-    return "Доля успешных";
-  }
-  if (metric === "averageDuration") {
-    return "Средняя длительность";
-  }
-  if (metric === "retryCount") {
-    return "Количество ретраев";
-  }
-  return "Количество";
-}
 
 export function buildDonutGradient(groups: DashboardAggregateGroup[]): string {
   if (groups.every((group) => group.value === 0)) {
@@ -32,11 +19,15 @@ export function buildDonutGradient(groups: DashboardAggregateGroup[]): string {
 }
 
 export function emptyGroupRows(): DashboardAggregateGroup[] {
-  return [{ key: "empty", label: "Нет данных", percent: 0, value: 0 }];
+  return [{ key: "empty", label: commonText.noData, percent: 0, value: 0 }];
 }
 
 export function formatPercent(value: number): string {
-  return `${value.toFixed(value >= 10 ? 1 : 2)}%`;
+  const digits = value >= 10 ? 1 : 2;
+  return (
+    value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }) +
+    "%"
+  );
 }
 
 function groupColor(group: DashboardAggregateGroup, index: number): string {

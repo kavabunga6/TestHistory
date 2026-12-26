@@ -21,7 +21,9 @@ export function useCurrentUserAccess() {
   }
 
   useEffect(() => {
+    let request: AbortController | undefined;
     const syncCurrentUser = (reset = true) => {
+      request?.abort();
       const sequence = ++requestSequence.current;
       if (reset) setCurrentUser(undefined);
       const token = getStoredSessionToken();
@@ -31,7 +33,8 @@ export function useCurrentUserAccess() {
 
       const isCurrent = () =>
         sequence === requestSequence.current && token === getStoredSessionToken();
-      void loadCurrentUser(token)
+      request = new AbortController();
+      void loadCurrentUser(token, request.signal)
         .then((user) => {
           if (isCurrent()) {
             globalThis.localStorage?.setItem("testhistory.actorId", user.email);
@@ -59,6 +62,7 @@ export function useCurrentUserAccess() {
     document.addEventListener("visibilitychange", revalidate);
     return () => {
       requestSequence.current++;
+      request?.abort();
       globalThis.removeEventListener("testhistory-auth-changed", sessionChanged);
       globalThis.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", revalidate);
@@ -69,36 +73,33 @@ export function useCurrentUserAccess() {
 }
 
 export function useProjectDeleteAccess(currentUser?: CurrentUser, projectId?: string) {
-  const [canDeleteEntities, setCanDeleteEntities] = useState(false);
+  const [owned, setOwned] = useState<{ user: CurrentUser; projectId: string }>();
 
   useEffect(() => {
-    let active = true;
-    if (currentUser === undefined || projectId === undefined) {
-      setCanDeleteEntities(false);
-      return;
-    }
-    if (currentUser.role === "admin") {
-      setCanDeleteEntities(true);
-      return;
-    }
+    setOwned(undefined);
+    if (currentUser?.status !== "active" || currentUser.role === "admin" || !projectId) return;
 
-    void loadProjectSettingsFromApi(projectId)
+    const request = new AbortController();
+    void loadProjectSettingsFromApi(projectId, request.signal)
       .then((settings) => {
-        if (active) {
-          const access = getProjectSettingsAccess(settings, currentUser.email);
-          setCanDeleteEntities(access.role === "owner");
+        if (
+          !request.signal.aborted &&
+          settings.project.id === projectId &&
+          getProjectSettingsAccess(settings, currentUser).role === "owner"
+        ) {
+          setOwned({ user: currentUser, projectId });
         }
       })
       .catch(() => {
-        if (active) {
-          setCanDeleteEntities(false);
-        }
+        if (!request.signal.aborted) setOwned(undefined);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => request.abort();
   }, [currentUser, projectId]);
 
-  return canDeleteEntities;
+  return (
+    currentUser?.status === "active" &&
+    !!projectId &&
+    (currentUser.role === "admin" || (owned?.user === currentUser && owned.projectId === projectId))
+  );
 }

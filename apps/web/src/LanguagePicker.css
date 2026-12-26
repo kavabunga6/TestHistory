@@ -1,0 +1,79 @@
+.language-picker,
+.language-picker .language-picker__label,
+.language-picker__apply {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.language-picker .language-picker__label {
+  gap: 6px;
+  color: #273954;
+  font-weight: 600;
+}
+
+.language-picker .language-picker__label > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.language-picker__control {
+  position: relative;
+}
+
+.language-picker__control select,
+.language-picker__apply button {
+  width: 100%;
+  min-width: 0;
+  min-height: max(40px, 2.7em);
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.language-picker__control select {
+  appearance: none;
+  padding-inline-end: 40px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.language-picker__control svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  pointer-events: none;
+}
+
+.language-picker__apply small {
+  color: #526172;
+  line-height: 1.4;
+}
+
+.language-picker__apply [role="alert"] {
+  color: #b42318;
+}
+
+.language-picker__apply button {
+  color: #1645c7;
+  background: #f0f5ff;
+  font-weight: 600;
+}
+
+.language-picker :is(select, button):focus-visible {
+  outline: 2px solid #3863ef;
+  outline-offset: 2px;
+}
+
+.language-picker :is(select, button):disabled {
+  cursor: default;
+  opacity: 0.6;
+}

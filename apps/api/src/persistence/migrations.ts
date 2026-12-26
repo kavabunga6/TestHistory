@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { caseMigrations, railImportMigrations } from "./testCaseAuthoringMigration.js";
 import { dashboardPreferencesMigration } from "./postgresDashboardPreferences.js";
 import { inventoryMigration } from "./postgresInventory.js";
+import {
+  launchArtifactCleanupMigration,
+  uploadResultReferencesMigration
+} from "./launchMigrations.js";
 
 export type MigrationPhase = "schema" | "seed";
 
@@ -676,19 +680,12 @@ CREATE INDEX IF NOT EXISTS integration_deliveries_project_time_idx
   WHERE deleted_at IS NULL;
 `
   }),
-  defineMigration({
-    id: "202609230001_upload_result_references",
-    phase: "schema",
-    description: "Persist result IDs and links returned by each upload job.",
-    sql: `
-ALTER TABLE upload_jobs
-  ADD COLUMN IF NOT EXISTS results jsonb NOT NULL DEFAULT '[]'::jsonb;
-`
-  }),
+  defineMigration(uploadResultReferencesMigration),
   ...caseMigrations.map(defineMigration),
   defineMigration(dashboardPreferencesMigration),
   defineMigration(inventoryMigration),
-  ...railImportMigrations.map(defineMigration)
+  ...railImportMigrations.map(defineMigration),
+  defineMigration(launchArtifactCleanupMigration)
 ];
 
 function defineMigration(input: Omit<MigrationDefinition, "checksum">): MigrationDefinition {

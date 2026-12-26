@@ -1,3 +1,6 @@
+import { accountText } from "./i18n/accountText.js";
+import { commonText } from "./i18n/commonText.js";
+import { locale } from "./i18n/language.js";
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, Eye, EyeOff, LogOut, Monitor } from "lucide-react";
 import {
@@ -40,7 +43,7 @@ function PasswordField({
           type="button"
           disabled={disabled}
           onClick={() => setVisible(!visible)}
-          aria-label={(visible ? "Скрыть" : "Показать") + " «" + label + "»"}
+          aria-label={(visible ? accountText.hide : commonText.show) + " «" + label + "»"}
           aria-pressed={visible}
         >
           {visible ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -66,14 +69,11 @@ export function PasswordForm({
     const fields = new FormData(form);
     const current = String(fields.get("currentPassword"));
     const next = String(fields.get("newPassword"));
-    if (next.length < 8 || !next.trim())
-      return setError("Введите новый пароль длиной от 8 до 256 символов.");
-    if (next !== fields.get("repeatPassword")) return setError("Пароли не совпадают.");
+    if (next.length < 8 || !next.trim()) return setError(accountText.enterNewPassword8256);
+    if (next !== fields.get("repeatPassword")) return setError(accountText.passwordsDontMatch);
     if (current === next)
       return setError(
-        target
-          ? "Не используйте свой пароль для другого пользователя."
-          : "Новый пароль должен отличаться от текущего."
+        target ? accountText.dontUseOwnPasswordAnother : accountText.newPasswordMustBeDifferent
       );
     onBusyChange(true);
     setError("");
@@ -85,10 +85,14 @@ export function PasswordForm({
       if (cause instanceof UserFacingRequestError) {
         if (cause.status === 401) return onUnauthorized();
         if (cause.status === 422)
-          return setError(target ? "Неверный пароль администратора." : "Неверный текущий пароль.");
-        if (cause.status === 404) return setError("Пользователь больше недоступен.");
+          return setError(
+            target
+              ? accountText.incorrectAdministratorPassword
+              : accountText.incorrectCurrentPassword
+          );
+        if (cause.status === 404) return setError(accountText.userNoLongerAvailable);
       }
-      setError(toUserErrorMessage(cause, "Не удалось изменить пароль."));
+      setError(toUserErrorMessage(cause, accountText.couldntChangeThePassword));
     } finally {
       onBusyChange(false);
     }
@@ -98,12 +102,15 @@ export function PasswordForm({
       {target && (
         <div>
           <button className="account-button" type="button" onClick={onBack} disabled={busy}>
-            <ArrowLeft size={16} />К пользователям
+            <ArrowLeft size={16} />
+            {accountText.backToUsers}
           </button>
         </div>
       )}
       <div className="account-intro">
-        <h3 className="account-section-title">{target ? "Сброс пароля" : "Смена пароля"}</h3>
+        <h3 className="account-section-title">
+          {target ? commonText.resetPassword : accountText.passwordChange}
+        </h3>
         {target && (
           <strong>
             {target.name} · {target.email}
@@ -111,30 +118,32 @@ export function PasswordForm({
         )}
         {!saved && (
           <p className="account-note">
-            {target
-              ? "Все сессии этого пользователя завершатся. Передайте новый пароль лично."
-              : "После смены пароля вы останетесь в этой сессии. На других устройствах потребуется войти заново."}
+            {target ? accountText.willEndAllSessionsUser : accountText.youllStaySignedHereAfter}
           </p>
         )}
       </div>
       {saved ? (
         <p className="account-success" role="status">
           {target
-            ? "Пароль изменён. Все сессии пользователя завершены."
-            : "Пароль изменён. Остальные сессии завершены."}
+            ? accountText.passwordChangedAllSessionsUser
+            : accountText.passwordChangedAllOtherSessions}
         </p>
       ) : (
         <>
           <PasswordField
             name="currentPassword"
-            label={target ? "Ваш пароль администратора" : "Текущий пароль"}
+            label={target ? accountText.yourAdministratorPassword : accountText.currentPassword}
             disabled={busy}
           />
           <div className="account-intro">
-            <PasswordField name="newPassword" label="Новый пароль" disabled={busy} />
-            <p className="account-note">От 8 до 256 символов</p>
+            <PasswordField name="newPassword" label={accountText.newPassword} disabled={busy} />
+            <p className="account-note">{accountText.value8To256Characters}</p>
           </div>
-          <PasswordField name="repeatPassword" label="Повторите новый пароль" disabled={busy} />
+          <PasswordField
+            name="repeatPassword"
+            label={accountText.confirmNewPassword}
+            disabled={busy}
+          />
           {error && (
             <p role="alert" className="account-error">
               {error}
@@ -146,7 +155,11 @@ export function PasswordForm({
               disabled={busy}
               type="submit"
             >
-              {busy ? "Сохраняем…" : target ? "Сбросить пароль" : "Сменить пароль"}
+              {busy
+                ? commonText.saving
+                : target
+                  ? accountText.resetPassword
+                  : accountText.changePassword}
             </button>
           </div>
         </>
@@ -168,23 +181,22 @@ export function AccountUsers(props: ProfileActions) {
     <section className="account-panel">
       <div className="account-intro">
         <h3 className="account-section-title">
-          Пользователи TestHistory{items && " (" + items.length + ")"}
+          {accountText.testhistoryUsers}
+          {items && " (" + items.length + ")"}
         </h3>
-        <p className="account-note">
-          Здесь администратор может сбросить пароль другой активной учётной записи.
-        </p>
+        <p className="account-note">{accountText.administratorsCanResetPasswordAnother}</p>
       </div>
       {!items ? (
         placeholder
       ) : !items.length ? (
-        <p className="account-note">Других активных пользователей нет.</p>
+        <p className="account-note">{accountText.noOtherActiveUsers}</p>
       ) : (
         <>
           <label className="account-field">
-            Поиск по имени или почте
+            {accountText.searchByNameOrEmail}
             <input type="search" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
           </label>
-          {filtered?.length === 0 && <p role="status">Ничего не найдено</p>}
+          {filtered?.length === 0 && <p role="status">{accountText.noResultsFound}</p>}
           {filtered?.map((user) => (
             <div key={user.id} className="account-row">
               <div className="account-intro">
@@ -192,7 +204,7 @@ export function AccountUsers(props: ProfileActions) {
                 <span className="account-note">{user.email}</span>
               </div>
               <button className="account-button" type="button" onClick={() => setSelected(user)}>
-                Сбросить пароль
+                {accountText.resetPassword}
               </button>
             </div>
           ))}
@@ -202,7 +214,7 @@ export function AccountUsers(props: ProfileActions) {
   );
 }
 
-const formatDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });
+const formatDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 function sessionDate(value: string) {
   return formatDate.format(new Date(value));
 }
@@ -222,15 +234,15 @@ export function SessionList({ busy, onBusyChange, onUnauthorized }: ProfileActio
       if (all || confirm.current) return onUnauthorized();
       setItems((list) => list?.filter((s) => s.id !== confirm.id));
       setConfirm(undefined);
-      setMessage("Сессия завершена.");
+      setMessage(accountText.sessionEnded);
     } catch (cause) {
       if (cause instanceof UserFacingRequestError && cause.status === 401) return onUnauthorized();
       if (cause instanceof UserFacingRequestError && cause.status === 404 && confirm !== "all") {
         setItems((list) => list?.filter((s) => s.id !== confirm.id));
         setConfirm(undefined);
-        return setMessage("Сессия уже завершена.");
+        return setMessage(accountText.sessionAlreadyEnded);
       }
-      setError(toUserErrorMessage(cause, "Не удалось завершить сессию."));
+      setError(toUserErrorMessage(cause, accountText.couldntEndTheSession));
     } finally {
       onBusyChange(false);
     }
@@ -239,9 +251,10 @@ export function SessionList({ busy, onBusyChange, onUnauthorized }: ProfileActio
     <section className="account-panel">
       <div className="account-intro">
         <h3 className="account-section-title">
-          Активные сессии{items && " (" + items.length + ")"}
+          {accountText.activeSessions}
+          {items && " (" + items.length + ")"}
         </h3>
-        <p className="account-note">Завершение сессий не отзывает API-токены.</p>
+        <p className="account-note">{accountText.endingSessionsDoesntRevokeApi}</p>
       </div>
       {!items ? (
         placeholder
@@ -249,10 +262,10 @@ export function SessionList({ busy, onBusyChange, onUnauthorized }: ProfileActio
         <div className="account-panel">
           <strong>
             {confirm === "all"
-              ? "Выйти на всех устройствах, включая это?"
+              ? accountText.confirmSignOutEverywhere
               : confirm.current
-                ? "Завершить текущую сессию?"
-                : "Завершить сессию от " + sessionDate(confirm.createdAt) + "?"}
+                ? accountText.endTheCurrentSession
+                : accountText.endSessionStartedOn + " " + sessionDate(confirm.createdAt) + "?"}
           </strong>
           {error && (
             <p className="account-error" role="alert">
@@ -269,7 +282,7 @@ export function SessionList({ busy, onBusyChange, onUnauthorized }: ProfileActio
                 setError("");
               }}
             >
-              Отмена
+              {commonText.cancel}
             </button>
             <button
               className="account-button danger"
@@ -277,7 +290,7 @@ export function SessionList({ busy, onBusyChange, onUnauthorized }: ProfileActio
               disabled={busy}
               onClick={() => void revoke()}
             >
-              {confirm === "all" ? "Выйти везде" : "Завершить сессию"}
+              {confirm === "all" ? accountText.signOutEverywhere : accountText.endSession}
             </button>
           </div>
         </div>
@@ -290,7 +303,7 @@ export function SessionList({ busy, onBusyChange, onUnauthorized }: ProfileActio
               onClick={() => setConfirm("all")}
             >
               <LogOut size={16} />
-              Выйти со всех устройств
+              {accountText.signOutOnAllDevices}
             </button>
           </div>
           {message && (
@@ -303,17 +316,21 @@ export function SessionList({ busy, onBusyChange, onUnauthorized }: ProfileActio
               <div className="account-intro">
                 <strong className="account-session">
                   <Monitor size={16} />
-                  {item.current ? "Текущая сессия" : "Сессия " + item.id.slice(0, 8)}
+                  {item.current
+                    ? accountText.currentSession
+                    : accountText.session + " " + item.id.slice(0, 8)}
                 </strong>
-                <span className="account-note">Вход {sessionDate(item.createdAt)}</span>
+                <span className="account-note">
+                  {accountText.signInTab} {sessionDate(item.createdAt)}
+                </span>
                 <span className="account-note">
                   {item.lastUsedAt && !item.current
-                    ? "Активность " + sessionDate(item.lastUsedAt)
-                    : "Действует до " + sessionDate(item.expiresAt)}
+                    ? accountText.activity + " " + sessionDate(item.lastUsedAt)
+                    : accountText.expires + " " + sessionDate(item.expiresAt)}
                 </span>
               </div>
               <button className="account-button" type="button" onClick={() => setConfirm(item)}>
-                {item.current ? "Выйти" : "Завершить"}
+                {item.current ? accountText.signOut : commonText.finish}
               </button>
             </div>
           ))}

@@ -1,11 +1,13 @@
+import { statusText } from "../i18n/statusText.js";
+import { commonText } from "../i18n/commonText.js";
+import { launchCommonText } from "../i18n/launchCommonText.js";
+import { resultText } from "../i18n/resultText.js";
+import { formatStatus } from "../resultStatus.js";
+import { isResultQuarantined } from "../resultQuarantine.js";
 import type { TestResult } from "../m1Workspace.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
-import {
-  formatSeverity,
-  formatStatus,
-  isExternalUrl,
-  uniqueStrings
-} from "./LaunchesReferenceFormatters.js";
+import { isExternalUrl, uniqueStrings } from "../resultFormatters.js";
+import { formatSeverity } from "./LaunchesReferenceFormatters.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
 import { getResultDefectReferences } from "./ResultDefectReferences.js";
 import { getQuarantineMeta, getQuarantineTitle } from "./LaunchesReferenceModel.js";
@@ -16,14 +18,14 @@ export function ResultQuarantineTab({ result }: { result: TestResult }) {
   return (
     <div className="launches-reference-result-tab-panel">
       <section>
-        <h4>Карантин</h4>
-        {result.muted || result.defectMute ? (
+        <h4>{statusText.quarantine.label}</h4>
+        {isResultQuarantined(result) ? (
           <div className="launches-reference-quarantine">
             <strong>{quarantineTitle}</strong>
             <span>{quarantineMeta}</span>
           </div>
         ) : (
-          <p className="launches-reference-muted">Карантинные правила не применяются.</p>
+          <p className="launches-reference-muted">{commonText.noQuarantineRulesApply}</p>
         )}
       </section>
     </div>
@@ -40,7 +42,7 @@ export function ResultFieldsTab({
   return (
     <div className="launches-reference-result-tab-panel">
       <section>
-        <h4>Поля и связи</h4>
+        <h4>{commonText.fieldsAndLinks}</h4>
         <ResultAttributes integrationProviders={integrationProviders} result={result} />
       </section>
     </div>
@@ -65,7 +67,9 @@ function ResultAttributes({
   const references = getResultDefectReferences(result, integrationProviders);
   const internalDefects = references.filter((reference) => reference.kind === "internal");
   const issues = references.filter((reference) => reference.kind === "issue");
-  const archivedDefects = (result.defectHistory ?? []).map((defect) => `${defect.id} (история)`);
+  const archivedDefects = (result.defectHistory ?? []).map((defect) =>
+    launchCommonText.history(defect.id)
+  );
   const hasValues =
     parameters.length > 0 ||
     tags.length > 0 ||
@@ -77,10 +81,10 @@ function ResultAttributes({
   return (
     <div className="launches-reference-attributes">
       <div className="launches-reference-fields-group">
-        <h5>Данные результата</h5>
+        <h5>{resultText.resultDetails}</h5>
         <dl>
           <div>
-            <dt>ID результата</dt>
+            <dt>{resultText.resultId}</dt>
             <dd>{result.id}</dd>
           </div>
           {result.allureId && result.allureId !== result.id ? (
@@ -90,33 +94,33 @@ function ResultAttributes({
             </div>
           ) : null}
           <div>
-            <dt>Статус</dt>
+            <dt>{commonText.status}</dt>
             <dd>{formatStatus(result.status)}</dd>
           </div>
           <div>
-            <dt>Длительность</dt>
+            <dt>{commonText.duration}</dt>
             <dd>{formatResultDuration(result.duration)}</dd>
           </div>
           <div>
-            <dt>Слой</dt>
+            <dt>{commonText.layer}</dt>
             <dd>{result.layer}</dd>
           </div>
           <div>
-            <dt>Серьезность</dt>
+            <dt>{resultText.severity}</dt>
             <dd>{formatSeverity(result.severity)}</dd>
           </div>
           <div>
-            <dt>Владелец</dt>
-            <dd>{result.owner === "Unassigned" ? "Не назначен" : result.owner}</dd>
+            <dt>{commonText.owner}</dt>
+            <dd>{result.owner === "Unassigned" ? commonText.unassigned : result.owner}</dd>
           </div>
         </dl>
       </div>
       {!hasValues ? (
-        <p className="launches-reference-muted">Дополнительные поля и связи не заданы.</p>
+        <p className="launches-reference-muted">{resultText.noAdditionalFieldsOrLinks}</p>
       ) : null}
       {parameters.length > 0 ? (
         <div className="launches-reference-fields-group">
-          <h5>Параметры</h5>
+          <h5>{commonText.parameters}</h5>
           <dl>
             {parameters.map((parameter) => (
               <div key={parameter.name}>
@@ -127,15 +131,18 @@ function ResultAttributes({
           </dl>
         </div>
       ) : null}
-      <ResultAttributeValues title="Метки" values={tags} />
-      <ResultAttributeValues title="Ключи теста" values={testKeys} />
-      <ResultAttributeValues title="Ссылки" values={links} links />
+      <ResultAttributeValues title={commonText.labels} values={tags} />
+      <ResultAttributeValues title={commonText.testKeys} values={testKeys} />
+      <ResultAttributeValues title={commonText.links} values={links} links />
       <ResultAttributeValues
-        title="Внутренние дефекты"
+        title={resultText.internalDefects}
         values={internalDefects.map(toAttributeValue)}
       />
-      <ResultAttributeValues title="Задачи из баг-трекера" values={issues.map(toAttributeValue)} />
-      <ResultAttributeValues title="История связей" values={archivedDefects} />
+      <ResultAttributeValues
+        title={resultText.issuesFromBugTracker}
+        values={issues.map(toAttributeValue)}
+      />
+      <ResultAttributeValues title={resultText.linkHistory} values={archivedDefects} />
     </div>
   );
 }

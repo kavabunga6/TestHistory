@@ -1,3 +1,4 @@
+import { dashboardText } from "../i18n/dashboardText.js";
 import type {
   LaunchDashboardAggregateReadModel,
   LaunchDashboardAggregateRequest
@@ -14,7 +15,7 @@ export async function loadLaunchDashboardAggregate(
   signal: AbortSignal
 ): Promise<LaunchDashboardAggregateReadModel> {
   if (widgets.length === 0) {
-    throw new Error("Нет виджетов для расчёта.");
+    throw new Error(dashboardText.noWidgetsToCalculate);
   }
 
   const batches: LaunchDashboardAggregateReadModel[] = [];
@@ -37,7 +38,7 @@ export async function loadLaunchDashboardAggregate(
       (batch) => batch.projectId !== first.projectId || batch.totalResults !== first.totalResults
     )
   ) {
-    throw new Error("Запуск изменился во время расчёта виджетов. Обновите дашборд.");
+    throw new Error(dashboardText.launchChangedWhileWidgetsWere);
   }
   return {
     ...first,
@@ -89,7 +90,7 @@ async function loadAggregateBatch(
       );
     })
   ) {
-    throw new Error("Сервер вернул неполную сводку дашборда.");
+    throw new Error(dashboardText.serverReturnedIncompleteDashboardSummary);
   }
 
   return aggregate;

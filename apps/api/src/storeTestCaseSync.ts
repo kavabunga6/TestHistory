@@ -1,4 +1,8 @@
-import { createEmptyCounters, getTestCaseIdentity } from "@testhistory/domain";
+import {
+  createEmptyCounters,
+  getTestCaseIdentity,
+  type TestHistoryRepositories
+} from "@testhistory/domain";
 import type {
   AppStore,
   Launch,
@@ -15,27 +19,23 @@ import {
 } from "./storeMappers.js";
 
 export async function persistClosedLaunch(
-  store: AppStore,
+  repositories: TestHistoryRepositories,
   launch: Launch,
+  cases: Map<string, TestCaseRecord>,
   session?: UploadSession
 ) {
-  if (store.driver !== "postgres") return;
-  await store.transaction(async (repositories) => {
-    if (session) await repositories.uploadSessions.save(toPersistentUploadSession(session));
-    await repositories.launches.save(toPersistentLaunch(launch));
-    // Closing a launch must not rewrite unrelated cases or concurrent manual edits.
-    const identities = new Set(launch.results.map(getTestCaseIdentity));
-    for (const id of identities) {
-      const testCase = store.testCases.get(id);
-      if (!testCase || testCase.manual || testCase.projectId !== launch.projectId) continue;
-      await repositories.testCases.save(toPersistentTestCase(testCase));
-      await repositories.testCaseHistory.saveMany(
-        testCase.historyVersions
-          .filter((history) => history.launchId === launch.id)
-          .map((history) => toPersistentTestCaseHistory(testCase.id, testCase.projectId, history))
-      );
-    }
-  });
+  if (session) await repositories.uploadSessions.save(toPersistentUploadSession(session));
+  await repositories.launches.save(toPersistentLaunch(launch));
+  // Save just the staged cases, in a consistent order across concurrent launches.
+  for (const id of [...cases.keys()].sort()) {
+    const testCase = cases.get(id)!;
+    await repositories.testCases.save(toPersistentTestCase(testCase));
+    await repositories.testCaseHistory.saveMany(
+      testCase.historyVersions
+        .filter((history) => history.launchId === launch.id)
+        .map((history) => toPersistentTestCaseHistory(testCase.id, testCase.projectId, history))
+    );
+  }
 }
 
 export function defaultUploadFieldPolicy(): Record<UploadFieldName, UploadPolicySource> {

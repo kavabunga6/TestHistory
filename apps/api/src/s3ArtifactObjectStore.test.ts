@@ -170,4 +170,26 @@ describe("S3 artifact object store", () => {
     );
     expect(send).not.toHaveBeenCalled();
   });
+
+  it("uses the actual size and requires deletion receipts for each key", async () => {
+    const send = vi.fn(async (command: object, options: { abortSignal: AbortSignal }) => {
+      expect(options.abortSignal).toBeInstanceOf(AbortSignal);
+      if (command instanceof HeadObjectCommand) {
+        return {
+          ContentLength: 3,
+          Metadata: { originalbytes: "5", storedbytes: "5", sha256: "hash", compression: "none" }
+        };
+      }
+      if (command instanceof DeleteObjectsCommand) return { Deleted: [{ Key: "root/a" }] };
+      throw new Error("Unexpected command");
+    });
+    const store = createS3ArtifactObjectStore({
+      bucket: "evidence",
+      prefix: "root",
+      client: { send } as unknown as Pick<S3Client, "send">
+    });
+    const keys = ["a", "b"] as ArtifactStorageKey[];
+    expect(await store.headObject(keys[0]!)).toMatchObject({ storedBytes: 3 });
+    await expect(store.deleteObjects(keys)).rejects.toThrow("did not confirm deletion");
+  });
 });
