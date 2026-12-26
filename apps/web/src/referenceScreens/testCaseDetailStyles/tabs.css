@@ -1,0 +1,145 @@
+.tc-detail-reference-tabs {
+  --tab-inset: 12px;
+  --tab-gutter: calc(var(--case-padding) - var(--tab-inset));
+  display: flex;
+  min-width: 0;
+  min-height: calc(44px + var(--th-font-heading-delta));
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-padding-inline: var(--tab-gutter);
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--case-line);
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+  background: #ffffff;
+  box-shadow: var(--case-shadow);
+  scrollbar-width: none;
+}
+
+.tc-detail-reference-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* Keep the edge fades inside the header gutters, clear of the first and last labels. */
+.tc-detail-reference-tabs::before,
+.tc-detail-reference-tabs::after {
+  content: "";
+  position: sticky;
+  z-index: 1;
+  flex: 0 0 var(--case-padding);
+  pointer-events: none;
+}
+
+.tc-detail-reference-tabs::before {
+  left: 0;
+  margin-right: calc(-1 * var(--tab-inset));
+  background: linear-gradient(to right, white 15%, transparent);
+}
+
+.tc-detail-reference-tabs::after {
+  right: 0;
+  margin-left: calc(-1 * var(--tab-inset));
+  background: linear-gradient(to left, white 15%, transparent);
+}
+
+.tc-detail-reference-tabs button + button {
+  margin-inline-start: 4px;
+}
+
+.tc-detail-reference-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 7px;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--tab-gutter));
+  min-height: max(44px, 46px + var(--th-font-heading-delta));
+  padding: 8px var(--tab-inset);
+  border: 0;
+  background: transparent;
+  color: #50617d;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+html[data-testhistory-typography="enabled"]
+  body
+  .tc-detail-reference-screen
+  .tc-detail-reference-tabs
+  button {
+  font-size: var(--th-font-body) !important;
+}
+
+.tc-detail-reference-tabs button svg {
+  flex: none;
+}
+
+.tc-detail-reference-tabs button.active {
+  color: #234fd0;
+}
+
+.tc-detail-reference-tabs button.active::after {
+  position: absolute;
+  inset-inline: var(--tab-inset);
+  inset-block-end: 0;
+  content: "";
+  border-top: 3px solid var(--th-accent);
+  border-radius: 3px 3px 0 0;
+}
+
+.tc-detail-reference-tabs button:focus-visible {
+  outline: 2px solid var(--th-accent);
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+
+.tc-detail-reference-tabs button:enabled:not(.active):hover {
+  color: #234fd0;
+  background: #f5f8ff;
+}
+
+.tc-detail-reference-tabs button:disabled {
+  color: #8492a8;
+  cursor: default;
+}
+
+.tc-detail-reference-tabs button span {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: max(20px, 1.5em);
+  min-height: max(20px, 1.5em);
+  border-radius: 999px;
+  padding-inline: 6px;
+  background: #eef2f7;
+  color: #4a5e79;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.tc-detail-reference-tabs button.active span {
+  background: #e6edff;
+  color: inherit;
+}
+
+@container tc-case-details (max-width: max(760px, 74em)) {
+  .tc-detail-reference-tabs {
+    --tab-inset: 8px;
+  }
+
+  .tc-detail-reference-tabs button + button {
+    margin-inline-start: 2px;
+  }
+
+  .tc-detail-reference-tabs button svg {
+    display: none;
+  }
+}

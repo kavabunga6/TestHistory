@@ -93,10 +93,6 @@
     z-index: 5;
   }
 
-  .tc-detail-reference-tabs button {
-    min-height: calc(44px + var(--th-font-heading-delta));
-  }
-
   .tc-detail-reference-tab-panel {
     max-height: none;
     overflow: visible;
@@ -113,11 +109,11 @@
 
   .tc-detail-reference-overview-main section > h3 {
     border-bottom: 0;
-    scroll-margin-top: 60px;
   }
 
+  .tc-detail-reference-overview-main section > h3,
   .tc-detail-reference-scenario-heading h3 {
-    scroll-margin-top: 60px;
+    scroll-margin-top: calc(var(--case-tabs-height, 48px) + 12px);
   }
 
   .tc-detail-reference-parameter-list div {
@@ -296,5 +292,21 @@
 
   .tc-detail-reference-step-attachment-row em {
     display: none;
+  }
+}
+
+@container tc-case-details (max-width: 20em) {
+  .tc-detail-reference-step-line {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .tc-detail-reference-step-line > .tc-detail-reference-status-mark {
+    margin-inline-end: auto;
+  }
+
+  .tc-detail-reference-step-copy {
+    order: 1;
+    flex-basis: 100%;
   }
 }

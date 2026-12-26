@@ -16,6 +16,32 @@ afterEach(() => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: desktopWidth });
 });
 
+it("redirects an unavailable quarantine link to the overview for a case without runs", () => {
+  const result = { ...demoM1Workspace.results[0]!, totalResults: 0 };
+  const onOpenTab = vi.fn();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    act(() =>
+      root.render(
+        <TestCaseDetailReferenceScreen
+          results={[result]}
+          selectedId={result.id}
+          routeTab="quarantine"
+          onOpenTab={onOpenTab}
+          onSelect={vi.fn()}
+        />
+      )
+    );
+    const tabs = container.querySelector(".tc-detail-reference-tabs")!;
+    expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe("Обзор");
+    expect(tabs.textContent).not.toContain("Карантин");
+    expect(onOpenTab).toHaveBeenCalledExactlyOnceWith("overview");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 it.each([390, 1440])(
   "opens a standalone case at %i px and restores the list on return",
   (width) => {

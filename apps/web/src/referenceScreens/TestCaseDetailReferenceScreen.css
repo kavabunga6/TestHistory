@@ -1,5 +1,6 @@
 @import "./testCaseDetailStyles/catalog.css";
 @import "./testCaseDetailStyles/headerAndNavigation.css";
+@import "./testCaseDetailStyles/tabs.css";
 @import "./testCaseDetailStyles/overview.css";
 @import "./testCaseDetailStyles/stepsAndAttachments.css";
 @import "./testCaseDetailStyles/fieldsAndRelations.css";

@@ -2,7 +2,6 @@ import { statusText } from "../i18n/statusText.js";
 import { caseCommonText } from "../i18n/caseCommonText.js";
 import { caseText } from "../i18n/caseText.js";
 import { commonText } from "../i18n/commonText.js";
-import { locale } from "../i18n/language.js";
 import {
   ChevronDown,
   ChevronRight,
@@ -15,11 +14,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiState } from "../api.js";
 import type { TestResult } from "../m1Workspace.js";
 import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
-import { uniqueStrings } from "../resultFormatters.js";
-import { collapseHistoryToFinalRunResults, getCurrentRunRetryCount } from "../resultHistory.js";
+import { collapseHistoryToFinalRunResults } from "../resultHistory.js";
 import { isResultQuarantined } from "../resultQuarantine.js";
 import { formatStatus } from "../resultStatus.js";
 import { testCaseDetailTabs, type TestCaseDetailTab as DetailTab } from "../workspaceRouting.js";
+import { CaseDetailTabs } from "./CaseDetailTabs.js";
 import { CaseFileList } from "./CaseFiles.js";
 import type { useCaseManagement } from "./CaseManagement.js";
 import { AttachmentsTab } from "./CaseResultAttachments.js";
@@ -40,24 +39,10 @@ import {
   type OpenCase
 } from "./CaseSpecification.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
-import { collectAttachments, getTestCaseState } from "./TestCaseDetailReferenceUtils.js";
+import { getTestCaseState } from "./TestCaseDetailReferenceUtils.js";
 import { TestCaseDefectsTab, TestCaseQuarantineTab } from "./TestCaseDetailRelationsTabs.js";
 import { TestCaseMetadataSections } from "./TestCaseMetadataSections.js";
 import { useMobileWidth } from "./useMobileDetailNavigation.js";
-
-const tabCounts: Partial<Record<DetailTab, (result: TestResult) => number>> = {
-  history: (result) =>
-    collapseHistoryToFinalRunResults(result.historyPoints ?? []).length || result.history.length,
-  retries: getCurrentRunRetryCount,
-  attachments: (result) => collectAttachments(result).length + (result.caseFiles?.length ?? 0),
-  defects: (result) =>
-    uniqueStrings([result.defect, ...result.issues]).length + (result.defectHistory?.length ?? 0),
-  quarantine: (result) => (isResultQuarantined(result) ? 1 : 0)
-};
-
-function parseDetailTab(value: string | undefined): DetailTab {
-  return testCaseDetailTabs.find((tab) => tab.id === value)?.id ?? "overview";
-}
 
 export function TestCaseDetails({
   apiState,
@@ -82,14 +67,19 @@ export function TestCaseDetails({
   routeTab?: string | undefined;
   result: TestResult;
 }) {
-  const [activeTab, setActiveTab] = useState<DetailTab>(parseDetailTab(routeTab));
+  const hasCaseFiles = Boolean(result.caseFiles?.length);
+  const noResults = result.totalResults === 0;
+  const tabs = testCaseDetailTabs.filter((tab) => !noResults || !requiresRun(tab.id, hasCaseFiles));
+  const requestedTab = tabs.find((tab) => tab.id === routeTab)?.id ?? "overview";
+  const [activeTab, setActiveTab] = useState<DetailTab>(requestedTab);
   const [failureJump, setFailureJump] = useState(0);
-  const tabsRef = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [result.id]);
   const isQuarantined = isResultQuarantined(result);
+  const unavailableQuarantine =
+    (routeTab === "quarantine" || activeTab === "quarantine") && (noResults || !isQuarantined);
   const failedStep = findFirstFailedStep(result.steps);
   const failureTrace = failedStep?.step.trace ?? result.trace;
   const failureReason =
@@ -102,35 +92,21 @@ export function TestCaseDetails({
     .filter((point) => point.launchId.trim() !== "" && point.resultUuid.trim() !== "")
     .sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt))[0];
   const caseState = getTestCaseState(result);
-  const hasCaseFiles = Boolean(result.caseFiles?.length);
+
+  function openTab(tab: DetailTab) {
+    setActiveTab(tab);
+    onOpenTab?.(tab);
+  }
 
   useEffect(() => {
-    const requested = parseDetailTab(routeTab);
-    const unavailable = result.totalResults === 0 && requiresRun(requested, hasCaseFiles);
-    setActiveTab(unavailable ? "overview" : requested);
-  }, [result.id, result.totalResults, routeTab, hasCaseFiles]);
+    setActiveTab(requestedTab);
+  }, [result.id, requestedTab, noResults, hasCaseFiles]);
   useEffect(() => {
-    if (activeTab === "quarantine" && !isQuarantined) {
+    if (unavailableQuarantine) {
       setActiveTab("overview");
       onOpenTab?.("overview");
     }
-  }, [activeTab, isQuarantined, onOpenTab]);
-  useLayoutEffect(() => {
-    const tabs = tabsRef.current;
-    const active = tabs?.querySelector<HTMLElement>('button[aria-current="page"]');
-    if (!tabs || !active) return;
-
-    const center = () => {
-      const tabLeft = active.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
-      tabs.scrollLeft += tabLeft - (tabs.clientWidth - active.clientWidth) / 2;
-    };
-    center();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(center);
-    observer.observe(tabs);
-    observer.observe(active);
-    return () => observer.disconnect();
-  }, [activeTab, result.id]);
+  }, [unavailableQuarantine, onOpenTab]);
 
   return (
     <section className="tc-detail-reference-details" aria-label={caseText.selectedTestCaseDetails}>
@@ -153,7 +129,7 @@ export function TestCaseDetails({
               >
                 {caseState.label}
               </span>
-              {result.totalResults === 0 ? (
+              {noResults ? (
                 <span>{caseCommonText.noAutomatedTestLaunches}</span>
               ) : (
                 <span
@@ -183,8 +159,7 @@ export function TestCaseDetails({
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab("overview");
-                  onOpenTab?.("overview");
+                  openTab("overview");
                   setFailureJump((value) => value + 1);
                 }}
               >
@@ -238,42 +213,7 @@ export function TestCaseDetails({
         </div>
       </header>
 
-      <nav ref={tabsRef} className="tc-detail-reference-tabs" aria-label={caseText.testCaseTabs}>
-        {testCaseDetailTabs
-          .filter((tab) => result.totalResults !== 0 || !requiresRun(tab.id, hasCaseFiles))
-          .map((tab) => {
-            const count = tabCounts[tab.id]?.(result);
-            const disabled = tab.id === "quarantine" && !isQuarantined;
-
-            return (
-              <button
-                className={activeTab === tab.id && !disabled ? "active" : ""}
-                disabled={disabled}
-                title={
-                  disabled
-                    ? result.latestResultUnavailable
-                      ? caseText.cannotCheckWhetherLatestResult
-                      : caseText.latestResultNotQuarantine
-                    : undefined
-                }
-                key={tab.id}
-                type="button"
-                aria-current={activeTab === tab.id && !disabled ? "page" : undefined}
-                onClick={() => {
-                  if (!disabled) {
-                    setActiveTab(tab.id);
-                    onOpenTab?.(tab.id);
-                  }
-                }}
-              >
-                {tab.label}
-                {count !== undefined && count > 0 ? (
-                  <span className="typography-role-meta">{count.toLocaleString(locale)}</span>
-                ) : null}
-              </button>
-            );
-          })}
-      </nav>
+      <CaseDetailTabs activeTab={activeTab} onSelect={openTab} result={result} tabs={tabs} />
 
       {activeTab === "overview" ? (
         <OverviewTab
@@ -288,10 +228,7 @@ export function TestCaseDetails({
               ? () => manage({ mode: "edit", result })
               : undefined
           }
-          onHistory={() => {
-            setActiveTab("history");
-            onOpenTab?.("history");
-          }}
+          onHistory={() => openTab("history")}
           failureJump={failureJump}
           failurePath={failedStep?.path}
         />

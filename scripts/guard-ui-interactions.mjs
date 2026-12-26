@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChromiumWithFallback } from "./playwright-browser.mjs";
 import { checkCaseSearchDialogs, fixedBounds } from "./check-case-dialogs.mjs";
+import { checkCaseTabs } from "./check-case-tabs.mjs";
 import { checkDashboardPreferences } from "./guard-ui-interactions-dashboard.mjs";
 import { checkDefectDetails } from "./check-defect-details.mjs";
 import { checkProfile } from "./check-profile.mjs";
@@ -156,6 +157,7 @@ try {
   );
 
   await checkManualHistory(page, baseUrl);
+  await checkCaseTabs(page, baseUrl);
   await checkCaseEditor(page);
   await checkDashboardPreferences(page, baseUrl);
   await checkDefectDetails(page, baseUrl);

@@ -62,19 +62,8 @@
 html[data-testhistory-typography="enabled"]
   body
   .tc-detail-reference-screen
-  .tc-detail-reference-tabs
-  button {
-  font-size: var(--th-font-body) !important;
-}
-html[data-testhistory-typography="enabled"]
-  body
-  .tc-detail-reference-screen
   :is(.thql-search__chip, .tc-detail-reference-badges > span, .reference-result-id-copy code) {
   font-size: calc(var(--th-font-body) - 1px) !important;
-}
-.tc-detail-reference-tabs button.active span {
-  background: #fff;
-  color: #2c57d2;
 }
 .tc-detail-reference-side-rail
   .rail-section--chips

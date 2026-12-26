@@ -119,8 +119,7 @@
 
 .tc-detail-reference-folder-trigger,
 .tc-detail-reference-list-actions button,
-.tc-detail-reference-title-row button,
-.tc-detail-reference-tabs button {
+.tc-detail-reference-title-row button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -143,7 +142,6 @@
 
 .tc-detail-reference-list-actions button:disabled,
 .tc-detail-reference-title-row button:disabled,
-.tc-detail-reference-tabs button:disabled,
 .tc-detail-reference-row-more:disabled {
   cursor: default;
   opacity: 1;
@@ -152,7 +150,6 @@
 .tc-detail-reference-folder-trigger em,
 .tc-detail-reference-list-actions em,
 .tc-detail-reference-title-row em,
-.tc-detail-reference-tabs em,
 .tc-detail-reference-row-more em {
   border-radius: 999px;
   padding: 2px 5px;

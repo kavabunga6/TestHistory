@@ -361,18 +361,12 @@ describe("settings table readability contracts", () => {
       ".tc-detail-reference-side-rail",
       "position: static"
     );
-    const tabsBlock = extractExactCssBlock(styles, ".tc-detail-reference-tabs");
     const narrowTabsBlock = extractCssBlockContaining(
       styles,
-      ".tc-detail-reference-tabs",
+      ".tc-detail-reference-tabs {",
       "position: sticky"
     );
     const screenBlock = extractExactCssBlock(styles, ".tc-detail-reference-screen");
-    const tabButtonBlock = extractCssBlockContaining(
-      styles,
-      ".tc-detail-reference-tabs button",
-      "max-width:"
-    );
     const railValuesBlock = extractExactCssBlock(
       styles,
       ".tc-detail-reference-side-rail .tc-detail-reference-value-list"
@@ -410,14 +404,9 @@ describe("settings table readability contracts", () => {
     expect(screenBlock).toContain("height: 100%");
     expect(screenBlock).toContain("min-height: 0");
     expect(styles).not.toContain(".tc-detail-reference-splitter");
-    expect(tabsBlock).toContain("padding: 6px");
-    expect(tabsBlock).toContain("justify-content: space-between");
-    expect(tabButtonBlock).toContain("min-width: max-content");
-    expect(tabButtonBlock).toContain("white-space: nowrap");
     expect(narrowTabsBlock).toContain("position: sticky");
     expect(narrowTabsBlock).toMatch(/^\s*top:\s*0;/m);
     expect(styles).not.toContain("grid-template-rows: 420px auto");
-    expect(tabButtonBlock).toContain("max-width: 220px");
     expect(railBlock).toContain("position: static");
     expect(railBlock).toContain("height: 100%");
     expect(railBlock).toContain("align-content: start");
@@ -636,9 +625,12 @@ describe("settings table readability contracts", () => {
     expect(caseTabs).toContain("overflow-x: auto");
     expect(caseTabs).toContain("scrollbar-width: none");
     expect(caseTabs).toContain("min-height: calc(44px + var(--th-font-heading-delta))");
-    expect(
-      extractExactCssBlock(testCaseStyles, ".tc-detail-reference-tabs button.active")
-    ).toContain("background: #eaf0ff");
+    const indicator = extractExactCssBlock(
+      testCaseStyles,
+      ".tc-detail-reference-tabs button.active::after"
+    );
+    expect(indicator).toContain("inset-inline: var(--tab-inset)");
+    expect(indicator).toContain("border-top: 3px solid var(--th-accent)");
 
     for (const [
       styles,
