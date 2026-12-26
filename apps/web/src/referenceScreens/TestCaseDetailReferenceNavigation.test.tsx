@@ -55,6 +55,50 @@ it("opens a result from the loaded history with its launch and test-case IDs", (
   }
 });
 
+it("requests a stored step image only when expanded and hides the failure on collapse", async () => {
+  const sample = demoM1Workspace.results[0]!;
+  const screenshot = { ...sample.attachments!.find((file) => file.mediaType === "image/png")! };
+  delete screenshot.previewUrl;
+  const result = {
+    ...sample,
+    steps: [
+      { name: "Screenshot", duration: "1ms", status: "passed" as const, attachments: [screenshot] }
+    ]
+  };
+  const fetchImage = vi.fn(async () => new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", fetchImage);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    act(() =>
+      root.render(<TestCaseDetailReferenceScreen results={[result]} selectedId={result.id} />)
+    );
+    const collapsed = container.querySelector<HTMLButtonElement>(
+      '[aria-expanded="false"] .tc-detail-reference-step-expander'
+    );
+    act(() => collapsed?.click());
+    const preview = container.querySelector<HTMLDetailsElement>(
+      ".tc-detail-reference-step-attachment-row details"
+    )!;
+    expect(preview.open).toBe(false);
+    expect(preview.querySelector('[role="status"]')).toBeNull();
+    expect(fetchImage).not.toHaveBeenCalled();
+    const toggle = (open: boolean) =>
+      act(async () => {
+        preview.open = open;
+        preview.dispatchEvent(new Event("toggle"));
+      });
+    await toggle(true);
+    expect(fetchImage).toHaveBeenCalledTimes(1);
+    expect(preview.querySelector('[role="alert"]')?.textContent).toContain("недоступен");
+    await toggle(false);
+    expect(preview.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it("opens a collapsed failure branch and focuses its failed step", () => {
   const result = {
     ...demoM1Workspace.results[0]!,

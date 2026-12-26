@@ -245,6 +245,7 @@ export function CaseFileList(scope: FileScope & { stepIndex?: number }) {
     >
       {!atStep && (
         <h3>
+          <Paperclip aria-hidden="true" size={17} />
           Файлы тест-кейса <span>{caseFiles.length}</span>
         </h3>
       )}

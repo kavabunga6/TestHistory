@@ -129,11 +129,12 @@
 }
 
 .project-settings__tabs {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
   min-width: 0;
   min-height: calc(42px + var(--th-font-heading-delta));
-  align-items: stretch;
-  gap: 4px;
+  gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -146,7 +147,6 @@
   display: none;
 }
 
-.project-settings__tabs button,
 .project-settings__button,
 .project-settings__icon-button {
   min-width: 0;
@@ -157,10 +157,11 @@
 .project-settings__tabs button {
   position: relative;
   display: inline-flex;
-  min-height: calc(36px + var(--th-font-heading-delta));
+  min-height: calc(40px + var(--th-font-heading-delta));
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
+  white-space: nowrap;
   border: 0;
   border-radius: 10px;
   padding: 0 12px;

@@ -383,7 +383,7 @@ describe("settings table readability contracts", () => {
     const narrowTabsBlock = extractCssBlockContaining(
       styles,
       ".tc-detail-reference-tabs",
-      "top: 0"
+      "position: sticky"
     );
     const screenBlock = extractExactCssBlock(styles, ".tc-detail-reference-screen");
     const tabButtonBlock = extractCssBlockContaining(
@@ -459,9 +459,12 @@ describe("settings table readability contracts", () => {
     expect(screenBlock).toContain("height: 100%");
     expect(screenBlock).toContain("min-height: 0");
     expect(styles).not.toContain(".tc-detail-reference-splitter");
-    expect(tabsBlock).toContain("padding: 0 24px");
+    expect(tabsBlock).toContain("padding: 6px");
+    expect(tabsBlock).toContain("justify-content: space-between");
+    expect(tabButtonBlock).toContain("min-width: max-content");
+    expect(tabButtonBlock).toContain("white-space: nowrap");
     expect(narrowTabsBlock).toContain("position: sticky");
-    expect(narrowTabsBlock).toContain("top: 0");
+    expect(narrowTabsBlock).toMatch(/^\s*top:\s*0;/m);
     expect(styles).not.toContain("grid-template-rows: 420px auto");
     expect(tabButtonBlock).toContain("max-width: 220px");
     expect(railBlock).toContain("position: static");

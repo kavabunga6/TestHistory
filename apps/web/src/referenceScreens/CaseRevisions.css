@@ -1,6 +1,3 @@
-.case-detail-page .tc-detail-reference-tab-panel.case-revisions {
-  padding-inline: var(--case-gutter);
-}
 .case-revisions {
   container: revisions / inline-size;
   color: #182947;

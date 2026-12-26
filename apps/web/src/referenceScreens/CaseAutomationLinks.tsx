@@ -1,4 +1,4 @@
-import { ArrowUpRight, Star } from "lucide-react";
+import { ArrowUpRight, Link2, Star } from "lucide-react";
 import type { CaseAutomation } from "../m1WorkspaceTypes.js";
 import type { OpenCase } from "./CaseSpecification.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
@@ -15,6 +15,7 @@ export function CaseAutomationLinks({
   return (
     <section className="case-linked-automations">
       <h3>
+        <Link2 aria-hidden="true" size={17} />
         {items.length === 1 ? "Связанный автотест" : "Связанные автотесты (" + items.length + ")"}
       </h3>
       <div>

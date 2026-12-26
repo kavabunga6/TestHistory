@@ -2,11 +2,39 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 
-export async function checkSettingsCounters(page, width) {
+export async function checkSettingsHeader(page, width) {
   const activeTab = page.locator(".project-settings__tabs button[aria-current=page]");
   const picker = page.locator(".project-settings__mobile-tab-picker select");
-  if (await activeTab.isVisible()) {
+  const showTabs = await activeTab.isVisible();
+  const desktop = width === 1440;
+  if (desktop) assert.ok(showTabs, "Missing desktop settings tabs");
+  if (showTabs) {
     assert.equal(await activeTab.textContent(), "Интеграции");
+    const tabs = page.locator(".project-settings__tabs");
+    const aligned = await tabs.evaluate((bar, equalWidths) => {
+      const buttons = [...bar.querySelectorAll("button")];
+      const rects = buttons.map((el) => el.getBoundingClientRect());
+      const bounds = bar.getBoundingClientRect();
+      const style = getComputedStyle(bar);
+      const same = (a, b) => Math.abs(a - b) <= 1;
+      return (
+        same(rects[0].left, bounds.left + parseFloat(style.paddingLeft)) &&
+        same(rects.at(-1).right, bounds.right - parseFloat(style.paddingRight)) &&
+        rects.every((rect, i) => {
+          const icon = buttons[i].querySelector("svg").getBoundingClientRect();
+          const label = buttons[i].querySelector("span").getBoundingClientRect();
+          return (
+            (!equalWidths || same(rect.width, rects[0].width)) &&
+            same(rect.top, rects[0].top) &&
+            same(rect.bottom, rects[0].bottom) &&
+            same(icon.left - rect.left, rect.right - label.right) &&
+            same(icon.top + icon.height / 2, label.top + label.height / 2) &&
+            buttons[i].scrollWidth <= buttons[i].clientWidth + 1
+          );
+        })
+      );
+    }, desktop);
+    assert.ok(aligned, "Project tabs should fill the row with centered labels at " + width + "px");
   } else {
     await picker.waitFor();
     assert.equal(await picker.inputValue(), "integrations");

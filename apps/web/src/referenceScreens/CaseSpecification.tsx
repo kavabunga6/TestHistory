@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { formatSteps, type ClipboardStep } from "./caseStepClipboard.js";
-import { ArrowUpRight, Clock3, Layers, Link2, Square, UserRound } from "lucide-react";
+import {
+  ArrowUpRight,
+  ClipboardCheck,
+  Clock3,
+  Flag,
+  Layers,
+  Link2,
+  ListOrdered,
+  SlidersHorizontal,
+  Square,
+  UserRound
+} from "lucide-react";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
 import { CaseFileList } from "./CaseFiles.js";
 import { CaseAutomationLinks } from "./CaseAutomationLinks.js";
@@ -100,7 +111,10 @@ export function CaseSpecification({
     <>
       {result.precondition && (
         <section>
-          <h3>Предусловия</h3>
+          <h3>
+            <ClipboardCheck aria-hidden="true" size={17} />
+            Предусловия
+          </h3>
           <p>{result.precondition}</p>
         </section>
       )}
@@ -108,6 +122,7 @@ export function CaseSpecification({
         <section>
           <div className="tc-detail-reference-scenario-heading">
             <h3>
+              <ListOrdered aria-hidden="true" size={17} />
               {template === "text"
                 ? "Сценарий"
                 : template === "checklist"
@@ -162,7 +177,10 @@ export function CaseSpecification({
       )}
       {result.expectedResult && (
         <section>
-          <h3>Ожидаемый результат</h3>
+          <h3>
+            <Flag aria-hidden="true" size={17} />
+            Ожидаемый результат
+          </h3>
           <p>{result.expectedResult}</p>
         </section>
       )}
@@ -179,7 +197,10 @@ export function ParametersSection({ result }: { result: TestResult }) {
 
   return (
     <section>
-      <h3>Параметры</h3>
+      <h3>
+        <SlidersHorizontal aria-hidden="true" size={17} />
+        Параметры
+      </h3>
       <dl className="tc-detail-reference-parameter-list">
         {parameters.map((parameter) => (
           <div key={`${parameter.name}-${parameter.value}`}>
@@ -221,7 +242,10 @@ export function CaseLinks({
   if (!manual && !linked.length) return null;
   return (
     <section className="case-links">
-      <h3>{manual ? "Связанный автотест" : "Связанные тест-кейсы"}</h3>
+      <h3>
+        <Link2 aria-hidden="true" size={17} />
+        {manual ? "Связанный автотест" : "Связанные тест-кейсы"}
+      </h3>
       {linked.length > 0 ? (
         <div>
           {linked.map((item) => {

@@ -5,11 +5,13 @@
   ChevronRight,
   CircleAlert,
   FileText,
+  FolderOpen,
+  ListTree,
   Paperclip
 } from "lucide-react";
-import { StatusIcon } from "./LaunchesStatusIcon.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { canPreviewImage } from "../AttachmentImageSource.js";
 import {
   AttachmentDownloadButton,
   AttachmentPreview,
@@ -20,6 +22,7 @@ import type { IntegrationLinkProvider } from "../projectSettingsTypes.js";
 import { collapseHistoryToFinalRunResults, getCurrentRunRetryCount } from "../resultHistory.js";
 import { collectTerminalFailurePaths, shouldExpandScenarioStep } from "../scenarioStepTree.js";
 import { formatResultDuration } from "./LaunchesResultDuration.js";
+import { StatusIcon } from "./LaunchesStatusIcon.js";
 import {
   collectAttachments,
   filterResults,
@@ -465,7 +468,12 @@ function TestCaseDetails({
     <section className="tc-detail-reference-details" aria-label="Детали выбранного тест-кейса">
       <header className="tc-detail-reference-detail-header">
         <div className="tc-detail-reference-primary">
-          {result.suite ? <p title={result.suite}>{result.suite}</p> : null}
+          {result.suite ? (
+            <div className="case-suite">
+              <FolderOpen aria-hidden="true" size={16} />
+              <p title={result.suite}>{result.suite}</p>
+            </div>
+          ) : null}
           <div className="tc-detail-reference-heading-line">
             <h2 ref={heading} tabIndex={-1} className="typography-role-title">
               {result.name}
@@ -548,6 +556,7 @@ function TestCaseDetails({
                   onFilterByTag={onFilterByTag}
                   result={result}
                 />
+                <span className="case-fields-empty">Поля и связи не указаны</span>
               </div>
             </details>
           </div>
@@ -675,26 +684,34 @@ function OverviewTab({
   return (
     <div className={`tc-detail-reference-overview ${railCollapsed ? "is-wide" : ""}`}>
       <div className="tc-detail-reference-overview-main">
-        <CaseLinks result={result} onOpenCase={onOpenCase} onEdit={onEdit} />
-        <section>
-          <h3>Описание</h3>
-          <p className={!result.description ? "muted" : undefined}>
-            {result.description?.trim() || "Нет описания"}
-          </p>
-        </section>
+        <div className="case-overview-info">
+          <CaseLinks result={result} onOpenCase={onOpenCase} onEdit={onEdit} />
+          <section>
+            <h3>
+              <FileText aria-hidden="true" size={17} />
+              Описание
+            </h3>
+            <p className={!result.description ? "muted" : undefined}>
+              {result.description?.trim() || "Нет описания"}
+            </p>
+          </section>
 
-        <CaseSpecification result={result} projectId={projectId} />
-        <CaseFileList
-          projectId={projectId}
-          testCaseId={result.id}
-          caseFiles={result.caseFiles?.filter((file) => file.stepIndex === undefined)}
-        />
-        <ParametersSection result={result} />
+          <CaseSpecification result={result} projectId={projectId} />
+          <CaseFileList
+            projectId={projectId}
+            testCaseId={result.id}
+            caseFiles={result.caseFiles?.filter((file) => file.stepIndex === undefined)}
+          />
+          <ParametersSection result={result} />
+        </div>
 
         {result.totalResults !== 0 && (
-          <section>
+          <section className="case-scenario">
             <div className="tc-detail-reference-scenario-heading">
-              <h3>Сценарий из тестового результата</h3>
+              <h3>
+                <ListTree aria-hidden="true" size={18} />
+                Сценарий из тестового результата
+              </h3>
               <button
                 type="button"
                 aria-controls="tc-detail-reference-side-rail"
@@ -741,11 +758,13 @@ function OverviewTab({
       >
         <HistoryRail result={result} onOpenResult={onOpenResult} onHistory={onHistory} />
 
-        <TestCaseMetadataSections
-          integrationProviders={integrationProviders}
-          onFilterByTag={onFilterByTag}
-          result={result}
-        />
+        <div className="case-metadata">
+          <TestCaseMetadataSections
+            integrationProviders={integrationProviders}
+            onFilterByTag={onFilterByTag}
+            result={result}
+          />
+        </div>
       </aside>
     </div>
   );
@@ -933,6 +952,31 @@ function StepFailure({
   );
 }
 
+function CaseAttachmentControls({ attachment }: { attachment: ResultAttachment }) {
+  const [expanded, setExpanded] = useState(false);
+  const loadOnExpand = !attachment.previewUrl && canPreviewImage(attachment);
+  return (
+    <>
+      <AttachmentViewerButton attachment={attachment} compact />
+      <AttachmentDownloadButton attachment={attachment} compact />
+      {loadOnExpand ? (
+        <details
+          className="case-image-preview"
+          onToggle={(event) => setExpanded(event.currentTarget.open)}
+        >
+          <summary aria-label={`Предпросмотр изображения «${attachment.name}»`}>
+            <ChevronRight size={14} aria-hidden="true" />
+            Предпросмотр
+          </summary>
+          {expanded && <AttachmentPreview attachment={attachment} loadRemote />}
+        </details>
+      ) : (
+        <AttachmentPreview attachment={attachment} />
+      )}
+    </>
+  );
+}
+
 function StepAttachmentRow({ attachment }: { attachment: ResultAttachment }) {
   return (
     <div className="tc-detail-reference-step-attachment-row">
@@ -942,9 +986,7 @@ function StepAttachmentRow({ attachment }: { attachment: ResultAttachment }) {
         <small>{attachment.mediaType}</small>
       </span>
       <em>{attachment.size}</em>
-      <AttachmentViewerButton attachment={attachment} compact />
-      <AttachmentDownloadButton attachment={attachment} compact />
-      <AttachmentPreview attachment={attachment} />
+      <CaseAttachmentControls attachment={attachment} />
     </div>
   );
 }
@@ -966,9 +1008,7 @@ function AttachmentRow({
         </small>
       </span>
       <em>{attachment.retained ? "сохранено" : "очистка"}</em>
-      <AttachmentViewerButton attachment={attachment} compact />
-      <AttachmentDownloadButton attachment={attachment} compact />
-      <AttachmentPreview attachment={attachment} />
+      <CaseAttachmentControls attachment={attachment} />
     </article>
   );
 }

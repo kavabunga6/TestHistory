@@ -6,14 +6,20 @@
   height: 100%;
 }
 .tc-detail-reference-screen.case-detail-page {
-  --case-gutter: clamp(16px, 2.8vw, 64px);
+  --case-gutter: clamp(12px, 1.6vw, 36px);
+  --case-gap: clamp(12px, 1.15vw, 20px);
+  --case-padding: clamp(14px, 1.3vw, 22px);
+  --case-line: #dce5f1;
+  --case-shadow: 0 2px 6px rgb(22 46 95 / 4%);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  background: white;
+  background: #f3f6fb;
   container: case-page / inline-size;
 }
 .case-detail-page .tc-detail-reference-details {
+  padding: var(--case-gap) var(--case-gutter) 0;
+  background: transparent;
   border-radius: 0;
   box-shadow: none;
   overflow-y: auto;
@@ -26,9 +32,9 @@
   align-items: center;
   margin: 0;
   padding: 10px var(--case-gutter);
-  background: #f8faff;
+  background: white;
   border: 0;
-  border-bottom: 1px solid #e6ecf5;
+  border-bottom: 1px solid var(--case-line);
 }
 .case-page-origin {
   grid-area: origin;
@@ -117,13 +123,21 @@
 .case-detail-page .tc-detail-reference-detail-header h2:focus {
   outline: none;
 }
-.case-detail-page
-  :is(
-    .tc-detail-reference-detail-header,
-    .tc-detail-reference-tabs,
-    .tc-detail-reference-overview
-  ) {
-  padding-inline: var(--case-gutter);
+.case-detail-page .tc-detail-reference-detail-header {
+  min-width: 0;
+  border: 1px solid var(--case-line);
+  border-radius: 16px 16px 0 0;
+  padding: var(--case-padding);
+}
+.case-suite {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.case-suite svg {
+  color: #64799d;
+  flex: none;
 }
 .case-detail-page .tc-detail-reference-heading-line {
   display: flex;
@@ -135,11 +149,51 @@
   gap: 12px;
   justify-items: center;
 }
-@container case-page (min-width: 981px) {
-  .case-detail-page .tc-detail-reference-overview:not(.is-wide) {
-    grid-template-columns: minmax(0, 1fr) clamp(300px, 28%, 420px);
-    gap: var(--case-gutter);
-  }
+.case-detail-page .tc-detail-reference-overview-main > *,
+.case-detail-page .tc-detail-reference-tab-panel,
+.case-detail-page .tc-detail-reference-side-rail > * {
+  min-width: 0;
+  border: 1px solid var(--case-line);
+  background: white;
+  border-radius: 16px;
+  box-shadow: var(--case-shadow);
+}
+.case-detail-page .tc-detail-reference-tab-panel > section {
+  padding: 0;
+}
+.case-detail-page .tc-detail-reference-tab-panel > section + section {
+  margin-top: var(--case-padding);
+  padding-top: var(--case-padding);
+  border-top: 1px solid var(--case-line);
+}
+.case-overview-info > section {
+  padding: var(--case-padding);
+  background: transparent;
+}
+.tc-detail-reference-overview-main > section.case-scenario {
+  padding: var(--case-padding);
+}
+.case-overview-info > section + section {
+  border-top: 1px solid #e6ecf5;
+}
+.tc-detail-reference-overview h3:has(> svg) {
+  gap: 9px;
+}
+.tc-detail-reference-overview h3 > svg {
+  flex: none;
+  color: var(--th-accent);
+}
+.case-metadata {
+  padding-inline: 16px;
+}
+.case-metadata > .tc-detail-reference-rail-card {
+  padding-block: 14px;
+}
+.case-metadata > .tc-detail-reference-rail-card:has(> .is-empty) {
+  padding-block: 9px;
+}
+.case-metadata > .tc-detail-reference-rail-card + .tc-detail-reference-rail-card {
+  border-top: 1px solid #e9eef6;
 }
 @container case-page (max-width: 1110px) {
   .case-detail-page .case-page-bar {

@@ -659,9 +659,6 @@
   align-items: center;
   flex-wrap: wrap;
 }
-.case-result-controls:has(details[open]) {
-  flex-basis: 100%;
-}
 
 .tc-detail-reference-open-latest {
   width: fit-content;
@@ -724,11 +721,35 @@
   transform: rotate(180deg);
 }
 
+/* Keep the summary next to the result button when the fields fill the next row. */
+.tc-detail-reference-quick-fields[open] {
+  display: contents;
+}
+
+.tc-detail-reference-quick-fields[open]::details-content {
+  display: contents;
+}
+
 .tc-detail-reference-quick-fields-grid {
   display: grid;
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  min-width: 0;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px 12px;
-  margin-top: 10px;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 12px;
+  background: #f5f8fc;
+  border-radius: 10px;
+}
+
+.case-fields-empty {
+  color: #526785;
+}
+
+.tc-detail-reference-rail-card + .case-fields-empty {
+  display: none;
 }
 
 .tc-detail-reference-mobile-allure-id {
@@ -855,21 +876,35 @@
 
 .tc-detail-reference-tabs {
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
+  justify-content: space-between;
+  min-width: 0;
   min-height: calc(44px + var(--th-font-heading-delta));
   gap: 5px;
   overflow-x: auto;
   overflow-y: hidden;
-  border-bottom: none;
-  padding: 0 24px;
+  border: 1px solid var(--case-line);
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+  padding: 6px;
   background: #ffffff;
-  box-shadow: none;
+  box-shadow: var(--case-shadow);
   scrollbar-width: none;
 }
 
 .tc-detail-reference-tabs::-webkit-scrollbar {
   display: none;
+}
+
+.tc-detail-reference-tabs button {
+  position: relative;
+  flex: 1 0 max-content;
+  min-width: max-content;
+  max-width: 220px;
+  min-height: calc(40px + var(--th-font-heading-delta));
+  gap: 8px;
+  white-space: nowrap;
+  font-weight: 500;
 }
 
 .tc-detail-reference-tabs button.active {
@@ -878,11 +913,14 @@
   font-weight: 600;
 }
 
-.tc-detail-reference-tabs button {
-  position: relative;
-  flex: 0 0 auto;
-  max-width: 220px;
-  font-weight: 500;
+.tc-detail-reference-tabs button.active::after {
+  position: absolute;
+  inset-block-end: 0;
+  width: 26px;
+  height: 2px;
+  content: "";
+  border-radius: 2px;
+  background: var(--th-accent);
 }
 
 .tc-detail-reference-tabs button:focus-visible {
@@ -908,13 +946,12 @@
 
 .tc-detail-reference-overview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(244px, 32%, 310px);
+  grid-template-columns: minmax(0, 1fr) clamp(288px, 28%, 400px);
   height: 100%;
   min-height: 0;
-  gap: 20px;
-  align-items: stretch;
+  gap: var(--case-gap);
   overflow: hidden;
-  padding: 0 24px;
+  padding: var(--case-gap) 0;
 }
 
 .tc-detail-reference-overview.is-wide {
@@ -981,6 +1018,11 @@
 .tc-detail-reference-overview-main,
 .tc-detail-reference-side-rail {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: var(--case-gap);
+  padding: 0 0 4px;
   scrollbar-width: thin;
 }
 
@@ -988,12 +1030,10 @@
 .tc-detail-reference-tab-panel {
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 
 .tc-detail-reference-overview-main {
   align-content: start;
-  padding: 20px 8px 24px 0;
 }
 
 .tc-detail-reference-overview-main section,
@@ -1055,28 +1095,13 @@
   position: static;
   height: 100%;
   align-content: start;
-  gap: 8px;
-  padding: 8px 0 24px;
   background: transparent;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .tc-detail-reference-side-rail > .tc-detail-reference-rail-card {
-  min-width: 0;
-  border: 0;
-  border-radius: 16px;
-  padding: 14px 16px;
-  background: #f5f7fc;
-  box-shadow: none;
-}
-
-.tc-detail-reference-side-rail > .tc-detail-reference-rail-card.is-empty,
-.tc-detail-reference-side-rail > .tc-detail-reference-rail-card:has(> .is-empty) {
-  border-color: transparent;
-  padding: 8px 12px;
-  background: transparent;
-  box-shadow: none;
+  padding: 16px;
 }
 
 .tc-detail-reference-side-rail > .tc-detail-reference-rail-card.is-empty > h3 {
@@ -1250,10 +1275,10 @@
 }
 
 .tc-detail-reference-tab-panel {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 16px 24px 24px;
+  align-self: start;
+  margin-block: var(--case-gap);
+  padding: var(--case-padding);
+  max-height: calc(100% - 2 * var(--case-gap));
 }
 
 .tc-detail-reference-changelog {
@@ -1561,21 +1586,21 @@
 
 .tc-detail-reference-parameter-list {
   display: grid;
-  gap: 0;
   margin: 0;
+  background: #f5f8fc;
+  border-radius: 10px;
 }
 
 .tc-detail-reference-parameter-list div {
   display: grid;
-  grid-template-columns: minmax(120px, 0.28fr) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: clamp(120px, 30%, 260px) minmax(0, 1fr);
+  gap: 4px 16px;
   align-items: baseline;
-  border-bottom: 1px solid #edf0f5;
-  padding: 8px 0;
+  padding: 10px 12px;
 }
 
-.tc-detail-reference-parameter-list div:last-child {
-  border-bottom: 1px solid #edf0f5;
+.tc-detail-reference-parameter-list div + div {
+  border-top: 1px solid #e4eaf3;
 }
 
 .tc-detail-reference-parameter-list dt,
@@ -1591,7 +1616,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
-  color: #687486;
+  color: #526785;
 }
 
 .tc-detail-reference-parameter-list dt em {
@@ -1676,7 +1701,7 @@
   font-style: normal;
 }
 
-.tc-detail-reference-step-attachment-row button {
+.tc-detail-reference-step-attachment-row > button:not(.attachment-inline-preview) {
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -1693,9 +1718,35 @@
   background: #eef2f7;
 }
 
+:is(.tc-detail-reference-step-attachment-row, .tc-detail-reference-attachments)
+  :is(.attachment-inline-preview, .attachment-inline-preview-state, .case-image-preview) {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.case-image-preview summary {
+  display: flex;
+  width: fit-content;
+  min-height: 28px;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  color: #2857cd;
+  font-weight: 500;
+}
+
+.case-image-preview summary::-webkit-details-marker {
+  display: none;
+}
+
+.case-image-preview[open] summary svg {
+  transform: rotate(90deg);
+}
+
 .tc-detail-reference-step-attachment-row .attachment-inline-preview,
 .tc-detail-reference-attachments .attachment-inline-preview {
-  grid-column: 2 / -1;
   width: fit-content;
   max-width: min(100%, 360px);
   height: auto;
@@ -1792,7 +1843,7 @@
   font-weight: 700;
 }
 
-.tc-detail-reference-attachments button {
+.tc-detail-reference-attachments article > button:not(.attachment-inline-preview) {
   width: 30px;
   height: 30px;
   display: inline-flex;
@@ -2143,30 +2194,16 @@
   }
 }
 
-@container tc-case-details (max-width: 790px) {
+@container case-page (max-width: 790px) {
   .tc-detail-reference-overview {
-    grid-template-columns: 1fr;
-    height: auto;
-    overflow-y: auto;
-    padding: 16px 24px 24px;
-  }
-
-  .tc-detail-reference-overview-main,
-  .tc-detail-reference-side-rail {
-    height: auto;
-    overflow: visible;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
   }
 
   .tc-detail-reference-overview-main {
-    padding: 0;
-  }
-
-  .tc-detail-reference-side-rail {
-    position: static;
-    border-left: 0;
-    border-top: 1px solid #e2e7ef;
-    padding: 16px 0 24px;
-    background: #ffffff;
+    min-height: max-content;
+    overflow: visible;
   }
 }
 
@@ -2230,6 +2267,15 @@
     position: sticky;
     top: 0;
     z-index: 5;
+  }
+
+  .tc-detail-reference-tabs button {
+    min-height: calc(44px + var(--th-font-heading-delta));
+  }
+
+  .tc-detail-reference-tab-panel {
+    max-height: none;
+    overflow: visible;
   }
 
   .tc-detail-reference-overview-main section {
@@ -2369,28 +2415,6 @@
     font-size: 20px;
   }
 
-  .tc-detail-reference-tabs {
-    padding: 0 12px;
-  }
-
-  .tc-detail-reference-tabs button {
-    min-height: calc(44px + var(--th-font-heading-delta));
-  }
-
-  .tc-detail-reference-overview {
-    padding: 12px;
-  }
-
-  .tc-detail-reference-side-rail {
-    padding: 16px 0 12px;
-  }
-
-  .tc-detail-reference-tab-panel {
-    height: auto;
-    overflow: visible;
-    padding: 16px 12px 24px;
-  }
-
   .tc-detail-reference-step-children {
     margin-left: 10px;
   }
@@ -2433,6 +2457,17 @@
     grid-template-columns: 16px minmax(0, 1fr) auto auto;
     gap: 4px;
     padding: 6px 8px;
+  }
+
+  .tc-detail-reference-step-attachment-row > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .tc-detail-reference-step-attachment-row strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .tc-detail-reference-step-attachment-row em {

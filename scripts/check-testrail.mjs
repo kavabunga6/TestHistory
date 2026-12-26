@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { checkDetailsImport } from "./check-testrail-details.mjs";
 import { checkAuthoringImport } from "./check-testrail-authoring.mjs";
-import { checkProjectImport, checkSettingsCounters } from "./check-testrail-project.mjs";
+import { checkProjectImport, checkSettingsHeader } from "./check-testrail-project.mjs";
 export { checkManualHistory } from "./check-testrail-details.mjs";
 
 export async function checkTestRail(page) {
@@ -79,7 +79,7 @@ export async function checkTestRail(page) {
       width === 1440 ? "0px" : "4px"
     );
     await measure(page, panel, "report-" + width);
-    await checkSettingsCounters(page, width);
+    await checkSettingsHeader(page, width);
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await checkProjectImport(page, panel, checkImportLayout);

@@ -263,6 +263,7 @@ export const screens = [
         .waitFor();
       const count = await page.locator(".tc-detail-reference-history-item:enabled").count();
       if (count !== 7) throw new Error("Linked manual case requires seven navigable runs");
+      await verifyCaseOverview(page);
     }
   },
   {
@@ -470,6 +471,48 @@ function verifyRunList(count) {
     if ((await items.count()) !== count)
       throw new Error("Expected " + count + " entries in " + page.url());
   };
+}
+
+async function verifyCaseOverview(page) {
+  const expectedLabel = await page.locator(".case-detail-page").evaluate((root) => {
+    const info = root.querySelector(".case-overview-info");
+    const scenario = root.querySelector(".case-scenario");
+    const history = root.querySelector(".tc-detail-reference-history-card");
+    const background = getComputedStyle(root).backgroundColor;
+    const cards = [info, scenario, history];
+    if (
+      cards.some(
+        (card) =>
+          !card || [background, "rgba(0, 0, 0, 0)"].includes(getComputedStyle(card).backgroundColor)
+      )
+    ) {
+      throw new Error("Case overview cards must be distinct from the page background");
+    }
+    const first = info.getBoundingClientRect();
+    const steps = scenario.getBoundingClientRect();
+    const runs = history.getBoundingClientRect();
+    if (
+      steps.top <= first.bottom ||
+      Math.abs(steps.left - first.left) > 1 ||
+      Math.abs(steps.right - first.right) > 1
+    ) {
+      throw new Error("Case description and scenario must be separated and aligned");
+    }
+    const fields = root.querySelector(".tc-detail-reference-quick-fields");
+    const summary = fields.querySelector("summary");
+    const wasOpen = fields.open;
+    const before = summary.getBoundingClientRect();
+    fields.open = !wasOpen;
+    const after = summary.getBoundingClientRect();
+    fields.open = wasOpen;
+    if (Math.abs(before.left - after.left) > 1 || Math.abs(before.top - after.top) > 1) {
+      throw new Error("Opening case fields must keep the toggle in place");
+    }
+    return runs.bottom <= first.top ? "Скрыть свойства" : "Развернуть сценарий";
+  });
+  const toggle = page.locator('button[aria-controls="tc-detail-reference-side-rail"]');
+  if ((await toggle.innerText()) !== expectedLabel)
+    throw new Error("Wrong case properties toggle for this layout");
 }
 
 async function verifyVisibleCaseTab(page, label) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight } from "lucide-react";
 import type { TestResult } from "../m1Workspace.js";
 import { collapseHistoryToFinalRunResults, getCurrentRunAttempts } from "../resultHistory.js";
 import { StatusIcon } from "./LaunchesStatusIcon.js";
@@ -80,7 +80,10 @@ export function HistoryRail({
     <section
       className={`tc-detail-reference-rail-card tc-detail-reference-history-card ${points.length ? "" : "is-empty"}`}
     >
-      <h3>Запуски АТ</h3>
+      <h3>
+        <Activity aria-hidden="true" size={18} />
+        Запуски АТ
+      </h3>
       {points.length > 0 && (
         <>
           <RunSummary points={points} />
