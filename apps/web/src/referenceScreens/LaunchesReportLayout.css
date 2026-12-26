@@ -96,12 +96,9 @@
 }
 
 .launches-reference-result-identifiers .reference-result-id-copy {
+  --copy-button-size: var(--result-header-chip-height);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.launches-reference-result-identifiers .reference-result-id-copy [role="status"] {
-  grid-column: 1 / -1;
 }
 
 .launches-reference-result-identifiers .reference-result-id-copy code {

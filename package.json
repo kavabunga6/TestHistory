@@ -45,6 +45,7 @@
     "format:write": "prettier --write \"*.{json,md,js,yml,yaml}\" \".prettierrc\" \"{.github,apps,docs,infra,packages,scripts}/**/*.{css,html,js,json,md,mjs,ts,tsx,yaml,yml}\"",
     "guard:button-overflow": "npm run build -w @testhistory/web && node scripts/guard-button-overflow.mjs",
     "guard:tab-layout": "node scripts/guard-tab-layout.mjs",
+    "guard:ui-controls": "node scripts/guard-ui-controls.mjs",
     "guard:frontend-perf": "node scripts/guard-frontend-performance-contract.mjs",
     "guard:module-size": "node scripts/guard-module-size.mjs",
     "guard:architecture": "node --test scripts/guard-architecture.test.mjs && node scripts/guard-architecture.mjs",

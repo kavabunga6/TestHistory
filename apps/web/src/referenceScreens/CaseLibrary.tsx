@@ -1,3 +1,5 @@
+import { NativeDialog } from "../NativeDialog.js";
+import { ModalCloseButton } from "../ModalDialog.js";
 import { caseCommonText } from "../i18n/caseCommonText.js";
 import { caseFieldsText } from "../i18n/caseFieldsText.js";
 import { commonText } from "../i18n/commonText.js";
@@ -11,8 +13,7 @@ import {
   ListPlus,
   Pencil,
   Plus,
-  Search,
-  X
+  Search
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getJson, requestJson } from "../apiHttp.js";
@@ -67,11 +68,6 @@ export function CaseLibrary({
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    el?.showModal?.();
-    return () => el?.close?.();
-  }, []);
   useEffect(() => {
     const controller = new AbortController();
     getJson<LibraryPage>(url, { signal: controller.signal }).then(
@@ -162,16 +158,14 @@ export function CaseLibrary({
     setEdit({ kind: "template", name: value.name.slice(0, 200), content: value.content });
   }
   return (
-    <dialog
+    <NativeDialog
+      openOnMount
       ref={ref}
       className="case-library"
       aria-labelledby="case-library-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) onClose();
-      }}
+      onDismiss={onClose}
+      busy={busy}
       onKeyDown={(e) => {
-        e.stopPropagation();
         if (
           (e.key === "Enter" && e.target instanceof HTMLInputElement) ||
           ((e.ctrlKey || e.metaKey) && e.code === "KeyS")
@@ -183,7 +177,7 @@ export function CaseLibrary({
       onPaste={(e) => e.stopPropagation()}
       onDrop={(e) => e.stopPropagation()}
     >
-      <div className="case-library__bar">
+      <div className="modal-dialog__header case-library__bar">
         {edit ? (
           <button
             type="button"
@@ -199,14 +193,7 @@ export function CaseLibrary({
         <h3 id="case-library-title">
           {edit ? singular[edit.kind] : caseCommonText.projectLibrary}
         </h3>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onClose}
-          aria-label={caseFieldsText.closeLibrary}
-        >
-          <X size={18} />
-        </button>
+        <ModalCloseButton label={caseFieldsText.closeLibrary} onClose={onClose} disabled={busy} />
       </div>
       {!edit && (
         <>
@@ -313,7 +300,7 @@ export function CaseLibrary({
           />
         )
       )}
-    </dialog>
+    </NativeDialog>
   );
 }
 

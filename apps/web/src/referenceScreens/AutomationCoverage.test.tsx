@@ -170,7 +170,7 @@ it("validates the manual list query before saving and keeps the neighbouring wid
   expect(localStorage.length).toBe(0);
   editInput(".board-edit textarea", "linked = false");
   editInput(".board-edit-body > label input", "Запланировать АТ");
-  await click(".board-edit fieldset input");
+  await click('.board-edit-body fieldset input[type="checkbox"]');
   await click(".board-edit-actions button");
   expect(container.querySelector(".board-edit-actions [role=status]")?.textContent).toContain(
     "· 1"

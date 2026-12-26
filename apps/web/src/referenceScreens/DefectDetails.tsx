@@ -23,7 +23,8 @@ import {
 import type { TestResult } from "../m1Workspace.js";
 import { formatHistoryDate } from "../resultFormatters.js";
 import { formatVerdict } from "../resultStatus.js";
-import { CopyDefectText, DefectDescription } from "./DefectDescription.js";
+import { CopyButton } from "../CopyButton.js";
+import { DefectDescription } from "./DefectDescription.js";
 import {
   getDefectDetails,
   formatCount,
@@ -89,7 +90,7 @@ export function DefectDetails({
             </span>
             <span className="defect-id">
               <code>#{defect.id.replace(/^defect:/i, "")}</code>
-              <CopyDefectText label={defectsText.copyDefectId} value={defect.id} />
+              <CopyButton label={defectsText.copyDefectId} value={defect.id} />
             </span>
           </div>
           <h2 className="typography-role-title">{defect.title}</h2>
@@ -239,7 +240,7 @@ function DefectSimpleList({
             <strong>{item.label}</strong>
             <ChevronRight size={16} aria-hidden="true" />
           </a>
-          {item.copyId && <CopyDefectText label={defectsText.copyTestCaseId} value={item.id} />}
+          {item.copyId && <CopyButton label={defectsText.copyTestCaseId} value={item.id} />}
         </div>
       ))}
     </div>

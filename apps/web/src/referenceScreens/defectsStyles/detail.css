@@ -272,43 +272,6 @@
   outline-offset: -2px;
 }
 
-.defect-copy {
-  position: relative;
-  flex: none;
-}
-
-.defect-copy button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #5a6c85;
-  cursor: pointer;
-}
-
-.defect-copy button:hover {
-  color: #2146c3;
-  background: #eaf0ff;
-}
-
-.defect-copy [role="status"]:not(:empty) {
-  position: absolute;
-  z-index: 1;
-  right: 0;
-  top: 100%;
-  width: max-content;
-  max-width: 13em;
-  padding: 6px 10px;
-  color: white;
-  background: #182945;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
 .defect-description-body {
   padding: 14px 16px 16px;
 }

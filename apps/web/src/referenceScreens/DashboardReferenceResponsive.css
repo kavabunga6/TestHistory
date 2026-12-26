@@ -86,23 +86,6 @@
     overflow-wrap: anywhere;
   }
 
-  .dashboard-reference-modal-layer {
-    padding: 12px;
-  }
-
-  .dashboard-reference-modal {
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px);
-  }
-
-  .dashboard-reference-modal-head {
-    padding: 12px;
-  }
-
-  .dashboard-reference-modal-footer {
-    padding: 10px 12px;
-  }
-
   .dashboard-reference-type-grid,
   .dashboard-reference-composer-grid,
   .dashboard-reference-form-row {

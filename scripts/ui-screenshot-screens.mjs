@@ -163,7 +163,9 @@ export const screens = [
     verify: async (page) => {
       await page.locator(".launches-reference-result-table > button").first().waitFor();
       const rowCount = await page.locator(".launches-reference-result-table > button").count();
-      const pageRange = await page.locator(".launches-results-pagination-range").textContent();
+      const pageRange = await page
+        .locator(".launches-results-pagination .pagination__range")
+        .textContent();
       if (rowCount !== 25 || !/1\s*[–-]\s*25\s+из\s+100/.test(pageRange ?? "")) {
         throw new Error(
           `Launch results screenshot requires 25 of 100 rows; got ${rowCount}, ${pageRange}`

@@ -50,15 +50,6 @@
 .tc-detail-reference-row.selected .tc-detail-reference-row-copy small {
   color: #4d67a8;
 }
-.tc-detail-reference-list-panel .reference-list-pagination {
-  background: white;
-  border-color: #edf1f8;
-  padding-block: 11px;
-}
-.tc-detail-reference-list-panel .reference-list-pagination :is(button, select) {
-  border-color: #e4e9f4;
-  border-radius: 10px;
-}
 html[data-testhistory-typography="enabled"]
   body
   .tc-detail-reference-screen
@@ -212,34 +203,13 @@ html[data-testhistory-typography="enabled"]
 .case-archive [role="alert"] {
   color: #a52822;
 }
-.case-archive.confirm-delete-dialog {
-  border: 0;
-  border-radius: 20px;
-  box-shadow: 0 24px 80px #10224c30;
-}
-.case-archive.confirm-delete-dialog :is(header, footer) {
-  border: 0;
-  background: white;
-}
-.case-archive.confirm-delete-dialog footer button {
-  border-radius: 11px;
-}
-.case-archive p {
-  overflow-wrap: anywhere;
-}
-.case-archive footer {
-  flex-wrap: wrap;
-  align-items: stretch;
-}
-.case-archive footer button {
-  min-height: 38px;
-  margin: 0;
+.case-archive header h2 {
+  flex: 1;
 }
 .tc-detail-reference-actions {
   flex-wrap: wrap;
   align-items: stretch;
 }
-.tc-detail-reference-title-row .reference-result-id-copy button,
 .tc-detail-reference-actions .tc-detail-reference-action {
   min-height: 34px;
   padding: 4px 9px;
@@ -253,11 +223,6 @@ html[data-testhistory-typography="enabled"]
   text-overflow: ellipsis;
   min-width: 0;
 }
-.tc-detail-reference-title-row .reference-result-id-copy button {
-  flex: none;
-  padding-inline: 6px;
-}
-.tc-detail-reference-title-row .reference-result-id-copy button:hover,
 .tc-detail-reference-actions .tc-detail-reference-action:not(.danger):hover {
   background: #ebf1ff;
   color: #2149c8;
@@ -387,21 +352,6 @@ html[data-testhistory-typography="enabled"]
 .case-links svg {
   flex: none;
 }
-.case-copy-steps {
-  display: grid;
-  gap: 6px;
-  flex-basis: 100%;
-}
-
-.case-copy-steps textarea {
-  border-radius: 10px;
-  background: #f7f9fc;
-  padding: 8px;
-  color: inherit;
-  font: inherit;
-  border: 1px solid #dbe5f1;
-}
-
 .case-specification {
   list-style: none;
   display: grid;
@@ -664,9 +614,6 @@ html[data-testhistory-typography="enabled"] body .case-run-ratio strong {
   .case-create button {
     padding-inline: 7px;
   }
-  .reference-list-pagination__size > span {
-    display: none;
-  }
 }
 @container tc-case-details (min-width: 620px) {
   .tc-detail-reference-detail-header .tc-detail-reference-title-row {
@@ -684,7 +631,6 @@ html[data-testhistory-typography="enabled"] body .case-run-ratio strong {
 }
 
 @media (max-width: 980px) {
-  .tc-detail-reference-title-row .reference-result-id-copy button,
   .tc-detail-reference-actions .tc-detail-reference-action {
     min-height: 38px;
   }

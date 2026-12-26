@@ -391,35 +391,7 @@ html[data-testhistory-typography="enabled"]
 }
 
 .launches-reference-overview .launches-reference-card-pager {
-  min-height: 56px;
-  gap: 8px;
-  padding: 10px var(--overview-pad);
-  color: var(--run-muted);
-}
-
-.launches-reference-overview .launches-reference-card-pager label {
-  position: relative;
-}
-
-.launches-reference-overview .launches-reference-card-pager label svg {
-  position: absolute;
-  inset-inline-end: 12px;
-  pointer-events: none;
-  color: var(--run-muted);
-}
-
-.launches-reference-overview .launches-reference-card-pager :is(button, select) {
-  height: var(--overview-control);
-  border-radius: 9px;
-}
-
-.launches-reference-overview .launches-reference-card-pager button {
-  width: var(--overview-control);
-}
-
-.launches-reference-overview .launches-reference-card-pager select {
-  appearance: none;
-  padding-inline: 10px 34px;
+  --pagination-inset: var(--overview-pad);
 }
 
 .launches-reference-overview :is(button, select):focus-visible {
@@ -484,20 +456,9 @@ html[data-testhistory-typography="enabled"]
   .launches-reference-overview .launches-reference-compact-result-duration {
     justify-self: start;
   }
-  .launches-reference-overview .launches-reference-card-pager label span {
-    display: none;
-  }
 }
 
 @container (max-width: 360px) {
-  .launches-reference-overview .launches-reference-card-pager {
-    padding-inline: 10px;
-    gap: 5px;
-  }
-  .launches-reference-overview .launches-reference-card-pager > span {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
   .launches-reference-overview-card-action {
     margin: 0;
   }

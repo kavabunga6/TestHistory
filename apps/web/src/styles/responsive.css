@@ -274,27 +274,6 @@
     flex: 1 1 auto;
   }
 
-  .attachment-viewer,
-  .confirm-delete-backdrop {
-    align-items: end;
-    padding: 12px;
-  }
-
-  .attachment-viewer__dialog,
-  .confirm-delete-dialog,
-  .quarantine-dialog {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    max-height: calc(100vh - 24px);
-  }
-
-  .attachment-viewer__header,
-  .confirm-delete-dialog header,
-  .quarantine-dialog header {
-    align-items: flex-start;
-  }
-
   .attachment-viewer__title p {
     overflow: visible;
     text-overflow: clip;
@@ -310,15 +289,5 @@
 
   .quarantine-dialog-grid {
     grid-template-columns: 1fr;
-  }
-
-  .confirm-delete-dialog footer,
-  .quarantine-dialog footer {
-    flex-wrap: nowrap;
-  }
-
-  .confirm-delete-dialog footer button,
-  .quarantine-dialog footer button {
-    flex: 1 1 0;
   }
 }

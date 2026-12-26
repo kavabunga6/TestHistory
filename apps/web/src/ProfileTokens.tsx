@@ -1,9 +1,9 @@
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
-import { Copy, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { personalTokenStatus, type PersonalApiToken } from "./auth.js";
-import { copyText } from "./copyText.js";
+import { CopyButton } from "./CopyButton.js";
 import { formatSettingsDate } from "./referenceScreens/ProjectSettingsReferenceCommon.js";
 import type { ProfileActions } from "./ProfileDialog.js";
 import { usePersonalTokens } from "./usePersonalTokens.js";
@@ -251,30 +251,19 @@ export function ProfileTokens({ busy: profileBusy, onBusyChange, onUnauthorized 
 }
 
 function TokenSecret({ secret, onDone }: { secret: string; onDone: () => void }) {
-  const [copied, setCopied] = useState<boolean>();
-  async function copy() {
-    try {
-      await copyText(secret);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
   return (
     <div className="account-panel profile-tokens">
       <h3 className="account-section-title">{accountText.tokenCreated}</h3>
       <p className="account-note">{accountText.saveTokenNowYouWont}</p>
       <code className="profile-tokens__secret">{secret}</code>
-      {copied === false && (
-        <p className="account-error" role="alert">
-          {accountText.couldntCopyTokenSelectCopy}
-        </p>
-      )}
       <div className="account-actions">
-        <button className="account-button" type="button" autoFocus onClick={() => void copy()}>
-          <Copy aria-hidden="true" size={16} />
-          {copied ? commonText.copied : accountText.copyToken}
-        </button>
+        <CopyButton
+          autoFocus
+          value={secret}
+          label={accountText.copyToken}
+          caption={accountText.copyToken}
+          failure={accountText.couldntCopyTokenSelectCopy}
+        />
         <button className="account-button primary" type="button" onClick={onDone}>
           {commonText.ready}
         </button>

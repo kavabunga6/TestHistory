@@ -215,28 +215,11 @@
 }
 
 .case-files__preview {
-  max-width: min(1080px, 94vw);
-  max-height: 90dvh;
-  border: none;
-  border-radius: 16px;
-  padding: 12px;
-  color: #182441;
-  background: #fff;
+  --dialog-width: 1080px;
 }
-
-.case-files__preview::backdrop {
-  background: rgb(24 36 65 / 55%);
+.case-files__preview .modal-dialog__body {
+  padding: var(--dialog-padding);
 }
-
-.case-files__preview > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  overflow-wrap: anywhere;
-}
-
 .case-files__preview img {
   display: block;
   max-width: 100%;

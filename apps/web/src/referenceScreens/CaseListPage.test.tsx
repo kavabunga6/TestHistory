@@ -135,7 +135,7 @@ it("retains quick entry and dispatches filters and server pagination", async () 
   expect(onFilter).toHaveBeenCalledWith(undefined);
   await click('[aria-label="Следующая страница: Тест-кейсы"]');
   expect(onPage).toHaveBeenCalledWith(1);
-  const size = host.querySelector<HTMLSelectElement>("footer select")!;
+  const size = host.querySelector<HTMLSelectElement>("nav.pagination select")!;
   await act(async () => {
     size.value = "50";
     size.dispatchEvent(new Event("change", { bubbles: true }));

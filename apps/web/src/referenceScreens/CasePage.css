@@ -66,11 +66,7 @@
 .case-page-bar .reference-result-id-copy {
   min-width: 0;
 }
-.case-page-bar .reference-result-id-copy [role="status"] {
-  flex: none;
-}
-.case-detail-page .case-page-back,
-.case-pager button {
+.case-detail-page .case-page-back {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -78,42 +74,23 @@
   min-width: 34px;
   min-height: 34px;
   flex: none;
-  padding: 4px 6px;
+  padding: 4px 12px 4px 10px;
   border: 0;
   border-radius: 10px;
   color: #2049bd;
-  background: transparent;
-  white-space: nowrap;
-}
-.case-detail-page .case-page-back {
   font-size: 14px;
   text-decoration: none;
   font-weight: 600;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
-  padding-inline: 10px 12px;
   background: #e8efff;
 }
 .case-pager {
   grid-area: pager;
   justify-self: end;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #415779;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  background: #edf2fb;
-  border-radius: 11px;
-  white-space: nowrap;
 }
-.case-pager button:disabled {
-  color: #92a4bc;
-  cursor: default;
-}
-.case-detail-page .case-page-back:hover,
-.case-pager button:enabled:hover {
+.case-detail-page .case-page-back:hover {
   background: #dce7ff;
 }
 .case-page-bar button:focus-visible {
@@ -245,10 +222,12 @@
     height: 100%;
     overflow-x: hidden;
   }
-  .case-detail-page .case-page-back,
-  .case-pager button {
+  .case-detail-page .case-page-back {
     min-height: 38px;
     min-width: 38px;
+  }
+  .case-detail-page .case-pager {
+    --page-control: 38px;
   }
 }
 @container case-page (max-width: max(640px, 32em)) {
@@ -267,18 +246,6 @@
   }
   .case-page-bar .tc-detail-reference-id {
     display: none;
-  }
-  .case-page-bar .reference-result-id-copy {
-    position: relative;
-  }
-  .case-page-bar .reference-result-id-copy [role="status"] {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    z-index: 6;
-    background: white;
-    padding: 6px;
-    border-radius: 8px;
   }
 }
 @container case-page (max-width: max(504px, 24em)) {
@@ -313,9 +280,6 @@
     white-space: normal;
     font-size: 12px;
     max-width: 64px;
-  }
-  .case-pager {
-    gap: 0;
   }
 }
 @container case-page (max-width: 20em) {

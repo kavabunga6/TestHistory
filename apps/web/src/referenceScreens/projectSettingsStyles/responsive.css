@@ -3,21 +3,6 @@
     grid-template-columns: 1fr;
   }
 
-  .project-settings__dialog-backdrop {
-    align-items: end;
-    padding: 12px;
-  }
-
-  .project-settings__dialog,
-  .project-settings__dialog--wide {
-    width: 100%;
-    max-height: calc(100vh - 24px);
-  }
-
-  .project-settings__dialog--wide {
-    grid-template-rows: auto auto minmax(0, 1fr);
-  }
-
   .project-settings__matrix-hint {
     display: block;
     margin: 0;
@@ -34,12 +19,8 @@
     min-height: 40px;
   }
 
-  .project-settings__dialog footer {
-    flex-wrap: nowrap;
-  }
-
   .project-settings__dialog footer .project-settings__button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
   }
 }
 
@@ -167,10 +148,6 @@
   .project-settings__scope-list .project-settings__badge {
     overflow-wrap: anywhere;
     white-space: normal;
-  }
-
-  .project-settings__secret {
-    flex-wrap: wrap;
   }
 
   .project-settings__secret > strong {

@@ -36,7 +36,7 @@
   text-transform: none;
 }
 
-.tc-detail-reference-scenario-heading button {
+.tc-detail-reference-scenario-heading button:not(.copy-button) {
   min-height: 28px;
   border: 0;
   border-radius: 10px;
@@ -51,13 +51,13 @@
   text-transform: none;
 }
 
-.tc-detail-reference-scenario-heading button:hover,
-.tc-detail-reference-scenario-heading button:focus-visible {
+.tc-detail-reference-scenario-heading button:not(.copy-button):hover,
+.tc-detail-reference-scenario-heading button:not(.copy-button):focus-visible {
   border-color: #a8bfeb;
   background: #eaf1ff;
 }
 
-.tc-detail-reference-scenario-heading button:focus-visible {
+.tc-detail-reference-scenario-heading button:not(.copy-button):focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }

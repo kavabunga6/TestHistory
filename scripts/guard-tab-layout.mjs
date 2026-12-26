@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { measureTabs } from "./measure-screen-tabs.mjs";
-import { resetUiGuardSession, withUiGuardPage } from "./ui-guard-session.mjs";
-import { screens } from "./ui-screenshot-screens.mjs";
+import { withUiGuardPage } from "./ui-guard-session.mjs";
+import { applyLayout, openFixture, sizes } from "./ui-layout-matrix.mjs";
 
 const rows = [
   ["selected-test-case-history", ".tc-detail-reference-tabs"],
@@ -24,39 +24,15 @@ const rows = [
   ["auth-login", ".auth-login__switch"]
 ];
 
-// Width, height and actual sizes of headings, body text and counters. Resize the same
-// mounted row to exercise both directions of the overflow transition.
-const sizes = [
-  [2530, 1292, 18, 16, 14],
-  [1440, 1000, 16, 14, 12],
-  [1120, 900, 20, 18, 16],
-  [820, 900, 16, 14, 12],
-  [390, 844, 16, 14, 12],
-  [320, 700, 20, 18, 16],
-  [390, 844, 24, 22, 22],
-  [320, 700, 32, 32, 32],
-  [1440, 1000, 8, 8, 8]
-];
-
 const screenshots = process.env.WEB_TAB_SCREENSHOT_DIR;
 const failures = [];
 await withUiGuardPage(process.env.WEB_TAB_LAYOUT_PORT ?? "5191", async (page, baseUrl) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const language of ["ru", "en"]) {
     for (const [name, selector, actions = []] of rows) {
-      const fixture = screens.find((screen) => screen.name === name);
-      assert.ok(fixture, "Missing UI fixture for " + name);
       const key = language + " " + selector;
       try {
-        await page.setViewportSize({ width: 1440, height: 1000 });
-        await resetUiGuardSession(page, fixture.auth !== false);
-        await page.evaluate(
-          (lang) => localStorage.setItem("testhistory.language.v1", lang),
-          language
-        );
-        await page.goto(baseUrl + "/?screen=" + name + fixture.hash, {
-          waitUntil: "domcontentloaded"
-        });
+        await openFixture(page, baseUrl, name, language);
         for (const [ru, en] of actions) {
           await page
             .getByRole("button", { name: language === "ru" ? ru : en, exact: true })
@@ -65,8 +41,9 @@ await withUiGuardPage(process.env.WEB_TAB_LAYOUT_PORT ?? "5191", async (page, ba
         const nav = page.locator(selector + ".screen-tabs");
         await nav.locator(".active").waitFor();
         const bar = nav.locator("..");
-        for (const [width, height, heading, body, meta] of sizes) {
-          const fonts = { heading, body, meta, title: Math.min(32, body + 10) };
+        for (const size of sizes) {
+          const [width, height, heading, body, meta] = size;
+          const fonts = await applyLayout(page, size);
           const label =
             key +
             " " +
@@ -75,12 +52,6 @@ await withUiGuardPage(process.env.WEB_TAB_LAYOUT_PORT ?? "5191", async (page, ba
             height +
             " heading/body/meta " +
             [heading, body, meta].join("/");
-          await page.setViewportSize({ width, height });
-          await page.evaluate((profile) => {
-            for (const [role, size] of Object.entries(profile)) {
-              document.documentElement.style.setProperty("--th-font-" + role, size + "px");
-            }
-          }, fonts);
           try {
             await measureTabs(nav, fonts);
             if (screenshots && language === "ru") {

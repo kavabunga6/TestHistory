@@ -685,7 +685,7 @@ describe("analytics and defects surface readiness", () => {
     expect(markup).not.toContain("tc-detail-reference-details");
     expect(markup).not.toContain("case-page-back");
     expect(text).toContain("Найдено 10 000 из 10 000 тест-кейсов");
-    expect(text).toContain("1–25 из 10000");
+    expect(text).toContain("1–25 из 10 000");
     expect(text).not.toContain("25 shown of 10,000");
     expect(markup).toContain("thql-search");
     expect(markup).not.toContain("tc-detail-reference-filter-chips");

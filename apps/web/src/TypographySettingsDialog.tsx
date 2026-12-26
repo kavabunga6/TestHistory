@@ -1,10 +1,10 @@
 import { statusText } from "./i18n/statusText.js";
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
-import { ALargeSmall, Minus, RotateCcw, Plus, X } from "lucide-react";
+import { ALargeSmall, Minus, RotateCcw, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useModalDialog } from "./AppDialogs.js";
+import { ModalCloseButton, ModalDialog } from "./ModalDialog.js";
 import {
   defaultTypographyPreferences,
   normalizeTypographyPreferences,
@@ -28,7 +28,6 @@ export function TypographySettingsDialog({
   value: TypographyPreferences;
 }) {
   const [draft, setDraft] = useState(value);
-  const dialogRef = useModalDialog<HTMLElement>(onCancel, open);
 
   useEffect(() => {
     if (open) {
@@ -53,86 +52,77 @@ export function TypographySettingsDialog({
   };
 
   return (
-    <div className="typography-dialog-backdrop" role="presentation">
-      <section
-        ref={dialogRef}
-        aria-describedby="typography-dialog-description"
-        aria-labelledby="typography-dialog-title"
-        aria-modal="true"
-        className="typography-dialog"
-        role="dialog"
-        tabIndex={-1}
-      >
-        <header className="typography-dialog__header">
-          <span className="typography-dialog__header-icon" aria-hidden="true">
-            <ALargeSmall size={20} />
-          </span>
-          <div>
-            <h2 id="typography-dialog-title">{accountText.textSize}</h2>
-            <p id="typography-dialog-description">{accountText.theseFourTextSizesApply}</p>
-          </div>
-          <button aria-label={accountText.closeTextSettings} type="button" onClick={onCancel}>
-            <X size={18} />
-          </button>
-        </header>
+    <ModalDialog
+      className="typography-dialog"
+      backdropClassName="typography-dialog-backdrop"
+      labelledBy="typography-dialog-title"
+      describedBy="typography-dialog-description"
+      onClose={onCancel}
+    >
+      <header className="typography-dialog__header">
+        <span className="typography-dialog__header-icon" aria-hidden="true">
+          <ALargeSmall size={20} />
+        </span>
+        <h2 id="typography-dialog-title">{accountText.textSize}</h2>
+        <ModalCloseButton label={accountText.closeTextSettings} onClose={onCancel} />
+      </header>
 
-        <div className="typography-dialog__body">
-          {typographyCategories.map((category) => (
-            <section className="typography-dialog__category" key={category.id}>
-              <div className="typography-dialog__control">
-                <div>
-                  <h3>{category.label}</h3>
-                  <p>{category.description}</p>
-                </div>
-                <div className="typography-dialog__stepper">
-                  <button
-                    aria-label={accountText.decreaseSize(category.label)}
-                    disabled={draft[category.id] <= category.min}
-                    type="button"
-                    onClick={() => updateCategory(category.id, draft[category.id] - 1)}
-                  >
-                    <Minus size={15} />
-                  </button>
-                  <output aria-live="polite">{draft[category.id]} px</output>
-                  <button
-                    aria-label={accountText.increaseSize(category.label)}
-                    disabled={draft[category.id] >= category.max}
-                    type="button"
-                    onClick={() => updateCategory(category.id, draft[category.id] + 1)}
-                  >
-                    <Plus size={15} />
-                  </button>
-                </div>
-                <input
-                  aria-label={accountText.textSizeWithValue(category.label)}
-                  max={category.max}
-                  min={category.min}
-                  step={1}
-                  type="range"
-                  value={draft[category.id]}
-                  onChange={(event) => updateCategory(category.id, Number(event.target.value))}
-                />
+      <div className="modal-dialog__body typography-dialog__body">
+        <p id="typography-dialog-description">{accountText.theseFourTextSizesApply}</p>
+        {typographyCategories.map((category) => (
+          <section className="typography-dialog__category" key={category.id}>
+            <div className="typography-dialog__control">
+              <div>
+                <h3>{category.label}</h3>
+                <p>{category.description}</p>
               </div>
-              <TypographyPreview category={category.id} />
-            </section>
-          ))}
-        </div>
+              <div className="typography-dialog__stepper">
+                <button
+                  aria-label={accountText.decreaseSize(category.label)}
+                  disabled={draft[category.id] <= category.min}
+                  type="button"
+                  onClick={() => updateCategory(category.id, draft[category.id] - 1)}
+                >
+                  <Minus size={15} />
+                </button>
+                <output aria-live="polite">{draft[category.id]} px</output>
+                <button
+                  aria-label={accountText.increaseSize(category.label)}
+                  disabled={draft[category.id] >= category.max}
+                  type="button"
+                  onClick={() => updateCategory(category.id, draft[category.id] + 1)}
+                >
+                  <Plus size={15} />
+                </button>
+              </div>
+              <input
+                aria-label={accountText.textSizeWithValue(category.label)}
+                max={category.max}
+                min={category.min}
+                step={1}
+                type="range"
+                value={draft[category.id]}
+                onChange={(event) => updateCategory(category.id, Number(event.target.value))}
+              />
+            </div>
+            <TypographyPreview category={category.id} />
+          </section>
+        ))}
+      </div>
 
-        <footer className="typography-dialog__footer">
-          <button className="typography-dialog__reset" type="button" onClick={reset}>
-            <RotateCcw size={15} />
-            {commonText.resetToDefaults}
-          </button>
-          <span />
-          <button className="typography-dialog__cancel" type="button" onClick={onCancel}>
-            {commonText.cancel}
-          </button>
-          <button className="typography-dialog__save" type="button" onClick={() => onSave(draft)}>
-            {commonText.save}
-          </button>
-        </footer>
-      </section>
-    </div>
+      <footer className="typography-dialog__footer">
+        <button className="typography-dialog__reset" type="button" onClick={reset}>
+          <RotateCcw size={15} />
+          {commonText.resetToDefaults}
+        </button>
+        <button className="typography-dialog__cancel" type="button" onClick={onCancel}>
+          {commonText.cancel}
+        </button>
+        <button className="typography-dialog__save" type="button" onClick={() => onSave(draft)}>
+          {commonText.save}
+        </button>
+      </footer>
+    </ModalDialog>
   );
 }
 

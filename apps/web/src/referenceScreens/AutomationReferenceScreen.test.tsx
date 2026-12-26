@@ -38,6 +38,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await act(async () => root.unmount());
   container.remove();
   vi.mocked(loadAutomationWorkspace).mockReset();
@@ -142,6 +143,12 @@ it.each([
     const actions = container.querySelector(
       `.automation-integration-actions a[href="${address}"]`
     )!.parentElement!;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await act(async () => actions.querySelector<HTMLButtonElement>(".copy-button")!.click());
+    expect(writeText).toHaveBeenCalledWith(address);
+    expect(actions.querySelector('[role="status"]')?.textContent).toBe("Адрес скопирован");
+    expect(setOutboundIntegrationEnabled).not.toHaveBeenCalled();
     const toggle = actions.querySelector<HTMLButtonElement>("button:last-child")!;
     expect(toggle.textContent).toBe(enabled ? "Отключить" : "Включить");
     await act(async () => toggle.click());

@@ -32,22 +32,13 @@
   margin: 0;
   color: var(--secondary);
 }
-.case-editor .rail-fields__body button {
+.case-editor .rail-fields__body li button {
   color: #244bc9;
   background: #eaf0ff;
   padding-inline: 12px;
 }
-.rail-fields__pages {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 @container (max-width: 24em) {
   .rail-fields__body li {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .rail-fields__pages button {
-    flex: 1 1 auto;
   }
 }

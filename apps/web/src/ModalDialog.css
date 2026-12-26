@@ -1,0 +1,128 @@
+.modal-backdrop {
+  --dialog-inset: 20px;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: var(--dialog-inset);
+  background: rgb(15 23 42 / 48%);
+}
+
+.modal-dialog {
+  --dialog-padding: 16px;
+  width: min(var(--dialog-width, 620px), 100%);
+  max-width: 100%;
+  min-width: 0;
+  max-height: calc(100dvh - 2 * var(--dialog-inset, 20px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border: 1px solid #d7e1ee;
+  border-radius: 16px;
+  padding: 0;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 18px 48px rgb(15 23 42 / 18%);
+}
+
+dialog.modal-dialog:not([open]) {
+  display: none;
+}
+
+.modal-dialog__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+:is(.modal-dialog, .modal-dialog__form)
+  > :is(header, .modal-dialog__header, footer, .modal-dialog__footer) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 60px;
+  flex: none;
+  padding: 12px var(--dialog-padding);
+}
+
+:is(.modal-dialog, .modal-dialog__form) > :is(header, .modal-dialog__header) {
+  justify-content: space-between;
+  border-bottom: 1px solid #e8edf3;
+}
+
+:is(.modal-dialog, .modal-dialog__form) > :is(header, .modal-dialog__header) h2 {
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.modal-dialog .modal-dialog__close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #d7e1ee;
+  border-radius: 8px;
+  color: #526172;
+  background: #fff;
+  cursor: pointer;
+}
+
+.modal-dialog .modal-dialog__close:hover:not(:disabled) {
+  color: #234fd0;
+  background: #f5f8ff;
+}
+
+.modal-dialog__body {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+:is(.modal-dialog, .modal-dialog__form) > :is(footer, .modal-dialog__footer) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid #e8edf3;
+  background: #f8fafc;
+}
+
+:is(.modal-dialog, .modal-dialog__form) > :is(footer, .modal-dialog__footer) button {
+  min-height: max(36px, var(--th-font-body, 14px) + 22px);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  line-height: 1.35;
+}
+
+.modal-dialog:focus-visible,
+.modal-dialog .modal-dialog__close:focus-visible {
+  outline: 3px solid rgb(49 95 211 / 18%);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop,
+  dialog.modal-dialog {
+    --dialog-inset: 8px;
+  }
+
+  .modal-dialog {
+    --dialog-padding: 12px;
+    border-radius: 12px;
+  }
+
+  :is(.modal-dialog, .modal-dialog__form) > :is(footer, .modal-dialog__footer) {
+    gap: 8px;
+  }
+}

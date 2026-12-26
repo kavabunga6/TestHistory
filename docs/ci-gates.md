@@ -12,7 +12,7 @@ CI runs on every push and pull request branch. The workflows use Node.js 24 and 
 - `API smoke`: waits for `Build and test`, builds the repository, then runs `npm run smoke:api`.
 - `OpenAPI contract`: waits for `Build and test`, builds the API contract surface, then runs `npm run openapi:check` to validate the static spec and compare the runtime `/docs/json` document with `docs/openapi/openapi.yaml`.
 - `Upload close UI smoke`: waits for `Build and test`, builds the API contract surface, then runs `npm run smoke:upload-close-ui`.
-- `UI screenshot evidence`: waits for `Build and test`, installs Playwright Chromium, runs `npm run guard:ui-design`, runs `npm run guard:button-overflow`, runs `npm run guard:tab-layout`, runs `npm run guard:ui-interactions`, and runs `npm run screenshots:capture`. The generated `docs/screenshots/final/manifest.json` and committed screenshots are the required evidence. CI also attempts to upload the same files as the one-day `ui-screenshot-evidence` artifact; that supplemental upload is best effort because repository storage quota is external to the product checks.
+- `UI screenshot evidence`: waits for `Build and test`, installs Playwright Chromium, runs `npm run guard:ui-design`, runs `npm run guard:button-overflow`, runs `npm run guard:tab-layout`, runs `npm run guard:ui-controls`, runs `npm run guard:ui-interactions`, and runs `npm run screenshots:capture`. The generated `docs/screenshots/final/manifest.json` and committed screenshots are the required evidence. CI also attempts to upload the same files as the one-day `ui-screenshot-evidence` artifact; that supplemental upload is best effort because repository storage quota is external to the product checks.
 - `Enterprise performance smoke`: waits for `Build and test`, then runs `npm run smoke:perf` to prove bounded frontend rendering and enterprise fixture performance guards.
 - `Load soak evidence`: manual `workflow_dispatch` job only. It runs `npm run load:soak` with operator-provided result/upload concurrency inputs and uploads `.tmp/performance/load-soak-evidence.json` as the `load-soak-evidence` artifact.
 - `Quality gate smoke`: waits for `Build and test`, then runs `npm run smoke:quality-gate` to prove deterministic CI-facing pass/fail explanations and non-zero failure behavior.
@@ -77,6 +77,7 @@ npm run guard:ui-design
 npm run screenshots:capture
 npm run guard:button-overflow
 npm run guard:tab-layout
+npm run guard:ui-controls
 npm run guard:ui-interactions
 npm run smoke:perf
 npm run smoke:quality-gate
@@ -102,6 +103,7 @@ docker compose build api worker web mcp
 - `npm run screenshots:capture` builds the web app, starts a local Vite preview, captures synthetic UI PNGs into `docs/screenshots/final`, and writes `docs/screenshots/final/manifest.json`. The browser helper tries the installed Google Chrome channel first, then Playwright's Chromium and any available Chromium executable in the local cache.
 - `npm run guard:button-overflow` builds the web app, starts a local Vite preview, and fails when any `button` or `[role=button]` text/icon content overflows its control bounds across the reference routes. If Chromium is missing locally, it exits quickly with a setup hint instead of leaving the preview process open; the guard uses the same headless-shell-to-regular-Chromium fallback as screenshot capture.
 - `npm run guard:tab-layout` reuses the web build from the button overflow check. It measures the selection indicator, spacing, labels and counters in Russian and English across nine viewport and font combinations. On the narrowest screens it also checks arrow controls and keyboard navigation. To run it independently, build with `npm run build -w @testhistory/web` first.
+- `npm run guard:ui-controls` checks copy buttons, dialog bounds and pagination controls using the same browser build, languages and size combinations as the tab checks. It uses synthetic data and a mock clipboard. Set `WEB_CONTROLS_SCREENSHOT_DIR` to save local screenshots.
 - `npm run guard:ui-interactions` builds the web app, starts a local Vite preview, mocks auth/settings APIs, and verifies key settings dialogs, switches, token controls, and button/switch accessibility contracts. It uses the same local Chromium prerequisite and fallback as screenshot capture.
 - `npm run smoke:perf` generates/uses enterprise-scale synthetic fixtures and verifies bounded frontend rendering contracts.
 - `npm run load:soak` builds the API, starts a local API when `TESTHISTORY_API_URL`/`LOAD_SOAK_API_URL` is not set, runs chunked upload/drain/close, and writes a compact JSON evidence artifact without raw payloads.

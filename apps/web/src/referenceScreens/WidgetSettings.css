@@ -21,7 +21,7 @@
   box-shadow: inset 0 -2px #4165ef;
 }
 .board-edit.dashboard-reference-modal {
-  width: min(660px, 100%);
+  --dialog-width: 660px;
   height: min(714px, calc(100dvh - 40px));
   color: #162c49;
   font-size: var(--th-font-body, 14px);
@@ -121,6 +121,8 @@
 }
 .board-edit-actions .dashboard-reference-secondary-button {
   min-height: 36px;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border-radius: 9px;
 }
 .board-examples button {
@@ -161,7 +163,7 @@
 }
 .board-edit button,
 .board-edit select,
-.board-edit fieldset label {
+.board-edit-body fieldset label {
   cursor: pointer;
 }
 .board-edit button:disabled {
@@ -169,8 +171,7 @@
   cursor: default;
 }
 .board-edit .dashboard-reference-modal-footer button {
-  min-height: 38px;
-  border-radius: 10px;
+  align-self: stretch;
 }
 .board-edit-reset {
   background: transparent;

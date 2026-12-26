@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkCopy } from "./check-copy.mjs";
 
 export async function checkProfile(page, baseUrl) {
   const createdAt = "2026-03-08T10:00:00.000Z";
@@ -156,6 +157,17 @@ export async function checkProfile(page, baseUrl) {
   await dialog.getByLabel("Просмотр списка токенов").check();
   await click("Создать");
   await dialog.getByText(secret).waitFor();
+  const copy = dialog.locator(".copy-button");
+  await checkCopy(copy, secret);
+  assert.ok(
+    await copy.evaluate(
+      (node, value) =>
+        !node.outerHTML.includes(value) &&
+        !node.parentElement.querySelector(".copy-feedback")?.textContent.includes(value),
+      secret
+    ),
+    "Do not repeat a token in the button or clipboard feedback"
+  );
   await click("Готово");
   assert.equal(await page.getByText(secret).count(), 0);
   await click("Отозвать токен Тестовый");

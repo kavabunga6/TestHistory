@@ -149,7 +149,6 @@
   .launches-reference-results-split.is-mobile-list .launches-reference-results-pane {
     height: 100%;
     min-height: 0;
-    grid-template-rows: auto minmax(0, 1fr) auto;
     overflow: hidden;
     border: 0;
   }
@@ -345,8 +344,11 @@
   }
 
   .launches-reference-results-pane {
-    grid-template-rows: repeat(3, auto);
     overflow: visible;
+  }
+
+  .launches-reference-results-pane .launches-reference-result-table {
+    flex: 0 1 auto;
   }
 
   .launches-reference-result-table {

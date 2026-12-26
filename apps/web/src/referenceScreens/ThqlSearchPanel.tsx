@@ -1,3 +1,4 @@
+import { ModalDialog, ModalCloseButton } from "../ModalDialog.js";
 import { commonText } from "../i18n/commonText.js";
 import { searchText } from "../i18n/searchText.js";
 import { Check, EyeOff, MoreHorizontal, Plus, Search, Settings2, Trash2, X } from "lucide-react";
@@ -304,62 +305,10 @@ function ThqlFilterSettingsDialog({
   const [newFilterScope, setNewFilterScope] = useState<ThqlFilterScope>(
     allowedScopes[0] ?? "personal"
   );
-  const dialogRef = useRef<HTMLElement>(null);
   const allowed = allowedScopes.includes(newFilterScope);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    const previouslyFocusedElement =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-
-      if (event.key !== "Tab" || dialogRef.current === null) {
-        return;
-      }
-
-      const focusableElements = getFocusableDialogElements(dialogRef.current);
-      const firstElement = focusableElements[0];
-      const lastElement = focusableElements.at(-1);
-      if (firstElement === undefined || lastElement === undefined) {
-        event.preventDefault();
-        return;
-      }
-
-      const activeElement = document.activeElement;
-      if (
-        event.shiftKey &&
-        (activeElement === firstElement || !dialogRef.current.contains(activeElement))
-      ) {
-        event.preventDefault();
-        lastElement.focus();
-      } else if (!event.shiftKey && activeElement === lastElement) {
-        event.preventDefault();
-        firstElement.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      previouslyFocusedElement?.focus();
-    };
-  }, []);
-
   const toggleHidden = (id: string) => {
     setHiddenIds((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
@@ -425,163 +374,150 @@ function ThqlFilterSettingsDialog({
   };
 
   return (
-    <div className="thql-dialog-backdrop" role="presentation">
-      <section
-        aria-describedby="thql-filter-dialog-description"
-        aria-labelledby="thql-filter-dialog-title"
-        aria-modal="true"
-        className="thql-dialog"
-        ref={dialogRef}
-        role="dialog"
-      >
-        <header>
-          <div className="thql-dialog__heading">
-            <h2 id="thql-filter-dialog-title">{searchText.thqlFilters}</h2>
-            <p id="thql-filter-dialog-description">{searchText.chooseWhichPresetsShowOr}</p>
-          </div>
-          <button
-            aria-label={searchText.closeFilterSettings}
-            className="thql-dialog__close"
-            ref={closeButtonRef}
-            title={commonText.close}
-            type="button"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" size={18} strokeWidth={2.2} />
-          </button>
-        </header>
-        <div className="thql-dialog__body">
-          <section className="thql-dialog__section" aria-labelledby="thql-visible-filters-title">
-            <div className="thql-dialog__section-heading">
-              <h3 id="thql-visible-filters-title">{searchText.showBelowSearch}</h3>
-              <span>{searchText.selectedFiltersWillAppearNext}</span>
-            </div>
-            <div className="thql-dialog__filter-list">
-              {filters.map((filter) => (
-                <div className="thql-dialog__filter-row" key={filter.id}>
-                  <label>
-                    <input
-                      aria-label={searchText.showFilter(filter.name)}
-                      checked={!hiddenIds.includes(filter.id)}
-                      type="checkbox"
-                      onChange={() => toggleHidden(filter.id)}
-                    />
-                    <span className="thql-dialog__filter-main">
-                      <strong>{filter.name}</strong>
-                      <small title={filter.query}>{filter.query}</small>
-                    </span>
-                  </label>
-                  <span className={`thql-dialog__scope thql-dialog__scope--${filter.scope}`}>
-                    {thqlScopeLabels[filter.scope]}
-                  </span>
-                  {canDeleteFilter(filter, actorId, allowedScopes) ? (
-                    <button
-                      disabled={busy}
-                      aria-label={searchText.deleteFilter(filter.name)}
-                      className="thql-dialog__delete-filter"
-                      type="button"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        deleteFilter(filter);
-                      }}
-                    >
-                      <Trash2 aria-hidden="true" size={16} strokeWidth={2.2} />
-                    </button>
-                  ) : (
-                    <span className="thql-dialog__delete-spacer" aria-hidden="true" />
-                  )}
-                </div>
-              ))}
-              {filters.length === 0 ? (
-                <p className="thql-dialog__empty">{searchText.noSavedFiltersYet}</p>
-              ) : null}
-            </div>
-          </section>
-          <section className="thql-dialog__section" aria-labelledby="thql-create-filter-title">
-            <div className="thql-dialog__section-heading">
-              <h3 id="thql-create-filter-title">{searchText.createFilter}</h3>
-              <span>{searchText.saveQueryOneAvailableVisibility}</span>
-            </div>
-            <div className="thql-dialog__create-filter">
-              <label>
-                <span>{commonText.title}</span>
-                <input
-                  aria-label={searchText.thqlFilterName}
-                  disabled={busy}
-                  placeholder={searchText.exampleMyCheckoutFailures}
-                  value={newFilterName}
-                  onChange={(event) => setNewFilterName(event.target.value)}
-                />
-              </label>
-              <label>
-                <span>{searchText.level}</span>
-                <select
-                  aria-label={searchText.thqlFilterVisibility}
-                  disabled={busy}
-                  value={newFilterScope}
-                  onChange={(event) => setNewFilterScope(event.target.value as ThqlFilterScope)}
-                >
-                  {!allowed && (
-                    <option disabled value={newFilterScope}>
-                      {thqlScopeLabels[newFilterScope]}
-                    </option>
-                  )}
-                  {allowedScopes.map((scope) => (
-                    <option key={scope} value={scope}>
-                      {thqlScopeLabels[scope]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="thql-dialog__query-field">
-                <span>{searchText.thqlQuery}</span>
-                <input
-                  aria-label={searchText.filterQueryInThql}
-                  placeholder='status in ["failed", "broken"]'
-                  value={newFilterQuery}
-                  disabled={busy}
-                  onChange={(event) => setNewFilterQuery(event.target.value)}
-                />
-              </label>
-              <button
-                className="thql-dialog__save-filter"
-                disabled={
-                  busy ||
-                  !allowed ||
-                  newFilterName.trim().length === 0 ||
-                  newFilterQuery.trim().length === 0
-                }
-                type="button"
-                onClick={saveCurrentFilter}
-              >
-                <Plus aria-hidden="true" size={15} />
-                <span>{commonText.save}</span>
-              </button>
-            </div>
-            {(!allowed || notice) && (
-              <p role="alert">{allowed ? notice : searchText.scopeUnavailable}</p>
-            )}
-          </section>
+    <ModalDialog
+      className="thql-dialog"
+      labelledBy="thql-filter-dialog-title"
+      describedBy="thql-filter-dialog-description"
+      onClose={onClose}
+      busy={busy}
+    >
+      <header>
+        <div className="thql-dialog__heading">
+          <h2 id="thql-filter-dialog-title">{searchText.thqlFilters}</h2>
+          <p id="thql-filter-dialog-description">{searchText.chooseWhichPresetsShowOr}</p>
         </div>
-        <footer>
-          <button type="button" onClick={onClose}>
-            {commonText.cancel}
-          </button>
-          <button className="primary" type="button" onClick={saveVisibility}>
-            {commonText.apply}
-          </button>
-        </footer>
-      </section>
-    </div>
+        <ModalCloseButton
+          className="thql-dialog__close"
+          label={searchText.closeFilterSettings}
+          title={commonText.close}
+          initialFocus
+          disabled={busy}
+          onClose={onClose}
+        />
+      </header>
+      <div className="modal-dialog__body thql-dialog__body">
+        <section className="thql-dialog__section" aria-labelledby="thql-visible-filters-title">
+          <div className="thql-dialog__section-heading">
+            <h3 id="thql-visible-filters-title">{searchText.showBelowSearch}</h3>
+            <span>{searchText.selectedFiltersWillAppearNext}</span>
+          </div>
+          <div className="thql-dialog__filter-list">
+            {filters.map((filter) => (
+              <div className="thql-dialog__filter-row" key={filter.id}>
+                <label>
+                  <input
+                    aria-label={searchText.showFilter(filter.name)}
+                    checked={!hiddenIds.includes(filter.id)}
+                    type="checkbox"
+                    onChange={() => toggleHidden(filter.id)}
+                  />
+                  <span className="thql-dialog__filter-main">
+                    <strong>{filter.name}</strong>
+                    <small title={filter.query}>{filter.query}</small>
+                  </span>
+                </label>
+                <span className={`thql-dialog__scope thql-dialog__scope--${filter.scope}`}>
+                  {thqlScopeLabels[filter.scope]}
+                </span>
+                {canDeleteFilter(filter, actorId, allowedScopes) ? (
+                  <button
+                    disabled={busy}
+                    aria-label={searchText.deleteFilter(filter.name)}
+                    className="thql-dialog__delete-filter"
+                    type="button"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      deleteFilter(filter);
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" size={16} strokeWidth={2.2} />
+                  </button>
+                ) : (
+                  <span className="thql-dialog__delete-spacer" aria-hidden="true" />
+                )}
+              </div>
+            ))}
+            {filters.length === 0 ? (
+              <p className="thql-dialog__empty">{searchText.noSavedFiltersYet}</p>
+            ) : null}
+          </div>
+        </section>
+        <section className="thql-dialog__section" aria-labelledby="thql-create-filter-title">
+          <div className="thql-dialog__section-heading">
+            <h3 id="thql-create-filter-title">{searchText.createFilter}</h3>
+            <span>{searchText.saveQueryOneAvailableVisibility}</span>
+          </div>
+          <div className="thql-dialog__create-filter">
+            <label>
+              <span>{commonText.title}</span>
+              <input
+                aria-label={searchText.thqlFilterName}
+                disabled={busy}
+                placeholder={searchText.exampleMyCheckoutFailures}
+                value={newFilterName}
+                onChange={(event) => setNewFilterName(event.target.value)}
+              />
+            </label>
+            <label>
+              <span>{searchText.level}</span>
+              <select
+                aria-label={searchText.thqlFilterVisibility}
+                disabled={busy}
+                value={newFilterScope}
+                onChange={(event) => setNewFilterScope(event.target.value as ThqlFilterScope)}
+              >
+                {!allowed && (
+                  <option disabled value={newFilterScope}>
+                    {thqlScopeLabels[newFilterScope]}
+                  </option>
+                )}
+                {allowedScopes.map((scope) => (
+                  <option key={scope} value={scope}>
+                    {thqlScopeLabels[scope]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="thql-dialog__query-field">
+              <span>{searchText.thqlQuery}</span>
+              <input
+                aria-label={searchText.filterQueryInThql}
+                placeholder='status in ["failed", "broken"]'
+                value={newFilterQuery}
+                disabled={busy}
+                onChange={(event) => setNewFilterQuery(event.target.value)}
+              />
+            </label>
+            <button
+              className="thql-dialog__save-filter"
+              disabled={
+                busy ||
+                !allowed ||
+                newFilterName.trim().length === 0 ||
+                newFilterQuery.trim().length === 0
+              }
+              type="button"
+              onClick={saveCurrentFilter}
+            >
+              <Plus aria-hidden="true" size={15} />
+              <span>{commonText.save}</span>
+            </button>
+          </div>
+          {(!allowed || notice) && (
+            <p role="alert">{allowed ? notice : searchText.scopeUnavailable}</p>
+          )}
+        </section>
+      </div>
+      <footer>
+        <button type="button" onClick={onClose} disabled={busy}>
+          {commonText.cancel}
+        </button>
+        <button className="primary" type="button" disabled={busy} onClick={saveVisibility}>
+          {commonText.apply}
+        </button>
+      </footer>
+    </ModalDialog>
   );
-}
-
-function getFocusableDialogElements(dialog: HTMLElement): HTMLElement[] {
-  return Array.from(
-    dialog.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-    )
-  ).filter((element) => element.getAttribute("aria-hidden") !== "true");
 }
 
 export function getAllowedThqlFilterScopes(

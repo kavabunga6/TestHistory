@@ -306,12 +306,7 @@
 }
 
 .case-list-page .reference-list-pagination {
-  flex: 0 0 auto;
-  padding-inline: var(--catalog-gutter);
-}
-
-.case-list-page .reference-list-pagination :is(select, button) {
-  min-height: max(34px, 2.3em);
+  --pagination-inset: var(--catalog-gutter);
 }
 
 @container case-catalog (max-width: 68em) {
@@ -358,12 +353,6 @@
   }
   .case-list-page .case-views button {
     padding-inline: 6px;
-  }
-}
-
-@container case-catalog (max-width: 28em) {
-  .case-list-page .reference-list-pagination__size > span {
-    display: none;
   }
 }
 

@@ -1,10 +1,10 @@
 import { accountText } from "../i18n/accountText.js";
 import { commonText } from "../i18n/commonText.js";
-import { Copy, KeyRound, Plus, Trash2, X } from "lucide-react";
+import { KeyRound, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useAccount } from "../Account.js";
 import { personalTokenStatus } from "../auth.js";
-import { copyText } from "../copyText.js";
+import { CopyButton } from "../CopyButton.js";
 import {
   createProjectSettingsApiToken,
   revokeProjectSettingsApiToken,
@@ -365,32 +365,26 @@ function TokenSecretNotice({
   secret: string;
   onDismiss: () => void;
 }) {
-  const [copied, setCopied] = useState<boolean>();
-  async function copy() {
-    try {
-      await copyText(secret);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
   return (
-    <div className="project-settings__secret" role="status">
-      <strong>{label}</strong>
+    <div className="project-settings__secret">
+      <strong role="status">{label}</strong>
       <code>{secret}</code>
-      {copied === false && <span role="alert">{accountText.copyTheTokenManually}</span>}
-      <button className="project-settings__button" type="button" onClick={() => void copy()}>
-        <Copy aria-hidden="true" size={16} />
-        <span>{copied ? commonText.copied : commonText.copy}</span>
-      </button>
-      <button
-        className="project-settings__icon-button"
-        type="button"
-        aria-label={accountText.hideTokenValue}
-        onClick={onDismiss}
-      >
-        <X aria-hidden="true" size={16} />
-      </button>
+      <div className="project-settings__secret-actions">
+        <CopyButton
+          value={secret}
+          label={accountText.copyToken}
+          caption={commonText.copy}
+          failure={accountText.copyTheTokenManually}
+        />
+        <button
+          className="project-settings__icon-button"
+          type="button"
+          aria-label={accountText.hideTokenValue}
+          onClick={onDismiss}
+        >
+          <X aria-hidden="true" size={16} />
+        </button>
+      </div>
     </div>
   );
 }

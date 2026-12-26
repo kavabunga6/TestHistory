@@ -1,3 +1,4 @@
+import { NativeDialog } from "../NativeDialog.js";
 import { caseFieldsText } from "../i18n/caseFieldsText.js";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import type { CaseFormData } from "./CaseEditor.js";
@@ -70,21 +71,22 @@ export function useCaseTemplate(
     steps,
     text: template === "text" ? asText(savedSteps) : "",
     prompt: (
-      <dialog
+      <NativeDialog
         ref={prompt}
         className="case-editor__discard case-template-dialog"
         aria-labelledby="case-template-title"
-        onKeyDown={(event) => event.stopPropagation()}
       >
-        <h3 id="case-template-title">
+        <h3 className="modal-dialog__header" id="case-template-title">
           {tooLong ? caseFieldsText.scenarioTooLong : caseFieldsText.mergeStepsIntoText}
         </h3>
-        <p>
-          {tooLong
-            ? caseFieldsText.includingExpectedResultsBringsText
-            : caseFieldsText.actionsExpectedResultsWillBecome}
-        </p>
-        <div>
+        <div className="modal-dialog__body">
+          <p>
+            {tooLong
+              ? caseFieldsText.includingExpectedResultsBringsText
+              : caseFieldsText.actionsExpectedResultsWillBecome}
+          </p>
+        </div>
+        <div className="modal-dialog__footer">
           <button type="button" onClick={() => prompt.current?.close()}>
             {caseFieldsText.keepSteps}
           </button>
@@ -100,7 +102,7 @@ export function useCaseTemplate(
             </button>
           )}
         </div>
-      </dialog>
+      </NativeDialog>
     )
   };
 }

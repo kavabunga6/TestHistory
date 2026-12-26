@@ -224,7 +224,7 @@ describe("dashboard preferences per user and project", () => {
     const client = device();
     await client.show();
     await client.click(".quality-queue .board-widget-settings");
-    await client.click(".board-edit fieldset input");
+    await client.click('.board-edit-body fieldset input[type="checkbox"]');
     await client.click(saveBuiltIn);
     const queue = server.writes[0]?.settings["quality-queue"];
     expect(queue?.columns).toEqual(["rate", "duration"]);
@@ -241,9 +241,11 @@ describe("dashboard preferences per user and project", () => {
     await second.show();
     expect(second.host.querySelector(".quality-chart h2")?.textContent).toBe("Динамика проекта");
     await second.click(".quality-queue .board-widget-settings");
-    expect(second.host.querySelector<HTMLInputElement>(".board-edit fieldset input")?.checked).toBe(
-      false
-    );
+    expect(
+      second.host.querySelector<HTMLInputElement>(
+        '.board-edit-body fieldset input[type="checkbox"]'
+      )?.checked
+    ).toBe(false);
   });
 
   it("migrates only legacy data belonging to the signed-in user and project on the first revision", async () => {

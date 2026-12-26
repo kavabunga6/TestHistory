@@ -1,10 +1,13 @@
-.confirm-delete-backdrop.case-editor-backdrop {
+.modal-backdrop.case-editor-backdrop {
   display: block;
   padding: 0;
   background: #fff;
 }
 
-.case-editor {
+.modal-dialog.case-editor {
+  max-height: none;
+  border: 0;
+  border-radius: 0;
   --accent: #315de5;
   --ink: #182441;
   --secondary: #63718a;
@@ -27,15 +30,15 @@
   overflow-wrap: anywhere;
 }
 
-.case-editor header,
-.case-editor footer {
+.case-editor > header,
+.case-editor > footer {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 14px var(--gutter);
 }
 
-.case-editor header {
+.case-editor > header {
   border-bottom: 1px solid #eef2f8;
 }
 
@@ -56,7 +59,7 @@
   line-height: 1.25;
 }
 
-.case-editor footer {
+.case-editor > footer {
   flex-wrap: wrap;
   justify-content: flex-end;
   border-top: 1px solid #e9edf6;
@@ -110,7 +113,7 @@
   }
 }
 
-.case-editor footer small {
+.case-editor > footer small {
   flex: 1 1 12em;
 }
 
@@ -322,7 +325,7 @@
   }
 }
 
-.case-editor button {
+.case-editor button:where(:not(.modal-dialog__close)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -335,16 +338,7 @@
   gap: 7px;
 }
 
-.case-editor header button {
-  flex: 0 0 34px;
-  min-height: 34px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--soft);
-  color: var(--secondary);
-}
-
-.case-editor button:hover:enabled:not(:where(.screen-tabs-bar *)) {
+.case-editor button:hover:enabled:where(:not(.screen-tabs-bar *, .modal-dialog__close)) {
   background: #e6edff;
   color: #244bc9;
 }
@@ -378,34 +372,21 @@
 }
 
 .case-editor__discard {
-  width: min(470px, calc(100vw - 32px));
-  max-width: none;
-  border: none;
-  border-radius: 20px;
-  padding: clamp(18px, 2vw, 26px);
-  color: var(--ink);
-  background: #fff;
-  box-shadow: 0 16px 70px rgb(24 36 65 / 20%);
-}
-
-.case-editor__discard::backdrop {
-  background: rgb(24 36 65 / 38%);
+  --dialog-width: 470px;
 }
 
 .case-editor__discard h3 {
   margin: 0;
-  font-size: 1.3em;
+  font-size: var(--th-font-heading, 16px);
+}
+
+.case-editor__discard .modal-dialog__body {
+  padding: var(--dialog-padding);
 }
 
 .case-editor__discard p {
-  margin: 10px 0 22px;
+  margin: 0;
   color: var(--secondary);
-}
-
-.case-editor__discard > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .case-editor__discard button {
@@ -759,8 +740,8 @@
     --th-font-title: calc(var(--th-font-heading) + 2px);
   }
 
-  .case-editor header,
-  .case-editor footer {
+  .case-editor > header,
+  .case-editor > footer {
     gap: 8px;
     padding-block: 10px;
   }
@@ -771,12 +752,12 @@
     border-radius: 11px;
   }
 
-  .case-editor footer button {
+  .case-editor > footer button {
     padding-inline: 10px;
     flex-grow: 1;
   }
 
-  .case-editor footer svg {
+  .case-editor > footer svg {
     display: none;
   }
 

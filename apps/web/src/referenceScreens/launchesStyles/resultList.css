@@ -20,23 +20,14 @@
 }
 
 .launches-reference-results-pane {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border-right: 1px solid #dbe3ee;
 }
 
-.launches-reference-results-pane > .thql-search {
-  grid-row: 1;
-}
-
-.launches-reference-results-pane > .launches-reference-result-table {
-  grid-row: 2;
-}
-
-.launches-reference-results-pane > .launches-results-pagination {
-  grid-row: 3;
+.launches-reference-results-pane .launches-reference-result-table {
+  flex: 1 1 auto;
 }
 
 .launches-reference-results-pane .thql-search {

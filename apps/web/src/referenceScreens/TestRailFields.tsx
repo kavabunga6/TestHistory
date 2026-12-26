@@ -1,3 +1,4 @@
+import { OffsetPagination } from "../Pagination.js";
 import { analyzerText } from "../i18n/analyzerText.js";
 import { commonText } from "../i18n/commonText.js";
 import type { TestRailField } from "@testhistory/contracts";
@@ -62,7 +63,6 @@ function FieldList({ projectId, onAdd, full }: Props) {
           .includes(term)
       )
     : available;
-  const buttonClass = onAdd ? undefined : "project-settings__button";
   return (
     <div className="rail-fields__body">
       <label>
@@ -134,30 +134,13 @@ function FieldList({ projectId, onAdd, full }: Props) {
       ) : (
         <p role="status">{analyzerText.noMatches}</p>
       )}
-      {matches.length > pageSize && (
-        <div className="rail-fields__pages">
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={!offset}
-            onClick={() => setOffset(offset - pageSize)}
-          >
-            {commonText.previous}
-          </button>
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={offset + pageSize >= matches.length}
-            onClick={() => setOffset(offset + pageSize)}
-          >
-            {commonText.next}
-          </button>
-          <span role="status">
-            {offset + 1}–{Math.min(offset + pageSize, matches.length)} {commonText.of}{" "}
-            {matches.length}
-          </span>
-        </div>
-      )}
+      <OffsetPagination
+        label={analyzerText.testrailFieldDirectory}
+        offset={offset}
+        limit={pageSize}
+        total={matches.length}
+        onChange={setOffset}
+      />
     </div>
   );
 }

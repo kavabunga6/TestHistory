@@ -18,7 +18,6 @@ import { LaunchListView } from "./LaunchListView.js";
 import { useLaunchNavigation, type LaunchScreenProps } from "./useLaunchNavigation.js";
 import { rememberComparison } from "./launchNavigationCache.js";
 import "./LaunchesReferenceScreen.css";
-import "./LaunchesResultPagination.css";
 import "./LaunchesResultHistory.css";
 import "./LaunchesWorkspace.css";
 import "./LaunchesReportLayout.css";

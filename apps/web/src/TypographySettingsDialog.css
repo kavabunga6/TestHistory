@@ -1,37 +1,20 @@
 .typography-dialog-backdrop {
-  position: fixed;
-  inset: 0;
   z-index: 1100;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgb(15 23 42 / 48%);
 }
 
 .typography-dialog {
-  width: min(920px, 100%);
-  max-height: calc(100vh - 40px);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  overflow: hidden;
-  border: 1px solid #d7e1ee;
-  border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 18px 48px rgb(15 23 42 / 18%);
+  --dialog-width: 920px;
+  container: typography / inline-size;
 }
 
-.typography-dialog__header {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 36px;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
-  border-bottom: 1px solid #d7e1ee;
-  background: #f6f9fd;
+.typography-dialog__header h2 {
+  flex: 1;
+  min-width: 0;
 }
 
 .typography-dialog__header-icon {
   display: inline-grid;
+  flex: none;
   width: 36px;
   height: 36px;
   place-items: center;
@@ -40,19 +23,16 @@
   background: #e8f1ff;
 }
 
-.typography-dialog__header h2,
-.typography-dialog__header p,
 .typography-dialog__category h3,
 .typography-dialog__category p {
   margin: 0;
 }
 
-.typography-dialog__header p {
-  margin-top: 4px;
+.typography-dialog__body > p {
+  margin: 0;
   color: #526172;
 }
 
-.typography-dialog__header > button,
 .typography-dialog__stepper button {
   display: inline-grid;
   place-items: center;
@@ -63,16 +43,11 @@
   cursor: pointer;
 }
 
-.typography-dialog__header > button {
-  width: 36px;
-  height: 36px;
-}
-
 .typography-dialog__body {
   display: grid;
   gap: 10px;
-  overflow: auto;
-  padding: 14px 18px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px var(--dialog-padding);
   background: #f8fafc;
 }
 
@@ -113,7 +88,7 @@
 
 .typography-dialog__stepper {
   display: grid;
-  grid-template-columns: 30px 58px 30px;
+  grid-template-columns: 30px minmax(58px, max-content) 30px;
   align-items: center;
   gap: 5px;
 }
@@ -194,6 +169,7 @@
 .typography-preview--body button {
   grid-column: 2;
   width: max-content;
+  max-width: 100%;
   min-height: calc(32px + var(--th-font-body-delta));
   border: 1px solid #b8c8de;
   border-radius: 6px;
@@ -207,6 +183,7 @@
 .typography-preview__tab {
   grid-column: 1 / -1;
   width: max-content;
+  max-width: 100%;
   border-bottom: 2px solid #2563eb;
   padding: 0 2px 5px;
   color: #1d4ed8;
@@ -237,13 +214,8 @@
   color: #657487;
 }
 
-.typography-dialog__footer {
-  display: grid;
-  grid-template-columns: auto 1fr auto auto;
-  gap: 8px;
-  padding: 12px 18px;
-  border-top: 1px solid #d7e1ee;
-  background: #f8fafc;
+.typography-dialog__reset {
+  margin-inline-end: auto;
 }
 
 .typography-dialog__footer button {
@@ -279,15 +251,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .typography-dialog__footer {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .typography-dialog__footer > span {
-    display: none;
-  }
-
   .typography-dialog__reset {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
+  }
+}
+
+@container typography (max-width: 25em) {
+  .typography-dialog__control {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .typography-dialog__stepper {
+    justify-self: start;
   }
 }

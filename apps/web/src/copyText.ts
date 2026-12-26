@@ -5,9 +5,12 @@ export async function copyText(value: string) {
   const input = document.createElement("textarea");
   const focused = document.activeElement;
   input.value = value;
+  input.readOnly = true;
   input.style.position = "fixed";
   input.style.opacity = "0";
-  document.body.appendChild(input);
+  // The rest of the document may be inert while a modal is open.
+  const dialog = focused?.closest('dialog[open], [role="dialog"], [role="alertdialog"]');
+  (dialog ?? document.body).appendChild(input);
   try {
     input.focus({ preventScroll: true });
     input.select();

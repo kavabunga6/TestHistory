@@ -1,10 +1,10 @@
 import { commonText } from "../i18n/commonText.js";
 import { settingsText } from "../i18n/settingsText.js";
-import { Info, Pencil, Plus, Users, X } from "lucide-react";
+import { Info, Pencil, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useAccount } from "../Account.js";
-import { useModalDialog } from "../AppDialogs.js";
+import { ModalCloseButton, ModalDialog } from "../ModalDialog.js";
 import {
   roleLabels,
   type ProjectAccessChange,
@@ -34,10 +34,6 @@ export function AccessTab({
   const draftMembers = settings.members;
   const [memberDialog, setMemberDialog] = useState<MemberDialogState | undefined>();
   const [matrixDialogOpen, setMatrixDialogOpen] = useState(false);
-  const memberDialogRef = useModalDialog<HTMLElement>(
-    () => setMemberDialog(undefined),
-    memberDialog !== undefined
-  );
   useEffect(() => {
     setMemberDialog(undefined);
   }, [settings.members]);
@@ -194,102 +190,91 @@ export function AccessTab({
       ) : null}
 
       {memberDialog !== undefined ? (
-        <div className="project-settings__dialog-backdrop" role="presentation">
-          <section
-            ref={memberDialogRef}
-            aria-labelledby="member-dialog-title"
-            aria-modal="true"
-            className="project-settings__dialog"
-            role="dialog"
-            tabIndex={-1}
-          >
-            <header>
-              <h2 id="member-dialog-title">
-                {memberDialog.mode === "create"
-                  ? settingsText.addMember
-                  : settingsText.editMemberTitle}
-              </h2>
-              <button
-                aria-label={settingsText.closeMemberEditor}
-                className="project-settings__icon-button"
-                type="button"
-                onClick={() => setMemberDialog(undefined)}
-              >
-                <X aria-hidden="true" size={18} />
-              </button>
-            </header>
-            <div className="project-settings__dialog-body">
-              <label>
-                <span>{commonText.name}</span>
-                <input
-                  value={memberDialog.member.name}
-                  onChange={(event) => updateMemberDraft({ name: event.target.value })}
-                />
-              </label>
-              <label>
-                <span>{settingsText.email}</span>
-                <input
-                  value={memberDialog.member.email}
-                  onChange={(event) =>
-                    updateMemberDraft({ email: event.target.value, subject: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                <span>{settingsText.role}</span>
-                <select
-                  value={memberDialog.member.role}
-                  onChange={(event) =>
-                    updateMemberDraft({ role: event.target.value as ProjectRole })
-                  }
-                >
-                  {Object.entries(roleLabels).map(([role, label]) => (
-                    <option key={role} value={role}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>{commonText.status}</span>
-                <select
-                  value={memberDialog.member.status}
-                  onChange={(event) =>
-                    updateMemberDraft({
-                      status: event.target.value as ProjectMemberStatus
-                    })
-                  }
-                >
-                  <option value="active">{commonText.enabled}</option>
-                  <option value="invited">{settingsText.invited}</option>
-                  <option value="disabled">{settingsText.disabled}</option>
-                </select>
-              </label>
-            </div>
-            <footer>
-              <button
-                className="project-settings__button"
-                type="button"
-                onClick={() => setMemberDialog(undefined)}
-              >
-                <span>{commonText.cancel}</span>
-              </button>
-              <button
-                className="project-settings__button project-settings__button--primary"
-                disabled={!canSaveMember(memberDialog.member)}
-                title={
-                  canSaveMember(memberDialog.member)
-                    ? undefined
-                    : settingsText.enterMembersEmailAddress
+        <ModalDialog
+          className="project-settings__dialog"
+          labelledBy="member-dialog-title"
+          onClose={() => setMemberDialog(undefined)}
+        >
+          <header>
+            <h2 id="member-dialog-title">
+              {memberDialog.mode === "create"
+                ? settingsText.addMember
+                : settingsText.editMemberTitle}
+            </h2>
+            <ModalCloseButton
+              label={settingsText.closeMemberEditor}
+              onClose={() => setMemberDialog(undefined)}
+            />
+          </header>
+          <div className="modal-dialog__body project-settings__dialog-body">
+            <label>
+              <span>{commonText.name}</span>
+              <input
+                value={memberDialog.member.name}
+                onChange={(event) => updateMemberDraft({ name: event.target.value })}
+              />
+            </label>
+            <label>
+              <span>{settingsText.email}</span>
+              <input
+                value={memberDialog.member.email}
+                onChange={(event) =>
+                  updateMemberDraft({ email: event.target.value, subject: event.target.value })
                 }
-                type="button"
-                onClick={saveMember}
+              />
+            </label>
+            <label>
+              <span>{settingsText.role}</span>
+              <select
+                value={memberDialog.member.role}
+                onChange={(event) => updateMemberDraft({ role: event.target.value as ProjectRole })}
               >
-                <span>{commonText.save}</span>
-              </button>
-            </footer>
-          </section>
-        </div>
+                {Object.entries(roleLabels).map(([role, label]) => (
+                  <option key={role} value={role}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{commonText.status}</span>
+              <select
+                value={memberDialog.member.status}
+                onChange={(event) =>
+                  updateMemberDraft({
+                    status: event.target.value as ProjectMemberStatus
+                  })
+                }
+              >
+                <option value="active">{commonText.enabled}</option>
+                <option value="invited">{settingsText.invited}</option>
+                <option value="disabled">{settingsText.disabled}</option>
+              </select>
+            </label>
+          </div>
+          <footer>
+            <button
+              className="project-settings__button"
+              type="button"
+              onClick={() => setMemberDialog(undefined)}
+            >
+              <span>{commonText.cancel}</span>
+            </button>
+            <button
+              className="project-settings__button project-settings__button--primary"
+              disabled={!canSaveMember(memberDialog.member)}
+              title={
+                canSaveMember(memberDialog.member)
+                  ? undefined
+                  : settingsText.enterMembersEmailAddress
+              }
+              type="button"
+              onClick={saveMember}
+            >
+              <span>{commonText.save}</span>
+            </button>
+          </footer>
+        </ModalDialog>
       ) : null}
     </div>
   );
@@ -328,33 +313,26 @@ function RoleMatrixDialog({
     values: readonly string[];
   }>;
 }) {
-  const dialogRef = useModalDialog<HTMLElement>(onClose);
-
   return (
-    <div className="project-settings__dialog-backdrop" role="presentation">
-      <section
-        ref={dialogRef}
-        aria-labelledby="role-matrix-dialog-title"
-        aria-modal="true"
-        className="project-settings__dialog project-settings__dialog--wide"
-        role="dialog"
-        tabIndex={-1}
-      >
-        <header>
-          <h2 id="role-matrix-dialog-title">{settingsText.permissionsMatrix}</h2>
-          <button
-            aria-label={settingsText.closePermissionsMatrix}
-            className="project-settings__icon-button"
-            type="button"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" size={18} />
-          </button>
-        </header>
+    <ModalDialog
+      className="project-settings__dialog project-settings__dialog--wide"
+      labelledBy="role-matrix-dialog-title"
+      onClose={onClose}
+    >
+      <header>
+        <h2 id="role-matrix-dialog-title">{settingsText.permissionsMatrix}</h2>
+        <ModalCloseButton label={settingsText.closePermissionsMatrix} onClose={onClose} />
+      </header>
+      <div className="modal-dialog__body">
         <p className="project-settings__matrix-hint">
           {settingsText.scrollRightSeeRemainingPermissions}
         </p>
-        <div className="project-settings__matrix" role="table">
+        <div
+          className="project-settings__matrix"
+          role="table"
+          aria-labelledby="role-matrix-dialog-title"
+          tabIndex={0}
+        >
           <div className="project-settings__matrix-head" role="row">
             <span role="columnheader">{settingsText.role}</span>
             {permissions.map((permission) => (
@@ -374,7 +352,7 @@ function RoleMatrixDialog({
             </div>
           ))}
         </div>
-      </section>
-    </div>
+      </div>
+    </ModalDialog>
   );
 }

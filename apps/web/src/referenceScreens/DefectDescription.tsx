@@ -1,9 +1,9 @@
 import { commonText } from "../i18n/commonText.js";
 import { defectsText } from "../i18n/defectsText.js";
 import { useId, useState } from "react";
-import { Check, ChevronDown, Copy, FileText, TriangleAlert } from "lucide-react";
+import { ChevronDown, FileText, TriangleAlert } from "lucide-react";
 
-import { copyText } from "../copyText.js";
+import { CopyButton } from "../CopyButton.js";
 
 const previewLines = 4;
 const stackFrame = /^\s*at\s+(?:(?:async|new)\s+)?\S+(?:\s*\(|:(?:\d+|<line>|<col>)\s*$)/i;
@@ -15,40 +15,6 @@ function splitDescription(text: string, title: string) {
   const firstFrame = lines.findIndex((line) => stackFrame.test(line));
   const stack = firstFrame < 0 ? [] : lines.splice(firstFrame);
   return { message: lines.join("\n").trim(), stack };
-}
-
-export function CopyDefectText({ value, label }: { value: string; label: string }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
-
-  async function copy() {
-    try {
-      await copyText(value);
-      setStatus("copied");
-    } catch {
-      setStatus("error");
-    }
-  }
-
-  return (
-    <span className="defect-copy">
-      <button
-        type="button"
-        aria-label={label}
-        title={label}
-        onClick={() => void copy()}
-        onBlur={() => setStatus("idle")}
-      >
-        {status === "copied" ? <Check size={16} /> : <Copy size={16} />}
-      </button>
-      <span role="status">
-        {status === "error"
-          ? commonText.cannotCopy
-          : status === "copied"
-            ? commonText.copied
-            : null}
-      </span>
-    </span>
-  );
 }
 
 export function DefectDescription({
@@ -77,7 +43,7 @@ export function DefectDescription({
           <Icon size={18} aria-hidden="true" />
           {heading}
         </h3>
-        <CopyDefectText
+        <CopyButton
           value={text}
           label={diagnostic ? defectsText.copyFailureReason : defectsText.copyDefectDescription}
         />

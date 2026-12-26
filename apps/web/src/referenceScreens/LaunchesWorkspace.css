@@ -318,16 +318,13 @@
     .thql-search__chip,
     .thql-search__icon-button,
     .thql-search__manage:not(.thql-search__manage--labeled)
-  ),
-.launches-reference-page .launches-results-pagination-actions button {
+  ) {
   min-height: var(--run-control);
   min-width: var(--run-control);
   border-radius: 10px;
 }
 
-.launches-reference-page
-  :is(.launches-reference-results-status-picker, .launches-results-pagination-size)
-  select {
+.launches-reference-page .launches-reference-results-status-picker select {
   appearance: none;
   min-height: var(--run-control);
   min-width: 76px;
@@ -341,21 +338,11 @@
 }
 
 @media (forced-colors: active) {
-  .launches-reference-page
-    :is(.launches-reference-results-status-picker, .launches-results-pagination-size)
-    select {
+  .launches-reference-page .launches-reference-results-status-picker select {
     appearance: auto;
     background-image: none;
     padding-inline: 8px;
   }
-}
-
-.launches-reference-results-pane .launches-results-pagination {
-  flex-shrink: 0;
-  padding-inline: 14px;
-  border-color: #edf1f8;
-  background: white;
-  color: var(--run-muted);
 }
 
 .launches-reference-results-pane .launches-reference-result-table {
@@ -444,10 +431,6 @@
     ) {
     width: 100%;
   }
-
-  .launches-results-pagination-size > span {
-    display: none;
-  }
 }
 
 @media (max-width: 760px) {
@@ -493,6 +476,8 @@
 
   .launches-reference-crumbs .reference-result-id-copy {
     display: grid;
+    justify-self: start;
+    max-width: 100%;
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
@@ -501,10 +486,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .launches-reference-crumbs .reference-result-id-copy [role="status"] {
-    grid-column: 1 / -1;
   }
 }
 
@@ -528,16 +509,6 @@
 
   .launches-reference-crumbs .launches-reference-heading-meta {
     grid-template-columns: minmax(96px, 1fr) minmax(0, auto);
-    gap: 4px;
-  }
-
-  .launches-reference-results-pane .launches-results-pagination {
-    gap: 8px;
-    padding-inline: 10px;
-  }
-
-  .launches-reference-results-pane .launches-results-pagination-size,
-  .launches-reference-results-pane .launches-results-pagination-actions {
     gap: 4px;
   }
 }

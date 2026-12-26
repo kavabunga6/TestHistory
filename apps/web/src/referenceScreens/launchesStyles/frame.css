@@ -142,20 +142,6 @@
   color: #475569;
 }
 
-.launches-reference-heading-meta .reference-result-id-copy button {
-  min-height: 25px;
-  border-color: transparent;
-  background: transparent;
-  color: #2563eb;
-  font-size: 12px;
-}
-
-.launches-reference-heading-meta .reference-result-id-copy button:hover,
-.launches-reference-heading-meta .reference-result-id-copy button:focus-visible {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-}
-
 .launches-reference-heading-meta time {
   color: #64748b;
   font-variant-numeric: tabular-nums;

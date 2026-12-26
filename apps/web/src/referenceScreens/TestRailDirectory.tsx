@@ -1,3 +1,4 @@
+import { OffsetPagination } from "../Pagination.js";
 import { analyzerText } from "../i18n/analyzerText.js";
 import { commonText } from "../i18n/commonText.js";
 import { useEffect, useState } from "react";
@@ -76,30 +77,13 @@ function Users({ projectId }: { projectId: string }) {
       ) : (
         <p role="status">{analyzerText.noUsersFound}</p>
       )}
-      {matches.length > pageSize && (
-        <div className="rail-row">
-          <button
-            type="button"
-            className="project-settings__button"
-            disabled={offset === 0}
-            onClick={() => setOffset(offset - pageSize)}
-          >
-            {commonText.previous}
-          </button>
-          <button
-            type="button"
-            className="project-settings__button"
-            disabled={offset + pageSize >= matches.length}
-            onClick={() => setOffset(offset + pageSize)}
-          >
-            {commonText.next}
-          </button>
-          <span role="status">
-            {offset + 1}–{Math.min(offset + pageSize, matches.length)} {commonText.of}{" "}
-            {matches.length}
-          </span>
-        </div>
-      )}
+      <OffsetPagination
+        label={analyzerText.testrailUserDirectory}
+        offset={offset}
+        limit={pageSize}
+        total={matches.length}
+        onChange={setOffset}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { catalogText } from "../i18n/catalogText.js";
 import { commonText } from "../i18n/commonText.js";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { ItemPagination } from "../Pagination.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { ApiState } from "../api.js";
@@ -256,29 +257,18 @@ export function TestCaseDetailReferenceScreen({
         </div>
         {result && management.open && <CaseActions result={result} open={management.open} />}
         {result && !runId && !fromCoverage && onSelect && (previous || next) && (
-          <nav className="case-pager" aria-label={catalogText.testCasesOnPage}>
-            <button
-              type="button"
-              aria-label={catalogText.previousTestCase}
-              title={previous?.name ?? catalogText.startOfPage}
-              disabled={!previous}
-              onClick={() => previous && openRow(previous.id)}
-            >
-              <ChevronLeft size={17} aria-hidden="true" />
-            </button>
-            <span>
-              {index + 1} {commonText.of} {visibleResults.length}
-            </span>
-            <button
-              type="button"
-              aria-label={catalogText.nextTestCase}
-              title={next?.name ?? catalogText.endOfPage}
-              disabled={!next}
-              onClick={() => next && openRow(next.id)}
-            >
-              <ChevronRight size={17} aria-hidden="true" />
-            </button>
-          </nav>
+          <ItemPagination
+            className="case-pager"
+            label={catalogText.testCasesOnPage}
+            position={index + 1}
+            total={visibleResults.length}
+            previousLabel={catalogText.previousTestCase}
+            nextLabel={catalogText.nextTestCase}
+            previousTitle={previous?.name ?? catalogText.startOfPage}
+            nextTitle={next?.name ?? catalogText.endOfPage}
+            onPrevious={previous ? () => openRow(previous.id) : undefined}
+            onNext={next ? () => openRow(next.id) : undefined}
+          />
         )}
       </header>
       {management.dialog}

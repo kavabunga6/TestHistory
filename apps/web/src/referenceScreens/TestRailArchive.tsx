@@ -1,3 +1,4 @@
+import { OffsetPagination } from "../Pagination.js";
 import { archiveText } from "../i18n/archiveText.js";
 import { commonText } from "../i18n/commonText.js";
 import type { TestRailAsset } from "@testhistory/contracts";
@@ -134,26 +135,14 @@ function ArchivePage({ endpoint, kind }: { endpoint: string; kind: string }) {
       ) : (
         <p>{archiveText.noRecordsArchive}</p>
       )}
-      {(!!offset || page.nextOffset !== undefined) && (
-        <div className="rail-log-actions">
-          <button
-            type="button"
-            className="project-settings__button"
-            disabled={!offset}
-            onClick={() => setOffset(Math.max(0, offset - limit))}
-          >
-            {commonText.previous}
-          </button>
-          <button
-            type="button"
-            className="project-settings__button"
-            disabled={page.nextOffset === undefined}
-            onClick={() => setOffset(page.nextOffset ?? offset)}
-          >
-            {commonText.next}
-          </button>
-        </div>
-      )}
+      <OffsetPagination
+        label={archiveText.testrailArchive}
+        offset={offset}
+        limit={limit}
+        returned={page.items.length}
+        nextOffset={page.nextOffset}
+        onChange={setOffset}
+      />
     </>
   );
 }

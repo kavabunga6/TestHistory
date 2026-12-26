@@ -1,3 +1,4 @@
+import { NativeDialog } from "../NativeDialog.js";
 import { caseEditorText } from "../i18n/caseEditorText.js";
 import { commonText } from "../i18n/commonText.js";
 import { noun } from "../i18n/language.js";
@@ -41,12 +42,11 @@ export function CaseStepsPaste({
         <ClipboardPaste size={16} aria-hidden="true" />
         <span>{caseEditorText.pasteList}</span>
       </button>
-      <dialog
+      <NativeDialog
         ref={dialog}
         className="case-paste"
         aria-labelledby="case-paste-title"
         onKeyDown={(event) => {
-          event.stopPropagation();
           if ((event.ctrlKey || event.metaKey) && event.code === "KeyS") event.preventDefault();
         }}
         onPaste={(event) => {
@@ -54,38 +54,42 @@ export function CaseStepsPaste({
           if (event.clipboardData.getData("text/plain")) event.stopPropagation();
         }}
       >
-        <h3 id="case-paste-title">{caseEditorText.pasteListSteps}</h3>
-        <p>{caseEditorText.enterOneStepPerLine}</p>
-        <textarea
-          ref={input}
-          rows={5}
-          aria-label={caseEditorText.textOrTableRows}
-          placeholder={caseEditorText.selectProductAddCartProceed}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <div className="case-paste__preview">
-          {typeof parsed === "string" && <small role="alert">{parsed}</small>}
-          {Array.isArray(parsed) && !steps.length && (
-            <p>{caseEditorText.previewStepsWillAppearHere}</p>
-          )}
-          {steps.length > 0 && (
-            <>
-              <strong role="status">
-                {caseEditorText.add} {steps.length} {unit} {caseEditorText.toTheEnd}
-              </strong>
-              <ol>
-                {steps.map(({ action, expected }, index) => (
-                  <li key={index}>
-                    {action}
-                    {expected && <span>{expected}</span>}
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
+        <h3 className="modal-dialog__header" id="case-paste-title">
+          {caseEditorText.pasteListSteps}
+        </h3>
+        <div className="modal-dialog__body">
+          <p>{caseEditorText.enterOneStepPerLine}</p>
+          <textarea
+            ref={input}
+            rows={5}
+            aria-label={caseEditorText.textOrTableRows}
+            placeholder={caseEditorText.selectProductAddCartProceed}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <div className="case-paste__preview">
+            {typeof parsed === "string" && <small role="alert">{parsed}</small>}
+            {Array.isArray(parsed) && !steps.length && (
+              <p>{caseEditorText.previewStepsWillAppearHere}</p>
+            )}
+            {steps.length > 0 && (
+              <>
+                <strong role="status">
+                  {caseEditorText.add} {steps.length} {unit} {caseEditorText.toTheEnd}
+                </strong>
+                <ol>
+                  {steps.map(({ action, expected }, index) => (
+                    <li key={index}>
+                      {action}
+                      {expected && <span>{expected}</span>}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </div>
         </div>
-        <div className="case-paste__actions">
+        <div className="modal-dialog__footer case-paste__actions">
           <button type="button" onClick={() => dialog.current?.close()}>
             {commonText.cancel}
           </button>
@@ -101,7 +105,7 @@ export function CaseStepsPaste({
             {caseEditorText.insertSteps}
           </button>
         </div>
-      </dialog>
+      </NativeDialog>
     </>
   );
 }

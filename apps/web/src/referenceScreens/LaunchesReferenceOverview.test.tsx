@@ -157,11 +157,11 @@ describe("launch overview data scope", () => {
         )
       );
       const card = container.querySelector(".launches-reference-overview-card-unresolved")!;
-      expect(card.textContent).toContain("1-5 из 30");
+      expect(card.textContent).toContain("1–5 из 30");
       await act(async () =>
         card.querySelector<HTMLButtonElement>('button[aria-label="Следующая страница"]')!.click()
       );
-      expect(card.textContent).toContain("6-10 из 30");
+      expect(card.textContent).toContain("6–10 из 30");
       expect(requests.map((url) => url.searchParams.get("offset"))).toEqual(["0", "5"]);
       for (const url of requests) {
         expect(url.pathname).toBe("/api/v1/launches/release%2F13/results");

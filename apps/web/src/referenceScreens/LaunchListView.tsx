@@ -17,7 +17,11 @@ import {
 } from "./LaunchesReferenceModel.js";
 
 import { ReferenceRouteState } from "./LaunchesReferenceRouteState.js";
-import { ReferenceListPagination, useReferenceListPagination } from "./ReferenceListPagination.js";
+import {
+  ReferenceListPagination,
+  referenceListPageSize,
+  useReferenceListPagination
+} from "./ReferenceListPagination.js";
 
 import { LaunchProgressBar } from "./LaunchesReferenceVisualTabs.js";
 import { ThqlSearchPanel } from "./ThqlSearchPanel.js";
@@ -71,9 +75,7 @@ export function LaunchListView({
   const serverPagination = launchPage !== undefined;
   const page = serverPagination ? launchPageIndex : localPagination.page;
   const pageSize = serverPagination
-    ? launchPageSize === 50 || launchPageSize === 100
-      ? launchPageSize
-      : 25
+    ? referenceListPageSize(launchPageSize)
     : localPagination.pageSize;
   const setPage = serverPagination ? onLaunchPageIndexChange : localPagination.setPage;
   const setPageSize = serverPagination ? onLaunchPageSizeChange : localPagination.setPageSize;

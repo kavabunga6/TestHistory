@@ -3,7 +3,8 @@ import { launchCommonText } from "../i18n/launchCommonText.js";
 import { launchOverviewText } from "../i18n/launchOverviewText.js";
 import { locale } from "../i18n/language.js";
 import { formatStatus } from "../resultStatus.js";
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Link2Off } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Link2Off } from "lucide-react";
+import { Pagination } from "../Pagination.js";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import type {
@@ -470,15 +471,13 @@ export function PagedVariablesList({ parameters }: { parameters: ResultParameter
 }
 
 type PagedItems<T> = {
-  currentPage: number;
-  endIndex: number;
-  goToNextPage: () => void;
-  goToPreviousPage: () => void;
-  pageCount: number;
+  offset: number;
+  returned: number;
+  total: number;
+  onNext: (() => void) | undefined;
+  onPrevious: (() => void) | undefined;
   pageSize: number;
-  setPageSize: (pageSize: number) => void;
-  startIndex: number;
-  totalItems: number;
+  setPageSize: ((pageSize: number) => void) | undefined;
   visibleItems: T[];
 };
 
@@ -501,33 +500,30 @@ function usePagedItems<T>(
 
   if (page) {
     const index = Math.floor(page.offset / page.limit);
+    const hasMore = page.hasMore ?? page.offset + page.limit < page.total;
     return {
-      currentPage: index,
-      endIndex: page.offset + page.returned,
-      goToNextPage: () => onPageIndexChange?.(index + 1),
-      goToPreviousPage: () => onPageIndexChange?.(index - 1),
-      pageCount: Math.max(1, Math.ceil(page.total / page.limit)),
+      offset: page.offset,
+      returned: page.returned,
+      total: page.total,
+      onNext: hasMore && onPageIndexChange ? () => onPageIndexChange(index + 1) : undefined,
+      onPrevious: index > 0 && onPageIndexChange ? () => onPageIndexChange(index - 1) : undefined,
       pageSize: page.limit,
-      setPageSize: (size) => onPageSizeChange?.(size),
-      startIndex: page.offset,
-      totalItems: page.total,
+      setPageSize: onPageSizeChange,
       visibleItems: items
     };
   }
 
   return {
-    currentPage: normalizedPage,
-    endIndex,
-    goToNextPage: () => setCurrentPage((page) => Math.min(page + 1, pageCount - 1)),
-    goToPreviousPage: () => setCurrentPage((page) => Math.max(page - 1, 0)),
-    pageCount,
+    offset: startIndex,
+    returned: endIndex - startIndex,
+    total: items.length,
+    onNext: normalizedPage + 1 < pageCount ? () => setCurrentPage(normalizedPage + 1) : undefined,
+    onPrevious: normalizedPage > 0 ? () => setCurrentPage(normalizedPage - 1) : undefined,
     pageSize,
     setPageSize: (nextPageSize) => {
       setPageSizeState(nextPageSize);
       setCurrentPage(0);
     },
-    startIndex,
-    totalItems: items.length,
     visibleItems: items.slice(startIndex, endIndex)
   };
 }
@@ -537,56 +533,26 @@ function PagedCardContent<T>({ children, pager }: { children: ReactNode; pager: 
     <div className="launches-reference-card-content">
       <div className="launches-reference-card-scroll">{children}</div>
       <div className="launches-reference-card-spacer" aria-hidden="true" />
-      {pager.totalItems > pager.pageSize ? <CardPager pager={pager} /> : null}
+      {pager.total > pager.pageSize && (
+        <Pagination
+          className="launches-reference-card-pager"
+          label={launchOverviewText.listPages}
+          offset={pager.offset}
+          returned={pager.returned}
+          total={pager.total}
+          previousLabel={launchCommonText.previousPage}
+          nextLabel={launchCommonText.nextPage}
+          onPrevious={pager.onPrevious}
+          onNext={pager.onNext}
+          size={{
+            label: launchOverviewText.itemsPerPage,
+            value: pager.pageSize,
+            options: overviewListPageSizeOptions,
+            onChange: pager.setPageSize
+          }}
+        />
+      )}
     </div>
-  );
-}
-
-function CardPager<T>({ pager }: { pager: PagedItems<T> }) {
-  return (
-    <nav
-      aria-label={launchOverviewText.listPages}
-      className="launches-reference-card-pager"
-      data-page-size={pager.pageSize}
-      data-total={pager.totalItems}
-    >
-      <span>
-        {pager.startIndex + 1}-{pager.endIndex} {commonText.of} {pager.totalItems}
-      </span>
-      <label>
-        <span>{commonText.perPage}</span>
-        <select
-          aria-label={launchOverviewText.itemsPerPage}
-          value={pager.pageSize}
-          onChange={(event) => pager.setPageSize(Number(event.target.value))}
-        >
-          {overviewListPageSizeOptions.map((pageSize) => (
-            <option key={pageSize} value={pageSize}>
-              {pageSize}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={15} aria-hidden="true" />
-      </label>
-      <div>
-        <button
-          aria-label={launchCommonText.previousPage}
-          disabled={pager.currentPage === 0}
-          type="button"
-          onClick={pager.goToPreviousPage}
-        >
-          <ChevronLeft aria-hidden="true" size={16} />
-        </button>
-        <button
-          aria-label={launchCommonText.nextPage}
-          disabled={pager.currentPage >= pager.pageCount - 1}
-          type="button"
-          onClick={pager.goToNextPage}
-        >
-          <ChevronRight aria-hidden="true" size={16} />
-        </button>
-      </div>
-    </nav>
   );
 }
 

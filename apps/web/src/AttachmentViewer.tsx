@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { useModalDialog } from "./AppDialogs.js";
+import { ModalCloseButton, ModalDialog } from "./ModalDialog.js";
 import { getBinary, getJson } from "./apiHttp.js";
 import { canDownloadAttachment, useAttachmentImageSource } from "./AttachmentImageSource.js";
 import { RemoteImagePreview } from "./RemoteImagePreview.js";
@@ -193,56 +193,41 @@ export function AttachmentViewerDialog({
   onClose: () => void;
 }) {
   const titleId = useId();
-  const dialogRef = useModalDialog<HTMLDivElement>(onClose);
   const isTextPreview = isTextPreviewAttachment(attachment);
 
   return createPortal(
-    <div
-      className="attachment-viewer"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
+    <ModalDialog
+      className={`attachment-viewer__dialog${isTextPreview ? " attachment-viewer__dialog--text" : ""}`}
+      labelledBy={titleId}
+      backdropClassName="attachment-viewer"
+      onClose={onClose}
+      closeOnBackdrop
     >
-      <div
-        ref={dialogRef}
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className={`attachment-viewer__dialog${isTextPreview ? " attachment-viewer__dialog--text" : ""}`}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <header className="attachment-viewer__header">
-          <div className="attachment-viewer__title">
-            {getAttachmentIcon(attachment)}
-            <div>
-              <h3 id={titleId}>{attachment.name}</h3>
-              <p>
-                {attachment.mediaType} {"\u00b7"} <span>{attachment.size}</span>
-              </p>
-            </div>
+      <header className="attachment-viewer__header">
+        <div className="attachment-viewer__title">
+          {getAttachmentIcon(attachment)}
+          <div>
+            <h3 id={titleId}>{attachment.name}</h3>
+            <p>
+              {attachment.mediaType} {"\u00b7"} <span>{attachment.size}</span>
+            </p>
           </div>
-          <div className="attachment-viewer__actions">
-            {canDownloadAttachment(attachment) ? (
-              <AttachmentDownloadButton attachment={attachment} label={text.download} />
-            ) : null}
-            <button
-              className="attachment-viewer__close"
-              aria-label={text.closeViewer}
-              type="button"
-              onClick={onClose}
-            >
-              <X aria-hidden="true" size={17} />
-            </button>
-          </div>
-        </header>
-        <div className="attachment-viewer__body">
-          <AttachmentViewerContent attachment={attachment} imageUrl={imageUrl} />
         </div>
+        <div className="attachment-viewer__actions">
+          {canDownloadAttachment(attachment) ? (
+            <AttachmentDownloadButton attachment={attachment} label={text.download} />
+          ) : null}
+          <ModalCloseButton
+            className="attachment-viewer__close"
+            label={text.closeViewer}
+            onClose={onClose}
+          />
+        </div>
+      </header>
+      <div className="modal-dialog__body attachment-viewer__body">
+        <AttachmentViewerContent attachment={attachment} imageUrl={imageUrl} />
       </div>
-    </div>,
+    </ModalDialog>,
     document.body
   );
 }

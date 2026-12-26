@@ -1,7 +1,7 @@
 import { caseEditorText } from "../i18n/caseEditorText.js";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { CaseLibraryContent } from "@testhistory/contracts";
-import { useModalDialog } from "../AppDialogs.js";
+import { useModalDialog } from "../useModalDialog.js";
 import type { CaseProperties, TestCaseLink, TestResult } from "../m1WorkspaceTypes.js";
 import { readCustomFields, type FieldError } from "./CaseCustomFields.js";
 import {

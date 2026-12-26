@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
-import { CopyDefectText, DefectDescription } from "./DefectDescription.js";
+import { DefectDescription } from "./DefectDescription.js";
 import { DefectsReferenceScreen } from "./DefectsReferenceScreen.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,36 +30,6 @@ it.each(["at app.run(Suite.kt:<line>", "at async app.run (app.js:5:6)", "at /app
     }
   }
 );
-
-it.each([true, false])("restores focus after copying over HTTP (success: %s)", async (success) => {
-  vi.stubGlobal("navigator", { clipboard: undefined });
-  const command = Object.getOwnPropertyDescriptor(document, "execCommand");
-  let copied: string | undefined;
-  const execCommand = vi.fn(() => {
-    const input = document.activeElement as HTMLTextAreaElement;
-    copied = input.value.slice(input.selectionStart, input.selectionEnd);
-    return success;
-  });
-  Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
-  const host = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<CopyDefectText value="Case 42" label="Copy" />));
-    const button = host.querySelector("button")!;
-    button.focus();
-    await act(async () => button.click());
-    expect(execCommand).toHaveBeenCalledWith("copy");
-    expect(copied).toBe("Case 42");
-    expect(document.activeElement).toBe(button);
-    expect(document.querySelector("textarea")).toBeNull();
-    expect(host.textContent).toBe(success ? "Скопировано" : "Не удалось скопировать");
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-    if (command) Object.defineProperty(document, "execCommand", command);
-    else Reflect.deleteProperty(document, "execCommand");
-  }
-});
 
 it("copies the complete original signature, keeps case links intact and resets the stack on selection", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);

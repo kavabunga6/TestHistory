@@ -1,3 +1,4 @@
+import { OffsetPagination } from "../../Pagination.js";
 import { commonText } from "../../i18n/commonText.js";
 import { locale } from "../../i18n/language.js";
 import { runsText } from "../../i18n/runsText.js";
@@ -92,6 +93,8 @@ function entryLabel(entry: Entry) {
   return (entry.testRail && customStatus(entry.testRail)) ?? verdicts[entry.result];
 }
 
+const historyPageSize = 10;
+
 export function ManualHistory({
   projectId,
   runId,
@@ -114,7 +117,13 @@ export function ManualHistory({
     setError(false);
     setPage(undefined);
     void getJson<{ items: Entry[]; nextOffset?: number }>(
-      base + "/results?caseId=" + encodeURIComponent(item.id) + "&limit=10&offset=" + offset,
+      base +
+        "/results?caseId=" +
+        encodeURIComponent(item.id) +
+        "&limit=" +
+        historyPageSize +
+        "&offset=" +
+        offset,
       { signal: controller.signal }
     )
       .then((data) => {
@@ -179,20 +188,16 @@ export function ManualHistory({
           ))}
         </article>
       ))}
-      {(offset > 0 || page?.nextOffset !== undefined) && (
-        <div className="runs-actions">
-          {offset > 0 && (
-            <button type="button" onClick={() => setOffset(offset - 10)}>
-              {runsText.newer}
-            </button>
-          )}
-          {page?.nextOffset !== undefined && (
-            <button type="button" onClick={() => setOffset(page.nextOffset!)}>
-              {runsText.older}
-            </button>
-          )}
-        </div>
-      )}
+      <OffsetPagination
+        label={runsText.checkHistory}
+        offset={offset}
+        limit={historyPageSize}
+        returned={page?.items.length ?? 0}
+        nextOffset={page?.nextOffset}
+        previousLabel={runsText.newer}
+        nextLabel={runsText.older}
+        onChange={setOffset}
+      />
     </section>
   );
 }

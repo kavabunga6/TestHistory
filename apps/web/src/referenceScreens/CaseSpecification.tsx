@@ -1,8 +1,9 @@
 import { caseCommonText } from "../i18n/caseCommonText.js";
 import { caseText } from "../i18n/caseText.js";
 import { commonText } from "../i18n/commonText.js";
-import { useEffect, useRef, useState } from "react";
-import { formatSteps, type ClipboardStep } from "./caseStepClipboard.js";
+import { CopyButton } from "../CopyButton.js";
+import { useMemo } from "react";
+import { formatSteps } from "./caseStepClipboard.js";
 import {
   ArrowUpRight,
   ClipboardCheck,
@@ -57,48 +58,6 @@ export function CaseFacts({ result }: { result: TestResult }) {
   );
 }
 
-function CopySteps({ steps }: { steps: ClipboardStep[] }) {
-  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
-  const fallback = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (status === "manual") fallback.current?.select();
-    if (status !== "copied") return;
-    const timeout = window.setTimeout(() => setStatus("ready"), 2500);
-    return () => window.clearTimeout(timeout);
-  }, [status]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(formatSteps(steps));
-      setStatus("copied");
-    } catch {
-      setStatus("manual");
-      fallback.current?.select();
-    }
-  }
-
-  return (
-    <>
-      <button type="button" onClick={() => void copy()} aria-live="polite">
-        {status === "copied" ? caseText.stepsCopied : caseText.copySteps}
-      </button>
-      {status === "manual" && (
-        <label className="case-copy-steps">
-          {caseText.pressCtrlCOrC}
-          <textarea
-            ref={fallback}
-            readOnly
-            value={formatSteps(steps)}
-            onCopy={() => window.setTimeout(() => setStatus("copied"), 0)}
-            onFocus={(event) => event.target.select()}
-          />
-        </label>
-      )}
-    </>
-  );
-}
-
 export function CaseSpecification({
   result,
   projectId
@@ -109,11 +68,16 @@ export function CaseSpecification({
   const template = result.caseProperties?.template;
   const source = result.testRailAuthoring;
   const groups = new Map(source?.sharedSteps.map((step) => [step.stepIndex, step]));
-  const steps = result.manualSteps?.length
-    ? result.manualSteps
-    : result.scenario
-      ? [{ action: result.scenario, expected: "" }]
-      : [];
+  const steps = useMemo(
+    () =>
+      result.manualSteps?.length
+        ? result.manualSteps
+        : result.scenario
+          ? [{ action: result.scenario, expected: "" }]
+          : [],
+    [result.manualSteps, result.scenario]
+  );
+  const clipboardSteps = useMemo(() => formatSteps(steps), [steps]);
   return (
     <>
       {result.precondition && (
@@ -136,7 +100,15 @@ export function CaseSpecification({
                   ? caseCommonText.checklist
                   : caseText.testCaseSteps}
             </h3>
-            {steps.length > 0 && <CopySteps steps={steps} />}
+            {steps.length > 0 && (
+              <CopyButton
+                value={clipboardSteps}
+                label={caseText.copySteps}
+                caption={caseText.copySteps}
+                success={caseText.stepsCopied}
+                manualHint={caseText.pressCtrlCOrC}
+              />
+            )}
           </div>
           {source?.template && (
             <p className="muted">

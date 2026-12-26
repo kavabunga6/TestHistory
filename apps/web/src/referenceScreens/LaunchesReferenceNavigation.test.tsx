@@ -653,9 +653,9 @@ describe("launch results navigation", () => {
     );
 
     expect(container.querySelectorAll(".launches-reference-list-row")).toHaveLength(25);
-    expect(container.querySelector(".reference-list-pagination__range")?.textContent).toBe(
-      "26–50 из 63"
-    );
+    expect(
+      container.querySelector(".reference-list-pagination .pagination__range")?.textContent
+    ).toBe("26–50 из 63");
     await act(async () =>
       container
         .querySelector<HTMLButtonElement>('button[aria-label="Следующая страница: Запуски"]')!

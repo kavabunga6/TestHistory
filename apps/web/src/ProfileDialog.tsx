@@ -1,8 +1,8 @@
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
 import { useState, type FormEvent } from "react";
-import { KeyRound, LockKeyhole, Monitor, ShieldCheck, UserRound, X } from "lucide-react";
-import { useModalDialog } from "./AppDialogs.js";
+import { KeyRound, LockKeyhole, Monitor, ShieldCheck, UserRound } from "lucide-react";
+import { ModalCloseButton, ModalDialog } from "./ModalDialog.js";
 import { updateProfileName, type CurrentUser } from "./auth.js";
 import { toUserErrorMessage, UserFacingRequestError } from "./userFacingErrors.js";
 import { ProfileTokens } from "./ProfileTokens.js";
@@ -42,63 +42,48 @@ export function ProfileDialog({
   onUnauthorized: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const close = () => {
-    if (!busy) onClose();
-  };
-  const ref = useModalDialog<HTMLElement>(close);
   const visible = sections.filter((s) => s.id !== "users" || user.role === "admin");
   const props = { busy, onBusyChange: setBusy, onUnauthorized };
   return (
-    <div className="account-backdrop">
-      <section
-        ref={ref}
-        className="account-dialog"
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="profile-title"
-      >
-        <header className="account-header">
-          <h2 className="typography-role-title" id="profile-title">
-            {accountText.myProfile}
-          </h2>
-          <button
-            type="button"
-            className="account-icon"
-            aria-label={accountText.closeProfile}
-            disabled={busy}
-            onClick={close}
-          >
-            <X size={20} />
-          </button>
-        </header>
-        <div className="account-body">
-          <ScreenTabs
-            mode="pressed"
-            className="account-nav"
-            wrapperClassName="account-tabs"
-            label={accountText.profileSections}
-            activeId={tab}
-            items={visible.map((section) => ({ ...section, disabled: busy }))}
-            onSelect={onSelect}
-          />
-          <div key={tab} className="account-content" aria-busy={busy}>
-            {tab === "profile" && (
-              <PersonalDetails
-                {...props}
-                user={user}
-                onUserChange={onUserChange}
-                onPassword={() => onSelect("password")}
-              />
-            )}
-            {tab === "password" && <PasswordForm {...props} />}
-            {tab === "sessions" && <SessionList {...props} />}
-            {tab === "tokens" && <ProfileTokens {...props} />}
-            {tab === "users" && user.role === "admin" && <AccountUsers {...props} />}
-          </div>
+    <ModalDialog
+      className="account-dialog"
+      backdropClassName="account-backdrop"
+      labelledBy="profile-title"
+      onClose={onClose}
+      busy={busy}
+    >
+      <header className="account-header">
+        <h2 className="typography-role-title" id="profile-title">
+          {accountText.myProfile}
+        </h2>
+        <ModalCloseButton label={accountText.closeProfile} disabled={busy} onClose={onClose} />
+      </header>
+      <div className="account-body">
+        <ScreenTabs
+          mode="pressed"
+          className="account-nav"
+          wrapperClassName="account-tabs"
+          label={accountText.profileSections}
+          activeId={tab}
+          items={visible.map((section) => ({ ...section, disabled: busy }))}
+          onSelect={onSelect}
+        />
+        <div key={tab} className="modal-dialog__body account-content" aria-busy={busy}>
+          {tab === "profile" && (
+            <PersonalDetails
+              {...props}
+              user={user}
+              onUserChange={onUserChange}
+              onPassword={() => onSelect("password")}
+            />
+          )}
+          {tab === "password" && <PasswordForm {...props} />}
+          {tab === "sessions" && <SessionList {...props} />}
+          {tab === "tokens" && <ProfileTokens {...props} />}
+          {tab === "users" && user.role === "admin" && <AccountUsers {...props} />}
         </div>
-      </section>
-    </div>
+      </div>
+    </ModalDialog>
   );
 }
 

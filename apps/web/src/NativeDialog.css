@@ -1,0 +1,10 @@
+dialog.modal-dialog {
+  max-width: calc(100% - 2 * var(--dialog-inset, 20px));
+  padding: 0;
+  margin: auto;
+  overscroll-behavior: contain;
+}
+
+dialog.modal-dialog::backdrop {
+  background: var(--modal-backdrop-color, rgb(15 23 42 / 48%));
+}

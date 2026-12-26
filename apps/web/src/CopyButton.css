@@ -1,0 +1,100 @@
+button.copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: max(38px, 2.6em);
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid #cfd8e6;
+  border-radius: 9px;
+  background: #fff;
+  color: #344963;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+button.copy-button > svg {
+  flex: none;
+}
+
+button.copy-button--icon {
+  --copy-size: var(--copy-button-size, 34px);
+  flex: none;
+  width: var(--copy-size);
+  min-height: var(--copy-size);
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: #506584;
+}
+
+button.copy-button:hover {
+  background: #edf3ff;
+  color: #234fd0;
+}
+
+button.copy-button:focus-visible {
+  outline: 2px solid #315de5;
+  outline-offset: 1px;
+}
+
+button.copy-button[data-state="copied"] {
+  background: #e6f6ed;
+  color: #0a6a44;
+}
+
+button.copy-button[data-state="error"] {
+  background: #fff1f0;
+  color: #b42318;
+}
+
+.copy-feedback {
+  position: fixed;
+  inset: auto 12px 24px;
+  z-index: 100;
+  width: fit-content;
+  max-width: min(32em, 100vw - 32px);
+  margin: 0 auto;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #182945;
+  color: white;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.copy-feedback[data-state="error"] {
+  background: #942823;
+}
+
+.copy-manual {
+  display: grid;
+  min-width: 0;
+  flex-basis: 100%;
+  gap: 6px;
+}
+
+.copy-manual textarea {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #dbe5f1;
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: inherit;
+  font: inherit;
+}
+
+@media (max-width: 980px) {
+  button.copy-button--icon {
+    --copy-size: var(--copy-button-size, 38px);
+  }
+}

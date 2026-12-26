@@ -2,7 +2,7 @@ import { commonText } from "./i18n/commonText.js";
 import { workspaceText } from "./i18n/workspaceText.js";
 import React, { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { useRef } from "react";
+import { ModalDialog } from "./ModalDialog.js";
 
 import type { TestResult } from "./m1Workspace.js";
 
@@ -24,85 +24,6 @@ export type QuarantineFormData = {
   taskId: string;
 };
 
-const focusableSelector = [
-  "button:not([disabled])",
-  "[href]",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  '[tabindex]:not([tabindex="-1"])'
-].join(",");
-
-export function useModalDialog<T extends HTMLElement>(onClose: () => void, active = true) {
-  const dialogRef = useRef<T>(null);
-  const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-
-    onCloseRef.current = onClose;
-  }, [active, onClose]);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    const dialog = dialogRef.current;
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    const previousOverflow = document.body.style.overflow;
-
-    document.body.style.overflow = "hidden";
-    dialog?.focus({ preventScroll: true });
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-
-      if (event.key !== "Tab" || dialog === null) {
-        return;
-      }
-
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-        (element) =>
-          element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0
-      );
-      const first = focusable[0];
-      const last = focusable.at(-1);
-
-      if (first === undefined || last === undefined) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-
-      if (document.activeElement === dialog || !dialog.contains(document.activeElement)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previouslyFocused?.focus({ preventScroll: true });
-    };
-  }, [active]);
-
-  return dialogRef;
-}
 export function ConfirmDeleteDialog({
   onCancel,
   onConfirm,
@@ -112,40 +33,33 @@ export function ConfirmDeleteDialog({
   onConfirm: () => void;
   request?: ConfirmDeleteRequest | undefined;
 }) {
-  const dialogRef = useModalDialog<HTMLElement>(onCancel, request !== undefined);
-
   if (request === undefined) {
     return null;
   }
 
   return (
-    <div className="confirm-delete-backdrop" role="presentation">
-      <section
-        ref={dialogRef}
-        aria-describedby="confirm-delete-description"
-        aria-labelledby="confirm-delete-title"
-        aria-modal="true"
-        className="confirm-delete-dialog"
-        role="dialog"
-        tabIndex={-1}
-      >
-        <header>
-          <AlertTriangle aria-hidden="true" size={20} />
-          <h2 id="confirm-delete-title">{request.title}</h2>
-        </header>
-        <div className="confirm-delete-dialog__body">
-          <p id="confirm-delete-description">{request.body}</p>
-        </div>
-        <footer>
-          <button className="confirm-delete-secondary" type="button" onClick={onCancel}>
-            {commonText.cancel}
-          </button>
-          <button className="confirm-delete-danger" type="button" onClick={onConfirm}>
-            {request.confirmLabel}
-          </button>
-        </footer>
-      </section>
-    </div>
+    <ModalDialog
+      className="confirm-delete-dialog"
+      labelledBy="confirm-delete-title"
+      describedBy="confirm-delete-description"
+      onClose={onCancel}
+    >
+      <header>
+        <AlertTriangle aria-hidden="true" size={20} />
+        <h2 id="confirm-delete-title">{request.title}</h2>
+      </header>
+      <div className="modal-dialog__body confirm-delete-dialog__body">
+        <p id="confirm-delete-description">{request.body}</p>
+      </div>
+      <footer>
+        <button className="confirm-delete-secondary" type="button" onClick={onCancel}>
+          {commonText.cancel}
+        </button>
+        <button className="confirm-delete-danger" type="button" onClick={onConfirm}>
+          {request.confirmLabel}
+        </button>
+      </footer>
+    </ModalDialog>
   );
 }
 
@@ -162,7 +76,6 @@ export function QuarantineDialog({
   const [creator, setCreator] = useState("");
   const [defectId, setDefectId] = useState("");
   const [taskId, setTaskId] = useState("");
-  const dialogRef = useModalDialog<HTMLFormElement>(onCancel, request !== undefined);
 
   useEffect(() => {
     if (request !== undefined) {
@@ -186,17 +99,13 @@ export function QuarantineDialog({
   };
 
   return (
-    <div className="confirm-delete-backdrop" role="presentation">
-      <form
-        ref={dialogRef}
-        aria-describedby="quarantine-dialog-result"
-        aria-labelledby="quarantine-dialog-title"
-        aria-modal="true"
-        className="quarantine-dialog"
-        role="dialog"
-        tabIndex={-1}
-        onSubmit={submitQuarantine}
-      >
+    <ModalDialog
+      className="quarantine-dialog"
+      labelledBy="quarantine-dialog-title"
+      describedBy="quarantine-dialog-result"
+      onClose={onCancel}
+    >
+      <form className="modal-dialog__form" onSubmit={submitQuarantine}>
         <header>
           <AlertTriangle aria-hidden="true" size={20} />
           <span>
@@ -205,7 +114,7 @@ export function QuarantineDialog({
           </span>
         </header>
 
-        <div className="quarantine-dialog__body">
+        <div className="modal-dialog__body quarantine-dialog__body">
           <label>
             <span>{commonText.reason}</span>
             <textarea
@@ -259,6 +168,6 @@ export function QuarantineDialog({
           </button>
         </footer>
       </form>
-    </div>
+    </ModalDialog>
   );
 }

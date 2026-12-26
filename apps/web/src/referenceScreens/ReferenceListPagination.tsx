@@ -1,11 +1,8 @@
-import { commonText } from "../i18n/commonText.js";
+import { Pagination, listPageSizes } from "../Pagination.js";
 import { workspaceText } from "../i18n/workspaceText.js";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
-import "./ReferenceListPagination.css";
-
-export type ReferenceListPageSize = 25 | 50 | 100;
+export type ReferenceListPageSize = (typeof listPageSizes)[number];
 
 export type ReferenceListPage = {
   limit: number;
@@ -15,7 +12,7 @@ export type ReferenceListPage = {
 };
 
 export function referenceListPageSize(value: number): ReferenceListPageSize {
-  return value === 50 || value === 100 ? value : 25;
+  return listPageSizes.find((size) => size === value) ?? listPageSizes[0];
 }
 
 type PageNavigation = { context: string; page: number };
@@ -29,7 +26,7 @@ export function useReferenceListPagination({
   count: number;
   selectedIndex: number;
 }) {
-  const [pageSize, setPageSize] = useState<ReferenceListPageSize>(25);
+  const [pageSize, setPageSize] = useState<ReferenceListPageSize>(listPageSizes[0]);
   const [navigation, setNavigation] = useState<PageNavigation>();
   const pageContext = `${context}\u0000${pageSize}`;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
@@ -66,48 +63,22 @@ export function ReferenceListPagination({
   pageSize: ReferenceListPageSize;
   returned?: number | undefined;
 }) {
-  const start = offset ?? page * pageSize;
-  const first = count === 0 ? 0 : start + 1;
-  const last = Math.min(start + (returned ?? pageSize), count);
-  const pageCount = Math.max(1, Math.ceil(count / pageSize));
-
   return (
-    <footer className="reference-list-pagination" aria-label={workspaceText.listNavigation(label)}>
-      <label className="reference-list-pagination__size">
-        <span>{commonText.perPage}</span>
-        <select
-          aria-label={workspaceText.itemsPerPage(label)}
-          value={pageSize}
-          onChange={(event) =>
-            onPageSizeChange(Number(event.target.value) as ReferenceListPageSize)
-          }
-        >
-          <option value={25}>25</option>
-          <option value={50}>50</option>
-          <option value={100}>100</option>
-        </select>
-      </label>
-      <span className="reference-list-pagination__range" aria-live="polite">
-        {first}–{last} {commonText.of} {count}
-      </span>
-      <div className="reference-list-pagination__actions">
-        <button
-          aria-label={workspaceText.previousPage(label)}
-          disabled={page === 0}
-          type="button"
-          onClick={() => onPageChange(page - 1)}
-        >
-          <ChevronLeft aria-hidden="true" size={16} />
-        </button>
-        <button
-          aria-label={workspaceText.nextPage(label)}
-          disabled={page >= pageCount - 1}
-          type="button"
-          onClick={() => onPageChange(page + 1)}
-        >
-          <ChevronRight aria-hidden="true" size={16} />
-        </button>
-      </div>
-    </footer>
+    <Pagination
+      className="reference-list-pagination"
+      label={workspaceText.listNavigation(label)}
+      offset={offset ?? page * pageSize}
+      returned={returned ?? pageSize}
+      total={count}
+      previousLabel={workspaceText.previousPage(label)}
+      nextLabel={workspaceText.nextPage(label)}
+      onPrevious={page > 0 ? () => onPageChange(page - 1) : undefined}
+      onNext={(page + 1) * pageSize < count ? () => onPageChange(page + 1) : undefined}
+      size={{
+        label: workspaceText.itemsPerPage(label),
+        value: pageSize,
+        onChange: (value) => onPageSizeChange(referenceListPageSize(value))
+      }}
+    />
   );
 }

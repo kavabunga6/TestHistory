@@ -137,7 +137,6 @@
 }
 
 .dashboard-reference-head h1,
-.dashboard-reference-modal-head h2,
 .dashboard-reference-empty-state h2 {
   margin: 0;
   color: #111827;
@@ -183,8 +182,7 @@
 }
 
 .dashboard-reference-primary-button,
-.dashboard-reference-secondary-button,
-.dashboard-reference-modal-head button {
+.dashboard-reference-secondary-button {
   min-height: 34px;
   display: inline-flex;
   align-items: center;

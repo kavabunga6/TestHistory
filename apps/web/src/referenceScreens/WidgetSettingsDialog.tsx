@@ -2,7 +2,8 @@ import { commonText } from "../i18n/commonText.js";
 import { qualityText } from "../i18n/qualityText.js";
 import { useDashboardStorage } from "./useDashboardPreferences.js";
 import type { AutomationCoverageReadModel } from "@testhistory/contracts";
-import { RotateCcw, X } from "lucide-react";
+import { RotateCcw } from "lucide-react";
+import { ModalCloseButton } from "../ModalDialog.js";
 import { useEffect, useRef, useState } from "react";
 import { getJson } from "../apiHttp.js";
 import { toUserErrorMessage, UserFacingRequestError } from "../userFacingErrors.js";
@@ -169,11 +170,9 @@ export function WidgetSettingsDialog({
           <span>{source.title}</span>
           <h2 id="board-edit-title">{commonText.configureWidget}</h2>
         </div>
-        <button type="button" aria-label={qualityText.closeSettings} onClick={onClose}>
-          <X size={17} aria-hidden />
-        </button>
+        <ModalCloseButton label={qualityText.closeSettings} onClose={onClose} />
       </header>
-      <div className="dashboard-reference-modal-body board-edit-body">
+      <div className="modal-dialog__body dashboard-reference-modal-body board-edit-body">
         <label>
           {commonText.title}
           <input

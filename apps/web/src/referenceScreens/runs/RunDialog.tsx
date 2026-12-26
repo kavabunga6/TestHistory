@@ -1,6 +1,7 @@
 import { commonText } from "../../i18n/commonText.js";
-import { X } from "lucide-react";
-import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { ModalCloseButton } from "../../ModalDialog.js";
+import { NativeDialog } from "../../NativeDialog.js";
+import type { FormEvent, ReactNode } from "react";
 import "./Runs.css";
 
 export function RunDialog({
@@ -22,23 +23,16 @@ export function RunDialog({
   withPreview?: boolean;
   busy?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal?.();
-    return () => dialog.close?.();
-  }, []);
   return (
-    <dialog
-      ref={ref}
+    <NativeDialog
+      openOnMount
       className={withPreview ? "runs-ui runs-dialog runs-dialog--preview" : "runs-ui runs-dialog"}
       aria-label={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
+      busy={busy}
+      onDismiss={onClose}
     >
       <form
+        className="modal-dialog__form"
         onSubmit={(event) => {
           event.preventDefault();
           if (!busy) onSubmit(event);
@@ -47,17 +41,9 @@ export function RunDialog({
       >
         <header className="runs-between">
           <h2>{title}</h2>
-          <button
-            className="runs-square"
-            type="button"
-            aria-label={commonText.close}
-            disabled={busy}
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
+          <ModalCloseButton label={commonText.close} disabled={busy} onClose={onClose} />
         </header>
-        <div className="runs-dialog-body">{children}</div>
+        <div className="runs-dialog-body modal-dialog__body">{children}</div>
         <footer className="runs-actions">
           {error && (
             <span className="runs-error" role="alert">
@@ -70,6 +56,6 @@ export function RunDialog({
           {actions}
         </footer>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 }

@@ -1,3 +1,5 @@
+import { NativeDialog } from "../NativeDialog.js";
+import { ModalCloseButton } from "../ModalDialog.js";
 import { caseCommonText } from "../i18n/caseCommonText.js";
 import { caseEditorText } from "../i18n/caseEditorText.js";
 import { commonText } from "../i18n/commonText.js";
@@ -10,8 +12,7 @@ import {
   FilePlus2,
   ListChecks,
   ListPlus,
-  Paperclip,
-  X
+  Paperclip
 } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -90,14 +91,14 @@ function EditorSession(props: EditorSessionProps) {
   const name = initial?.name ?? "";
 
   return createPortal(
-    <div className="confirm-delete-backdrop case-editor-backdrop">
+    <div className="modal-backdrop case-editor-backdrop">
       <form
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="case-editor-title"
         aria-busy={busy || files.busy}
-        className="case-editor"
+        className="modal-dialog case-editor"
         tabIndex={-1}
         noValidate
         onPaste={files.onPaste}
@@ -135,16 +136,9 @@ function EditorSession(props: EditorSessionProps) {
             <BookOpen size={17} />
             <span>{caseEditorText.library}</span>
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={requestClose}
-            aria-label={commonText.close}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
+          <ModalCloseButton label={commonText.close} onClose={requestClose} disabled={busy} />
         </header>
-        <fieldset disabled={busy}>
+        <fieldset className="modal-dialog__body" disabled={busy}>
           <div className="case-editor__identity">
             <label>
               <span>
@@ -338,20 +332,25 @@ function EditorSession(props: EditorSessionProps) {
             apply={editor.applyTemplate}
           />
         )}
-        <dialog
+        <NativeDialog
           ref={discardRef}
           className="case-editor__discard"
           role="alertdialog"
           aria-labelledby="case-discard-title"
           aria-describedby="case-discard-body"
         >
-          <h3 id="case-discard-title">{caseEditorText.confirmDiscard}</h3>
-          <p id="case-discard-body">
-            {draft.available
-              ? caseEditorText.keepingDraftSavesChangesFiles
-              : caseEditorText.youWillLoseAnyUnsaved}
-          </p>
-          <div>
+          <h3 className="modal-dialog__header" id="case-discard-title">
+            {caseEditorText.confirmDiscard}
+          </h3>
+          <div className="modal-dialog__body">
+            <p id="case-discard-body">
+              {draft.available
+                ? caseEditorText.keepingDraftSavesChangesFiles
+                : caseEditorText.youWillLoseAnyUnsaved}
+            </p>
+            {draft.error && <small role="alert">{draft.error}</small>}
+          </div>
+          <div className="modal-dialog__footer">
             <button type="button" onClick={() => discardRef.current?.close()}>
               {caseEditorText.continueEditing}
             </button>
@@ -364,8 +363,7 @@ function EditorSession(props: EditorSessionProps) {
               {caseEditorText.leaveWithoutSaving}
             </button>
           </div>
-          {draft.error && <small role="alert">{draft.error}</small>}
-        </dialog>
+        </NativeDialog>
         <EditorFooter editor={editor} saveLabel={labels.save} />
       </form>
     </div>,

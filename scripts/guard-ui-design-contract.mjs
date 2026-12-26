@@ -424,6 +424,7 @@ for (const snippet of [
   "npm run guard:ui-design",
   "npm run guard:button-overflow",
   "npm run guard:tab-layout",
+  "npm run guard:ui-controls",
   "npm run guard:ui-interactions",
   "npm run screenshots:capture",
   "path: docs/screenshots/final/*"
@@ -529,41 +530,19 @@ for (const [relativePath, snippets] of [
   }
 }
 
-for (const [relativePath, snippets] of [
-  [
-    "apps/web/src/styles.css",
-    [
-      ".confirm-delete-backdrop",
-      "background: rgb(15 23 42 / 48%);",
-      "max-height: calc(100vh - 40px);",
-      "box-shadow: 0 18px 48px rgb(15 23 42 / 18%);",
-      "min-height: 56px;"
-    ]
-  ],
-  [
-    "apps/web/src/referenceScreens/ProjectSettingsReferenceScreen.css",
-    [
-      ".project-settings__dialog-backdrop",
-      "background: rgb(15 23 42 / 48%);",
-      "max-height: calc(100vh - 40px);",
-      "box-shadow: 0 18px 48px rgb(15 23 42 / 18%);",
-      "min-height: calc(56px + var(--th-font-title-delta) + var(--th-font-body-delta));"
-    ]
-  ],
-  [
-    "apps/web/src/referenceScreens/DashboardReferenceDialogs.css",
-    [
-      ".dashboard-reference-modal-layer",
-      "background: rgb(15 23 42 / 48%);",
-      "max-height: calc(100vh - 40px);",
-      "box-shadow: 0 18px 48px rgb(15 23 42 / 18%);",
-      "min-height: 56px;"
-    ]
-  ]
+for (const snippet of [
+  ".modal-backdrop",
+  ".modal-dialog",
+  ".modal-dialog__body",
+  ".modal-dialog__close",
+  ".modal-dialog__header",
+  ".modal-dialog__footer",
+  "background: rgb(15 23 42 / 48%);",
+  "max-height: calc(100dvh - 2 * var(--dialog-inset, 20px));",
+  "box-shadow: 0 18px 48px rgb(15 23 42 / 18%);",
+  "min-height: 60px;"
 ]) {
-  for (const snippet of snippets) {
-    expectSnippet(relativePath, snippet);
-  }
+  expectSnippet("apps/web/src/ModalDialog.css", snippet);
 }
 
 console.log("UI design contract guard passed");

@@ -510,29 +510,12 @@ describe("settings table readability contracts", () => {
       new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url)
     );
     const globalStyles = readUiSource(new URL("./styles.css", import.meta.url));
-    const settingsBackdrop = extractCssBlockContaining(
-      settingsStyles,
-      ".project-settings__dialog-backdrop",
-      "z-index:"
-    );
-    const globalBackdrop = extractCssBlockContaining(
-      globalStyles,
-      ".confirm-delete-backdrop",
-      "z-index:"
-    );
-    const settingsDialog = extractCssBlockContaining(
-      settingsStyles,
-      ".project-settings__dialog",
-      "box-shadow:"
-    );
-    const globalDialog = extractCssBlockContaining(
-      globalStyles,
-      ".confirm-delete-dialog",
-      "box-shadow:"
-    );
+    const modalStyles = readUiSource(new URL("./ModalDialog.css", import.meta.url));
+    const backdrop = extractExactCssBlock(modalStyles, ".modal-backdrop");
+    const dialog = extractExactCssBlock(modalStyles, ".modal-dialog");
     const footerBlock = extractCssBlockContaining(
-      settingsStyles,
-      ".project-settings__dialog footer",
+      modalStyles,
+      ":is(footer, .modal-dialog__footer)",
       "background:"
     );
     const settingsButtonBlock = extractCssBlockContaining(
@@ -544,10 +527,7 @@ describe("settings table readability contracts", () => {
       settingsStyles,
       ".project-settings__button:focus-visible,\n.project-settings__icon-button:focus-visible"
     );
-    const settingsDialogBodyBlock = extractExactCssBlock(
-      settingsStyles,
-      ".project-settings__dialog-body"
-    );
+    const body = extractExactCssBlock(modalStyles, ".modal-dialog__body");
     const globalButtonBlock = extractExactCssBlock(
       globalStyles,
       ".confirm-delete-secondary,\n.confirm-delete-danger"
@@ -562,16 +542,16 @@ describe("settings table readability contracts", () => {
       "display: flex"
     );
 
-    expect(settingsBackdrop).toContain("z-index: 1000");
-    expect(settingsBackdrop).toContain("display: grid");
-    expect(settingsBackdrop).toContain("place-items: center");
-    expect(settingsBackdrop).toContain("background: rgb(15 23 42 / 48%)");
-    expect(globalBackdrop).toContain("background: rgb(15 23 42 / 48%)");
-    expect(settingsDialog).toContain("border: 1px solid var(--project-line)");
-    expect(settingsDialog).toContain("max-height: calc(100vh - 40px)");
-    expect(settingsDialog).toContain("overflow: hidden");
-    expect(settingsDialog).toContain("box-shadow: 0 18px 48px rgb(15 23 42 / 18%)");
-    expect(globalDialog).toContain("box-shadow: 0 18px 48px rgb(15 23 42 / 18%)");
+    expect(settingsStyles).not.toContain(".project-settings__dialog-backdrop {");
+    expect(globalStyles).not.toContain(".confirm-delete-backdrop {");
+    expect(backdrop).toContain("z-index: 1000");
+    expect(backdrop).toContain("display: grid");
+    expect(backdrop).toContain("place-items: center");
+    expect(backdrop).toContain("background: rgb(15 23 42 / 48%)");
+    expect(dialog).toContain("border: 1px solid #d7e1ee");
+    expect(dialog).toContain("max-height: calc(100dvh - 2 * var(--dialog-inset, 20px))");
+    expect(dialog).toContain("overflow: hidden");
+    expect(dialog).toContain("box-shadow: 0 18px 48px rgb(15 23 42 / 18%)");
     expect(settingsButtonBlock).toContain("min-width: 36px");
     expect(settingsButtonBlock).toContain("white-space: nowrap");
     expect(globalButtonBlock).toContain("min-width: 36px");
@@ -580,7 +560,7 @@ describe("settings table readability contracts", () => {
     expect(globalButtonFocusBlock).toContain("outline: 3px solid rgb(49 95 211 / 18%)");
     expect(footerBlock).toContain("background: #f8fafc");
     expect(footerBlock).toContain("flex-wrap: wrap");
-    expect(settingsDialogBodyBlock).toContain("overflow: auto");
+    expect(body).toContain("overflow: auto");
     expect(checkRowBlock).toContain("display: flex");
     expect(checkRowBlock).toContain("background: #f8fafc");
   });

@@ -2,7 +2,8 @@ import { automationText } from "../i18n/automationText.js";
 import { commonText } from "../i18n/commonText.js";
 import { locale } from "../i18n/language.js";
 import { useState, type FormEvent } from "react";
-import { BellRing, Bug, Check, Copy, ExternalLink } from "lucide-react";
+import { CopyButton } from "../CopyButton.js";
+import { BellRing, Bug, ExternalLink } from "lucide-react";
 import {
   createIssueTrackerIntegration,
   createNotificationIntegration,
@@ -53,16 +54,6 @@ function integrationAddressLabel(value: string): string {
 function useIntegrationActions(projectId: string, onChanged: () => Promise<void>) {
   const [pendingIntegrationId, setPendingIntegrationId] = useState<string>();
   const [actionError, setActionError] = useState<string>();
-  const [copiedIntegrationId, setCopiedIntegrationId] = useState<string>();
-  const copyAddress = async (id: string, value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedIntegrationId(id);
-      setActionError(undefined);
-    } catch {
-      setActionError(automationText.cannotCopyIntegrationUrl);
-    }
-  };
   const toggle = async (kind: "notifications" | "issue-trackers", id: string, enabled: boolean) => {
     setPendingIntegrationId(id);
     setActionError(undefined);
@@ -75,7 +66,7 @@ function useIntegrationActions(projectId: string, onChanged: () => Promise<void>
       setPendingIntegrationId(undefined);
     }
   };
-  return { pendingIntegrationId, copiedIntegrationId, actionError, copyAddress, toggle };
+  return { pendingIntegrationId, actionError, toggle };
 }
 
 function IntegrationActions({
@@ -89,27 +80,20 @@ function IntegrationActions({
   kind: "notifications" | "issue-trackers";
   actions: ReturnType<typeof useIntegrationActions>;
 }) {
-  const { pendingIntegrationId, copiedIntegrationId, copyAddress, toggle } = actions;
+  const { pendingIntegrationId, toggle } = actions;
   return (
     <div className="automation-integration-actions">
       <a href={address} target="_blank" rel="noreferrer" title={address}>
         <span>{integrationAddressLabel(address)}</span>
         <ExternalLink size={13} />
       </a>
-      <button
-        aria-label={
-          copiedIntegrationId === item.id
-            ? automationText.urlCopied
-            : automationText.copyUrlFor(item.name)
-        }
-        className="automation-integration-copy"
-        data-copied={copiedIntegrationId === item.id}
-        title={copiedIntegrationId === item.id ? automationText.urlCopied : automationText.copyUrl}
-        type="button"
-        onClick={() => void copyAddress(item.id, address)}
-      >
-        {copiedIntegrationId === item.id ? <Check size={14} /> : <Copy size={14} />}
-      </button>
+      <CopyButton
+        value={address}
+        label={automationText.copyUrlFor(item.name)}
+        title={automationText.copyUrl}
+        success={automationText.urlCopied}
+        failure={automationText.cannotCopyIntegrationUrl}
+      />
       <button
         disabled={pendingIntegrationId !== undefined}
         type="button"

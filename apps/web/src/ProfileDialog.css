@@ -1,31 +1,14 @@
 .account-backdrop {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
   z-index: 1200;
-  padding: 18px;
-  background: rgb(12 27 53 / 46%);
 }
 
 .account-dialog {
-  width: min(856px, 100%);
-  min-width: 0;
-  max-height: calc(100dvh - 36px);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  border-radius: 16px;
-  overflow: hidden;
+  --dialog-width: 856px;
   color: var(--text);
-  background: #fff;
-  box-shadow: 0 18px 70px #11284d33;
   font-size: 14px;
   line-height: 1.45;
-  overflow-wrap: anywhere;
-  outline: none;
 }
 
-.account-header,
 .account-row,
 .account-identity,
 .account-actions,
@@ -36,19 +19,9 @@
   min-width: 0;
 }
 
-.account-header {
-  padding: 14px 20px 14px 24px;
-  justify-content: space-between;
-  border-bottom: 1px solid #e1e7f2;
-}
-
-.account-header h2,
 .account-section-title,
 .account-dialog p {
   margin: 0;
-}
-.account-header h2 {
-  font-size: 20px;
 }
 .account-section-title {
   font-size: 17px;
@@ -62,7 +35,7 @@
   height: min(490px, 72dvh);
 }
 .account-body .account-tabs {
-  --tabs-padding: 24px;
+  --tabs-padding: var(--dialog-padding);
 }
 .account-icon,
 .account-button {
@@ -81,10 +54,7 @@
   background: #e8eef8;
 }
 .account-content {
-  min-width: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 24px;
+  padding: 20px var(--dialog-padding);
   container: account / inline-size;
 }
 .account-panel,
@@ -240,23 +210,7 @@
   }
 }
 @media (max-width: 720px) {
-  .account-backdrop {
-    padding: 8px;
-  }
-  .account-dialog {
-    max-height: calc(100dvh - 16px);
-    border-radius: 12px;
-  }
-  .account-header {
-    padding: 10px 14px;
-  }
   .account-body {
     height: min(640px, 82dvh);
-  }
-  .account-body .account-tabs {
-    --tabs-padding: 14px;
-  }
-  .account-content {
-    padding: 18px 14px;
   }
 }

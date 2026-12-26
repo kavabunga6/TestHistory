@@ -14,29 +14,18 @@
 }
 
 .case-editor .case-paste {
-  max-width: none;
-  width: min(610px, calc(100vw - 24px));
-  height: min(560px, calc(100dvh - 24px));
-  max-height: none;
-  overscroll-behavior: contain;
-  padding: clamp(14px, 3vw, 26px);
-  border: none;
-  border-radius: 20px;
-  background: white;
-  color: var(--ink);
-  box-shadow: 0 16px 70px rgb(24 36 65 / 20%);
+  --dialog-width: 610px;
+  height: min(560px, calc(100dvh - 2 * var(--dialog-inset, 20px)));
   text-align: left;
 }
 
-.case-paste::backdrop {
-  background: rgb(24 36 65 / 38%);
-}
-
-.case-editor .case-paste[open] {
+.case-paste .modal-dialog__body {
+  flex: 1;
   display: grid;
+  padding: var(--dialog-padding);
   gap: 14px;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(5em, 1fr) auto;
+  grid-template-rows: auto auto minmax(5em, 1fr);
 }
 
 .case-paste h3,
@@ -83,13 +72,6 @@
   display: block;
 }
 
-.case-paste__actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .case-editor .case-paste button:last-child {
   background: var(--accent);
   color: #fff;
@@ -100,18 +82,12 @@
 }
 
 @media (max-width: 480px) {
-  .case-editor .case-paste[open] {
+  .case-paste .modal-dialog__body {
     gap: 10px;
   }
 
   .case-editor .case-paste textarea {
     height: clamp(6em, 20dvh, 9em);
-  }
-
-  .case-paste__actions {
-    position: sticky;
-    bottom: 0;
-    background: white;
   }
 
   .case-editor .case-paste__actions button {

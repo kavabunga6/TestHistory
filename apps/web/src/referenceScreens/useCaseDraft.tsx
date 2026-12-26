@@ -1,3 +1,4 @@
+import { NativeDialog } from "../NativeDialog.js";
 import { caseCommonText } from "../i18n/caseCommonText.js";
 import { caseEditorText } from "../i18n/caseEditorText.js";
 import { commonText } from "../i18n/commonText.js";
@@ -178,26 +179,27 @@ export function useCaseDraft(options: Options) {
     ),
     error: status && failed ? status : undefined,
     prompt: (
-      <dialog
+      <NativeDialog
         ref={prompt}
         className="case-editor__discard case-draft-prompt"
         aria-labelledby="case-recover-title"
-        onCancel={(e) => {
-          e.preventDefault();
-          onClose();
-        }}
-        onKeyDown={(e) => e.stopPropagation()}
+        onDismiss={onClose}
       >
         {pending && (
           <>
-            <h3 id="case-recover-title">{caseEditorText.restoreDraft}</h3>
-            <p>
-              {caseEditorText.browserChangesSavedOn}{" "}
-              {new Date(pending.savedAt).toLocaleString(locale)}.<br />
-              <strong>{pending.data.name || caseEditorText.untitled}</strong>
-            </p>
-            {conflict && <p role="alert">{caseEditorText.testCaseChangedSinceDraft}</p>}
-            <div>
+            <h3 className="modal-dialog__header" id="case-recover-title">
+              {caseEditorText.restoreDraft}
+            </h3>
+            <div className="modal-dialog__body">
+              <p>
+                {caseEditorText.browserChangesSavedOn}{" "}
+                {new Date(pending.savedAt).toLocaleString(locale)}.<br />
+                <strong>{pending.data.name || caseEditorText.untitled}</strong>
+              </p>
+              {conflict && <p role="alert">{caseEditorText.testCaseChangedSinceDraft}</p>}
+              {status && <small role="alert">{status}</small>}
+            </div>
+            <div className="modal-dialog__footer">
               <button type="button" onClick={onClose}>
                 {commonText.close}
               </button>
@@ -224,10 +226,9 @@ export function useCaseDraft(options: Options) {
                 {caseCommonText.restore}
               </button>
             </div>
-            {status && <small role="alert">{status}</small>}
           </>
         )}
-      </dialog>
+      </NativeDialog>
     )
   };
 }

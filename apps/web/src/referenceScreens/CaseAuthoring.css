@@ -1,5 +1,6 @@
-.case-editor header button.case-library-open {
+.case-editor > header button.case-library-open {
   flex: 0 0 auto;
+  min-height: 36px;
   border-radius: 10px;
   padding-inline: 12px;
   background: #eaf0ff;
@@ -16,7 +17,7 @@
   color: #b42635;
 }
 .case-editor .case-editor__discard:not(.case-template-dialog) {
-  width: min(640px, calc(100vw - 32px));
+  --dialog-width: 640px;
 }
 .case-editor .case-draft-prompt button:last-child {
   color: white;
@@ -32,35 +33,25 @@
   color: #834710;
 }
 .case-editor .case-library {
-  --library-padding: clamp(16px, 2vw, 26px);
-  color: var(--ink);
-  background: white;
-  width: min(740px, calc(100vw - 28px));
-  border: 0;
-  border-radius: 22px;
-  padding: 0;
-  max-width: none;
-  height: min(680px, calc(100dvh - 36px));
-  max-height: none;
-  overscroll-behavior: contain;
-  box-shadow: 0 20px 70px rgb(22 35 65 / 18%);
-  overflow-wrap: anywhere;
-}
-.case-library::backdrop {
-  background: rgb(17 33 65 / 38%);
+  --dialog-width: 740px;
+  --library-padding: var(--dialog-padding);
+  height: min(680px, calc(100dvh - 2 * var(--dialog-inset, 20px)));
+  overflow-y: auto;
 }
 .case-library[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: var(--library-padding);
+  gap: var(--library-padding);
+  padding: 0 var(--library-padding) var(--library-padding);
 }
 .case-library[open] > * {
   flex: none;
 }
+.case-library .modal-dialog__header,
+.case-library__navigation {
+  margin-inline: calc(-1 * var(--library-padding));
+}
 .case-library__navigation {
   --tabs-padding: var(--library-padding);
-  margin-inline: calc(-1 * var(--library-padding));
+  margin-top: calc(-1 * var(--library-padding));
 }
 .case-library__bar,
 .case-library__actions {
@@ -81,7 +72,7 @@
 .case-library__bar h3,
 .case-library__bar strong {
   flex: 1;
-  min-width: 6em;
+  min-width: 0;
 }
 .case-library__bar strong {
   font-weight: 620;
@@ -98,7 +89,7 @@
   font-size: 0.95em;
   white-space: pre-wrap;
 }
-.case-editor :is(.case-library__bar, .case-library__edit) button {
+.case-editor :is(.case-library__bar, .case-library__edit) button:where(:not(.modal-dialog__close)) {
   min-height: max(36px, 2.4em);
   min-width: 36px;
   padding: 5px 10px;
@@ -107,7 +98,7 @@
   font-weight: 550;
   background: var(--soft);
 }
-.case-editor .case-library__bar button[aria-label] {
+.case-editor .case-library__bar button[aria-label]:where(:not(.modal-dialog__close)) {
   padding-inline: 7px;
 }
 .case-editor .case-library .case-library__primary {
@@ -190,23 +181,23 @@
     order: 4;
     flex-basis: 100%;
   }
-  .case-editor header {
+  .case-editor > header {
     flex-wrap: wrap;
   }
 }
 @container editor (max-width:40em) {
   .case-library-open span,
-  .case-editor header .case-editor__icon {
+  .case-editor > header .case-editor__icon {
     display: none;
   }
-  .case-editor header button.case-library-open {
+  .case-editor > header button.case-library-open {
     padding: 0;
     flex-basis: 34px;
   }
-  .case-editor header {
+  .case-editor > header {
     gap: 8px;
   }
-  .case-editor header h2 {
+  .case-editor > header h2 {
     font-size: 1.18em;
   }
 }
@@ -220,8 +211,5 @@
   }
   .case-library .case-library__bar .case-library__primary {
     width: 100%;
-  }
-  .case-editor .case-library[open] {
-    gap: 12px;
   }
 }

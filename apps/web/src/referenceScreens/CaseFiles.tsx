@@ -1,3 +1,5 @@
+import { NativeDialog } from "../NativeDialog.js";
+import { ModalCloseButton } from "../ModalDialog.js";
 import { caseEditorText } from "../i18n/caseEditorText.js";
 import { commonText } from "../i18n/commonText.js";
 import { locale } from "../i18n/language.js";
@@ -93,7 +95,6 @@ function FileRow({
   const [downloading, setDownloading] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [error, setError] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
   const isImage = rasterTypes.has(mediaType);
   const Icon = isImage
     ? ImageIcon
@@ -130,10 +131,6 @@ function FileRow({
       if (url) URL.revokeObjectURL(url);
     };
   }, [local, path, size, mediaType, isImage]);
-
-  useEffect(() => {
-    if (viewing) dialog.current?.showModal();
-  }, [viewing]);
 
   async function download() {
     const signal = controller.current?.signal;
@@ -214,28 +211,20 @@ function FileRow({
         </span>
       )}
       {preview && viewing && (
-        <dialog
+        <NativeDialog
+          openOnMount
           className="case-files__preview"
           aria-label={name}
-          ref={dialog}
-          onClose={() => setViewing(false)}
-          onKeyDown={(event) => {
-            if (event.key === "Tab" || event.key === "Escape") event.stopPropagation();
-          }}
+          onDismiss={() => setViewing(false)}
         >
-          <div>
+          <div className="modal-dialog__header">
             <bdi>{name}</bdi>
-            <button
-              type="button"
-              className="case-files__action"
-              aria-label={caseEditorText.closeImage}
-              onClick={() => dialog.current?.close()}
-            >
-              <X size={19} aria-hidden="true" />
-            </button>
+            <ModalCloseButton label={caseEditorText.closeImage} onClose={() => setViewing(false)} />
           </div>
-          <img src={preview.url} alt={name} />
-        </dialog>
+          <div className="modal-dialog__body">
+            <img src={preview.url} alt={name} />
+          </div>
+        </NativeDialog>
       )}
     </li>
   );

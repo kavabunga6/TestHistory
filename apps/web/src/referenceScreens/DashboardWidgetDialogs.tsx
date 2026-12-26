@@ -3,7 +3,8 @@ import { dashboardText } from "../i18n/dashboardText.js";
 import { locale } from "../i18n/language.js";
 import { storedResultsEntity, storedMetrics } from "./dashboardStorageValues.js";
 import { widgetTitle } from "./dashboardDisplay.js";
-import { Trash2, X } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { ModalCloseButton } from "../ModalDialog.js";
 import { useEffect, useRef, useState } from "react";
 import { toUserErrorMessage } from "../userFacingErrors.js";
 import { DashboardDialogShell } from "./DashboardDialogShell.js";
@@ -56,9 +57,7 @@ export function DashboardWidgetComposerDialog({
           <span>{eyebrow}</span>
           <h2 id="dashboard-reference-composer-title">{title}</h2>
         </div>
-        <button aria-label={dashboardText.closeWidgetDialog} onClick={onClose} type="button">
-          <X aria-hidden="true" size={18} />
-        </button>
+        <ModalCloseButton label={dashboardText.closeWidgetDialog} onClose={onClose} />
       </header>
 
       {selectedWidgetType ? (
@@ -74,7 +73,7 @@ export function DashboardWidgetComposerDialog({
         />
       ) : (
         <>
-          <div className="dashboard-reference-modal-body dashboard-reference-picker-body">
+          <div className="modal-dialog__body dashboard-reference-modal-body dashboard-reference-picker-body">
             <WidgetTypePicker onSelect={onSelect} />
           </div>
           <footer className="dashboard-reference-modal-footer">
@@ -113,15 +112,9 @@ export function DashboardDeleteWidgetDialog({
           <span>{dashboardText.confirmation}</span>
           <h2 id="dashboard-reference-delete-title">{dashboardText.deleteWidget}</h2>
         </div>
-        <button
-          aria-label={dashboardText.closeWidgetDeletionDialog}
-          onClick={onCancel}
-          type="button"
-        >
-          <X aria-hidden="true" size={18} />
-        </button>
+        <ModalCloseButton label={dashboardText.closeWidgetDeletionDialog} onClose={onCancel} />
       </header>
-      <div className="dashboard-reference-modal-body dashboard-reference-delete-body">
+      <div className="modal-dialog__body dashboard-reference-modal-body dashboard-reference-delete-body">
         <strong>{widgetTitle(widget)}</strong>
         <p id="dashboard-reference-delete-description">{dashboardText.widgetWillBeRemovedFrom}</p>
       </div>
@@ -249,13 +242,13 @@ function WidgetThqlForm({
 
   return (
     <form
-      className="dashboard-reference-composer"
+      className="modal-dialog__form dashboard-reference-composer"
       onSubmit={(event) => {
         event.preventDefault();
         void validate(true);
       }}
     >
-      <div className="dashboard-reference-modal-body dashboard-reference-composer-grid">
+      <div className="modal-dialog__body dashboard-reference-modal-body dashboard-reference-composer-grid">
         <aside className="dashboard-reference-selected-type">
           <span>
             <Icon aria-hidden="true" size={24} />

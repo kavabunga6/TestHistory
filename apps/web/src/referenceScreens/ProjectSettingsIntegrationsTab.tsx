@@ -1,9 +1,10 @@
 import { commonText } from "../i18n/commonText.js";
 import { integrationsText } from "../i18n/integrationsText.js";
-import { Link2, Pencil, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { ConfirmDeleteDialog, useModalDialog } from "../AppDialogs.js";
+import { ConfirmDeleteDialog } from "../AppDialogs.js";
+import { ModalCloseButton, ModalDialog } from "../ModalDialog.js";
 import type {
   IntegrationLinkProvider,
   LinkProviderSourceKind,
@@ -226,7 +227,7 @@ function ProviderDialog({
   onSave: () => void;
   provider: IntegrationLinkProvider;
 }) {
-  const dialogRef = useModalDialog<HTMLElement>(onClose);
+  const fields = useRef<HTMLDivElement>(null);
   const [submitted, setSubmitted] = useState(false);
   const validationError = getProviderValidationError(provider);
   const title = isNew ? integrationsText.addIntegration : integrationsText.editIntegrationTitle;
@@ -244,137 +245,126 @@ function ProviderDialog({
     ) : null;
 
   return (
-    <div className="project-settings__dialog-backdrop" role="presentation">
-      <section
-        ref={dialogRef}
-        aria-labelledby="provider-dialog-title"
-        aria-modal="true"
-        className="project-settings__dialog"
-        role="dialog"
-        tabIndex={-1}
-      >
-        <header>
-          <h2 id="provider-dialog-title">{title}</h2>
-          <button
-            aria-label={integrationsText.close(title.toLocaleLowerCase())}
-            className="project-settings__icon-button"
-            type="button"
-            onClick={onClose}
+    <ModalDialog
+      className="project-settings__dialog"
+      labelledBy="provider-dialog-title"
+      onClose={onClose}
+    >
+      <header>
+        <h2 id="provider-dialog-title">{title}</h2>
+        <ModalCloseButton
+          label={integrationsText.close(title.toLocaleLowerCase())}
+          onClose={onClose}
+        />
+      </header>
+      <div ref={fields} className="modal-dialog__body project-settings__dialog-body">
+        <label>
+          <span>{integrationsText.name}</span>
+          <input
+            required
+            {...fieldProps("name")}
+            placeholder={integrationsText.eGJira}
+            value={provider.name}
+            onChange={(event) => onChange({ name: event.target.value })}
+          />
+          {fieldError("name")}
+        </label>
+        <label>
+          <span>{integrationsText.sourceType}</span>
+          <select
+            value={provider.source.kind}
+            onChange={(event) =>
+              onChange({
+                source: {
+                  ...provider.source,
+                  kind: event.target.value as LinkProviderSourceKind
+                }
+              })
+            }
           >
-            <X aria-hidden="true" size={18} />
-          </button>
-        </header>
-        <div className="project-settings__dialog-body">
-          <label>
-            <span>{integrationsText.name}</span>
-            <input
-              required
-              {...fieldProps("name")}
-              placeholder={integrationsText.eGJira}
-              value={provider.name}
-              onChange={(event) => onChange({ name: event.target.value })}
-            />
-            {fieldError("name")}
-          </label>
-          <label>
-            <span>{integrationsText.sourceType}</span>
-            <select
-              value={provider.source.kind}
-              onChange={(event) =>
-                onChange({
-                  source: {
-                    ...provider.source,
-                    kind: event.target.value as LinkProviderSourceKind
-                  }
-                })
-              }
-            >
-              {Object.entries(providerSourceLabels).map(([kind, label]) => (
-                <option key={kind} value={kind}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>
-              {integrationsText.sourceName}
-              {provider.source.kind === "label" || provider.source.kind === "customField"
-                ? " *"
-                : ""}
-            </span>
-            <input
-              required={provider.source.kind === "label" || provider.source.kind === "customField"}
-              {...fieldProps("source")}
-              placeholder={integrationsText.eGJiraIssue}
-              value={provider.source.name ?? ""}
-              onChange={(event) =>
-                onChange({
-                  source: {
-                    ...provider.source,
-                    name: event.target.value
-                  }
-                })
-              }
-            />
-            <small>{integrationsText.labelEnterKeyFromAllure}</small>
-            {fieldError("source")}
-          </label>
-          <label>
-            <span>{integrationsText.requiredLinkTemplate}</span>
-            <input
-              required
-              {...fieldProps("template")}
-              placeholder="https://tracker.example/browse/{value}"
-              value={getProviderLinkTemplate(provider)}
-              onChange={(event) => onChange(patchProviderLinkTemplate(event.target.value))}
-            />
-            <small>
-              {integrationsText.enterFullUrl} {"{value}"} {integrationsText.placeIssueId}
-            </small>
-            {fieldError("template")}
-          </label>
-          <label>
-            <span>{integrationsText.sampleValue}</span>
-            <input
-              placeholder={integrationsText.eGExample123}
-              value={provider.previewValue}
-              onChange={(event) => onChange({ previewValue: event.target.value })}
-            />
-          </label>
-          <div className="project-settings__dialog-check-row">
-            <SwitchControl
-              checked={provider.enabled}
-              label={integrationsText.integrationEnabled}
-              onChange={() => onChange({ enabled: !provider.enabled })}
-            />
-          </div>
+            {Object.entries(providerSourceLabels).map(([kind, label]) => (
+              <option key={kind} value={kind}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>
+            {integrationsText.sourceName}
+            {provider.source.kind === "label" || provider.source.kind === "customField" ? " *" : ""}
+          </span>
+          <input
+            required={provider.source.kind === "label" || provider.source.kind === "customField"}
+            {...fieldProps("source")}
+            placeholder={integrationsText.eGJiraIssue}
+            value={provider.source.name ?? ""}
+            onChange={(event) =>
+              onChange({
+                source: {
+                  ...provider.source,
+                  name: event.target.value
+                }
+              })
+            }
+          />
+          <small>{integrationsText.labelEnterKeyFromAllure}</small>
+          {fieldError("source")}
+        </label>
+        <label>
+          <span>{integrationsText.requiredLinkTemplate}</span>
+          <input
+            required
+            {...fieldProps("template")}
+            placeholder="https://tracker.example/browse/{value}"
+            value={getProviderLinkTemplate(provider)}
+            onChange={(event) => onChange(patchProviderLinkTemplate(event.target.value))}
+          />
+          <small>
+            {integrationsText.enterFullUrl} {"{value}"} {integrationsText.placeIssueId}
+          </small>
+          {fieldError("template")}
+        </label>
+        <label>
+          <span>{integrationsText.sampleValue}</span>
+          <input
+            placeholder={integrationsText.eGExample123}
+            value={provider.previewValue}
+            onChange={(event) => onChange({ previewValue: event.target.value })}
+          />
+        </label>
+        <div className="project-settings__dialog-check-row">
+          <SwitchControl
+            checked={provider.enabled}
+            label={integrationsText.integrationEnabled}
+            onChange={() => onChange({ enabled: !provider.enabled })}
+          />
         </div>
-        <footer>
-          <button className="project-settings__button" type="button" onClick={onClose}>
-            <span>{commonText.cancel}</span>
-          </button>
-          <button
-            className="project-settings__button project-settings__button--primary"
-            type="button"
-            onClick={() => {
-              if (validationError) {
-                setSubmitted(true);
-                const field = dialogRef.current?.querySelector<HTMLInputElement>(
-                  `input[name="${validationError.field}"]`
-                );
-                field?.focus({ preventScroll: true });
-                field?.scrollIntoView?.({ block: "center" });
-                return;
-              }
-              onSave();
-            }}
-          >
-            <span>{isNew ? commonText.add : commonText.save}</span>
-          </button>
-        </footer>
-      </section>
-    </div>
+      </div>
+      <footer>
+        <button className="project-settings__button" type="button" onClick={onClose}>
+          <span>{commonText.cancel}</span>
+        </button>
+        <button
+          className="project-settings__button project-settings__button--primary"
+          type="button"
+          onClick={() => {
+            if (validationError) {
+              setSubmitted(true);
+              const field = fields.current?.querySelector<HTMLInputElement>(
+                `input[name="${validationError.field}"]`
+              );
+              field?.focus({ preventScroll: true });
+              field?.scrollIntoView?.({ block: "center" });
+              return;
+            }
+            onSave();
+          }}
+        >
+          <span>{isNew ? commonText.add : commonText.save}</span>
+        </button>
+      </footer>
+    </ModalDialog>
   );
 }
 

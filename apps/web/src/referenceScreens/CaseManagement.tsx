@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { writeCase } from "../workspaceMutations.js";
-import { useModalDialog } from "../AppDialogs.js";
+import { ModalDialog } from "../ModalDialog.js";
 import type { TestResult } from "../m1Workspace.js";
 import type { CaseSaveAction, CaseView } from "../workspaceRouting.js";
 import type { CaseFormData } from "./CaseEditor.js";
@@ -182,7 +182,7 @@ export function useCaseManagement(
       ) : (
         <Suspense
           fallback={
-            <div className="confirm-delete-backdrop" role="status">
+            <div className="modal-backdrop" role="status">
               {caseText.openingEditor}
             </div>
           }
@@ -382,66 +382,56 @@ function ArchiveDialog({
   const close = () => {
     if (!busy) onClose();
   };
-  const ref = useModalDialog<HTMLElement>(close);
   const status = restore ? (result.previousWorkflowStatus ?? "active") : "archived";
   return createPortal(
-    <div className="confirm-delete-backdrop">
-      <section
-        className="confirm-delete-dialog case-archive"
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="case-archive-title"
-        aria-describedby="case-archive-description"
-        tabIndex={-1}
-      >
-        <header>
-          <Archive size={18} aria-hidden="true" />
-          <h2 id="case-archive-title">
-            {restore ? caseText.restoreTestCase : caseText.moveTestCaseArchive}
-          </h2>
-        </header>
-        <div className="confirm-delete-dialog__body">
-          <p id="case-archive-description">
-            «{result.name}»{" "}
-            {restore
-              ? caseText.willReturnListStatus(
-                  status === "draft" ? commonText.draft : commonText.active
-                )
-              : caseText.willDisappearFromMainList}
-          </p>
-          {error && <p role="alert">{error}</p>}
-        </div>
-        <footer>
-          <button
-            type="button"
-            className="confirm-delete-secondary"
-            disabled={busy}
-            onClick={close}
-          >
-            {commonText.cancel}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            className={restore ? "case-restore" : "confirm-delete-danger"}
-            onClick={() =>
-              void submit(async () => {
-                await writeCase(
-                  projectId,
-                  { workflowStatus: status, expectedUpdatedAt: result.caseUpdatedAt },
-                  result.id
-                );
-                onClose();
-                onSaved(result.id, restore ? "restore" : "archive");
-              })
-            }
-          >
-            {restore ? caseCommonText.restore : caseCommonText.archive}
-          </button>
-        </footer>
-      </section>
-    </div>,
+    <ModalDialog
+      className="confirm-delete-dialog case-archive"
+      labelledBy="case-archive-title"
+      describedBy="case-archive-description"
+      onClose={onClose}
+      busy={busy}
+    >
+      <header>
+        <Archive size={18} aria-hidden="true" />
+        <h2 id="case-archive-title">
+          {restore ? caseText.restoreTestCase : caseText.moveTestCaseArchive}
+        </h2>
+      </header>
+      <div className="modal-dialog__body confirm-delete-dialog__body">
+        <p id="case-archive-description">
+          «{result.name}»{" "}
+          {restore
+            ? caseText.willReturnListStatus(
+                status === "draft" ? commonText.draft : commonText.active
+              )
+            : caseText.willDisappearFromMainList}
+        </p>
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <footer>
+        <button type="button" className="confirm-delete-secondary" disabled={busy} onClick={close}>
+          {commonText.cancel}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          className={restore ? "case-restore" : "confirm-delete-danger"}
+          onClick={() =>
+            void submit(async () => {
+              await writeCase(
+                projectId,
+                { workflowStatus: status, expectedUpdatedAt: result.caseUpdatedAt },
+                result.id
+              );
+              onClose();
+              onSaved(result.id, restore ? "restore" : "archive");
+            })
+          }
+        >
+          {restore ? caseCommonText.restore : caseCommonText.archive}
+        </button>
+      </footer>
+    </ModalDialog>,
     document.body
   );
 }

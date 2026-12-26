@@ -27,6 +27,7 @@
 
 .project-settings__secret {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
@@ -37,8 +38,9 @@
 }
 
 .project-settings__secret code {
-  flex: 1 1 auto;
+  flex: 1 1 16em;
   min-width: 0;
+  user-select: all;
   overflow: hidden;
   border-radius: 10px;
   padding: 5px 8px;
@@ -46,6 +48,17 @@
   color: #14532d;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.project-settings__secret-actions {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.project-settings__secret-actions .project-settings__icon-button {
+  height: auto;
 }
 
 .project-settings__policy-empty {
@@ -87,71 +100,14 @@
   line-height: 1.4;
 }
 
-.project-settings__dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgb(15 23 42 / 48%);
-}
-
-.project-settings__dialog {
-  width: min(620px, 100%);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  max-height: calc(100vh - 40px);
-  overflow: hidden;
-  border: 1px solid var(--project-line);
-  border-radius: 16px;
-  background: var(--project-surface);
-  box-shadow: 0 18px 48px rgb(15 23 42 / 18%);
-}
-
 .project-settings__dialog--wide {
-  width: min(980px, 100%);
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.project-settings__dialog header,
-.project-settings__dialog footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: calc(56px + var(--th-font-title-delta) + var(--th-font-body-delta));
-  border-bottom: 1px solid #e8edf3;
-  padding: 12px 16px;
-}
-
-.project-settings__dialog header {
-  background: #ffffff;
-}
-
-.project-settings__dialog footer {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  border-top: 1px solid #e8edf3;
-  border-bottom: 0;
-  background: #f8fafc;
-}
-
-.project-settings__dialog h2 {
-  margin: 0;
-  color: var(--project-ink);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0;
+  --dialog-width: 980px;
 }
 
 .project-settings__dialog-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  overflow: auto;
-  overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: 16px 0;
   background: #ffffff;
@@ -161,7 +117,7 @@
   display: grid;
   gap: 7px;
   min-width: 0;
-  padding: 0 20px;
+  padding: 0 var(--dialog-padding);
   color: #26364d;
   font-size: 13px;
   font-weight: 700;
@@ -207,16 +163,11 @@
   line-height: 1.4;
 }
 
-.project-settings__dialog:focus-visible {
-  outline: 3px solid rgb(37 99 235 / 20%);
-  outline-offset: 2px;
-}
-
 .project-settings__scope-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding: 0 20px;
+  padding: 0 var(--dialog-padding);
 }
 
 .project-settings__scope-group {

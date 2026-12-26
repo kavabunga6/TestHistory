@@ -92,6 +92,10 @@
   user-select: all;
 }
 
+.profile-tokens .account-actions {
+  align-items: stretch;
+}
+
 @container profile-tokens (min-width: 35em) {
   .profile-tokens__fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
