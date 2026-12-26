@@ -279,10 +279,6 @@
     justify-content: flex-start;
   }
 
-  .launches-reference-section-bar {
-    padding: 0 16px;
-  }
-
   .launches-reference-frame {
     border-radius: 8px;
   }
@@ -324,23 +320,6 @@
     padding-left: 14px;
   }
 
-  .launches-reference-tabs {
-    gap: 20px;
-    overflow-x: auto;
-    padding: 0 12px;
-  }
-
-  .launches-reference-tabs button {
-    flex: 0 0 auto;
-    font-size: 14px;
-  }
-
-  .launches-reference-tabs--top {
-    padding: 0;
-    row-gap: 0;
-    overflow: visible;
-  }
-
   .launches-reference-result-title {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
@@ -349,10 +328,6 @@
 
   .launches-reference-result-title > .launches-reference-result-action {
     justify-self: start;
-  }
-
-  .launches-reference-result-tabs {
-    padding: 0 16px;
   }
 
   .launches-reference-result-tab-panel {

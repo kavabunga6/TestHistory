@@ -6,6 +6,7 @@
 
 .auth-only-surface .auth-panel.auth-login {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   min-width: 0;
 }
@@ -46,53 +47,6 @@
   line-height: 1.35;
 }
 
-.auth-login__switch {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid #d7e1ee;
-  border-radius: 9px;
-  background: #eef3f8;
-  box-shadow: inset 0 1px 2px rgb(15 23 42 / 4%);
-}
-
-.auth-login__tab {
-  display: inline-flex;
-  min-width: 0;
-  min-height: calc(38px + var(--th-font-heading-delta));
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #526172;
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  transition:
-    background-color 120ms ease,
-    box-shadow 120ms ease,
-    color 120ms ease;
-}
-
-.auth-login__tab:hover:not(.auth-login__tab--active) {
-  background: rgb(255 255 255 / 55%);
-  color: #26354b;
-}
-
-.auth-login__tab--active {
-  background: #ffffff;
-  box-shadow:
-    inset 0 0 0 1px #c9d8eb,
-    0 1px 3px rgb(15 23 42 / 10%);
-  color: #174ea6;
-}
-
 .auth-login__submit:focus-visible,
 .auth-login__field input:focus-visible {
   border-color: #2563eb;
@@ -100,26 +54,10 @@
   outline: none;
 }
 
-.auth-login__tab:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 1px;
-}
-
-.auth-login__tab svg,
 .auth-login__submit svg {
   flex: 0 0 auto;
 }
 
-.auth-login__tab svg {
-  color: #718096;
-  transition: color 120ms ease;
-}
-
-.auth-login__tab--active svg {
-  color: #2563eb;
-}
-
-.auth-login__tab span,
 .auth-login__submit span {
   min-width: 0;
   overflow: hidden;
@@ -263,7 +201,6 @@
     gap: 20px;
   }
 
-  .auth-login__tab,
   .auth-login__submit,
   .auth-only-surface .auth-login__field input {
     min-height: 40px;
@@ -278,13 +215,5 @@
   .auth-login__mark {
     width: 40px;
     height: 40px;
-  }
-
-  .auth-login__tab {
-    padding: 0 8px;
-  }
-
-  .auth-login__tab svg {
-    display: none;
   }
 }

@@ -1,22 +1,15 @@
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
 import { useState, type FormEvent } from "react";
-import {
-  ChevronDown,
-  KeyRound,
-  LockKeyhole,
-  Monitor,
-  ShieldCheck,
-  UserRound,
-  X
-} from "lucide-react";
+import { KeyRound, LockKeyhole, Monitor, ShieldCheck, UserRound, X } from "lucide-react";
 import { useModalDialog } from "./AppDialogs.js";
 import { updateProfileName, type CurrentUser } from "./auth.js";
 import { toUserErrorMessage, UserFacingRequestError } from "./userFacingErrors.js";
 import { ProfileTokens } from "./ProfileTokens.js";
 import { AccountUsers, PasswordForm, SessionList } from "./ProfileSecurity.js";
-import "./ProfileDialog.css";
 import { LanguagePicker } from "./LanguagePicker.js";
+import { ScreenTabs } from "./ScreenTabs.js";
+import "./ProfileDialog.css";
 
 const sections = [
   { id: "profile", label: accountText.personalInformation, icon: UserRound },
@@ -80,35 +73,15 @@ export function ProfileDialog({
           </button>
         </header>
         <div className="account-body">
-          <nav className="account-nav" aria-label={accountText.profileSections}>
-            {visible.map(({ id, icon: Icon, label }) => (
-              <button
-                key={id}
-                type="button"
-                disabled={busy}
-                onClick={() => onSelect(id)}
-                aria-pressed={tab === id}
-              >
-                <Icon size={18} aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="account-switch">
-            <select
-              aria-label={accountText.profileSection}
-              value={tab}
-              disabled={busy}
-              onChange={(e) => onSelect(e.currentTarget.value as ProfileTab)}
-            >
-              {visible.map(({ id, label }) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown aria-hidden="true" size={18} />
-          </div>
+          <ScreenTabs
+            mode="pressed"
+            className="account-nav"
+            wrapperClassName="account-tabs"
+            label={accountText.profileSections}
+            activeId={tab}
+            items={visible.map((section) => ({ ...section, disabled: busy }))}
+            onSelect={onSelect}
+          />
           <div key={tab} className="account-content" aria-busy={busy}>
             {tab === "profile" && (
               <PersonalDetails

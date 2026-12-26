@@ -32,6 +32,7 @@
   color: #834710;
 }
 .case-editor .case-library {
+  --library-padding: clamp(16px, 2vw, 26px);
   color: var(--ink);
   background: white;
   width: min(740px, calc(100vw - 28px));
@@ -52,14 +53,17 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: clamp(16px, 2vw, 26px);
+  padding: var(--library-padding);
 }
 .case-library[open] > * {
   flex: none;
 }
+.case-library__navigation {
+  --tabs-padding: var(--library-padding);
+  margin-inline: calc(-1 * var(--library-padding));
+}
 .case-library__bar,
-.case-library__actions,
-.case-library__tabs {
+.case-library__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -94,7 +98,7 @@
   font-size: 0.95em;
   white-space: pre-wrap;
 }
-.case-editor .case-library button {
+.case-editor :is(.case-library__bar, .case-library__edit) button {
   min-height: max(36px, 2.4em);
   min-width: 36px;
   padding: 5px 10px;
@@ -103,25 +107,13 @@
   font-weight: 550;
   background: var(--soft);
 }
-.case-editor .case-library button[aria-label] {
+.case-editor .case-library__bar button[aria-label] {
   padding-inline: 7px;
-}
-.case-library .case-library__tabs {
-  background: var(--soft);
-  border-radius: 11px;
-  padding: 3px;
-  gap: 1px;
-  margin-inline-end: auto;
-}
-.case-editor .case-library button[aria-pressed="true"] {
-  color: var(--accent);
-  background: white;
-  box-shadow: 0 1px 5px #1a326617;
 }
 .case-editor .case-library .case-library__primary {
   background: var(--accent);
   color: white;
-  min-height: max(42px, calc(2.4em + 6px));
+  min-height: var(--control-height);
   padding-inline: 14px;
 }
 .case-editor .case-library .case-library__insert {
@@ -165,6 +157,8 @@
 .case-library label.case-library__search {
   position: relative;
   display: flex;
+  flex: 1 1 18em;
+  min-width: 0;
   align-items: center;
   flex-direction: row;
 }
@@ -223,17 +217,6 @@
   }
   .case-editor .case-library__items article {
     padding: 10px 12px;
-  }
-  .case-library__tabs {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .case-editor .case-library__tabs button {
-    flex: 1 0 auto;
-    padding-inline: 4px;
-    min-width: 0;
-    font-size: min(0.92em, 4.7vw);
-    white-space: nowrap;
   }
   .case-library .case-library__bar .case-library__primary {
     width: 100%;

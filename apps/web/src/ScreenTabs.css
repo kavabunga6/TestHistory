@@ -1,0 +1,229 @@
+.screen-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  background: #fff;
+  border-bottom: 1px solid var(--th-border, #dce5f1);
+  container: screen-tabs / inline-size;
+}
+
+.screen-tabs {
+  --tab-inset: 12px;
+  --tab-gutter: max(0px, var(--tabs-padding, 16px) - var(--tab-inset));
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 4px;
+  padding-inline: var(--tab-gutter);
+  scroll-padding-inline: var(--tab-gutter);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.screen-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.screen-tabs .screen-tabs__item,
+.screen-tabs-bar .screen-tabs__scroll,
+.screen-tabs__picker > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 7px;
+  box-sizing: border-box;
+  min-height: max(44px, 46px + var(--th-font-heading-delta, 0px));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #50617d;
+  font: inherit;
+  font-size: var(--th-font-heading, 16px);
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.screen-tabs .screen-tabs__item {
+  position: relative;
+  scroll-snap-align: start;
+  width: max-content;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px var(--tab-inset);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  text-align: center;
+}
+
+.screen-tabs__item svg {
+  flex: none;
+}
+
+.screen-tabs .screen-tabs__item.active {
+  color: #234fd0;
+}
+
+.screen-tabs .screen-tabs__item.active::after {
+  position: absolute;
+  inset-inline: var(--tab-inset);
+  inset-block-end: 0;
+  content: "";
+  border-top: 3px solid var(--th-accent, #315de5);
+  border-radius: 3px 3px 0 0;
+}
+
+.screen-tabs-bar :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--th-accent, #315de5);
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+
+.screen-tabs-bar :is(button, a, summary):not(:disabled, .active):hover {
+  color: #234fd0;
+  background: #f5f8ff;
+}
+
+.screen-tabs-bar button:disabled {
+  color: #8492a8;
+  cursor: default;
+  opacity: 1;
+}
+
+.screen-tabs .screen-tabs__item > span {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: max(20px, 1.5em);
+  min-height: max(20px, 1.5em);
+  border-radius: 999px;
+  padding-inline: 6px;
+  background: #eef2f7;
+  color: #4a5e79;
+  font-size: var(--th-font-meta, 12px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.screen-tabs .screen-tabs__item.active > span {
+  background: #e6edff;
+  color: inherit;
+}
+
+.screen-tabs-bar .screen-tabs__scroll {
+  width: 32px;
+  min-width: 0;
+  color: #234fd0;
+  padding: 0;
+}
+
+.screen-tabs__scroll + .screen-tabs {
+  scroll-snap-type: x mandatory;
+}
+
+/* Retain native focus and scroll geometry for offscreen links and buttons. */
+.screen-tabs .screen-tabs__item[data-clipped] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.screen-tabs-bar:has(.screen-tabs__picker[open]) {
+  position: relative;
+  z-index: 6;
+}
+
+.screen-tabs__picker {
+  position: relative;
+  flex: none;
+  align-self: center;
+  margin-inline-end: 4px;
+}
+
+.screen-tabs__picker > summary {
+  min-height: 36px;
+  min-width: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  list-style: none;
+}
+
+.screen-tabs__picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.screen-tabs__picker > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  display: grid;
+  padding: 4px;
+  width: min(300px, calc(100cqw - 8px));
+  max-height: min(420px, 48dvh);
+  overflow: auto;
+  border: 1px solid #dce5f1;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgb(22 46 95 / 12%);
+}
+
+.screen-tabs__picker button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: #50617d;
+  cursor: pointer;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.screen-tabs__picker button[aria-current] {
+  background: #eaf0ff;
+  color: #234fd0;
+  font-weight: 600;
+}
+
+@container screen-tabs (max-width: max(760px, 74em)) {
+  .screen-tabs {
+    --tab-inset: 8px;
+    gap: 2px;
+  }
+
+  .screen-tabs .screen-tabs__item svg {
+    display: none;
+  }
+}
+
+@container screen-tabs (max-width: 36em) {
+  .screen-tabs__picker > summary > span {
+    display: none;
+  }
+}
+
+@container screen-tabs (max-width: 17em) {
+  .screen-tabs {
+    --tab-gutter: 0px;
+  }
+
+  .screen-tabs-bar .screen-tabs__scroll {
+    width: 28px;
+  }
+}
+
+@media (forced-colors: active) {
+  .screen-tabs .screen-tabs__item.active::after {
+    border-color: Highlight;
+  }
+}

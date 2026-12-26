@@ -57,19 +57,13 @@
   display: grid;
   min-height: 0;
   min-width: 0;
-  grid-template-columns: minmax(190px, 25%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: min(490px, 72dvh);
 }
-.account-nav {
-  padding: 16px 10px;
-  display: grid;
-  gap: 4px;
-  align-content: start;
-  background: #f6f8fc;
-  border-right: 1px solid #e1e7f2;
-  overflow: auto;
+.account-body .account-tabs {
+  --tabs-padding: 24px;
 }
-.account-nav button,
 .account-icon,
 .account-button {
   display: inline-flex;
@@ -83,18 +77,8 @@
   overflow-wrap: anywhere;
   line-height: 1.35;
 }
-.account-nav button {
-  min-height: 42px;
-  padding: 9px 12px;
-  text-align: left;
-}
-.account-nav button:hover,
 .account-icon:hover {
   background: #e8eef8;
-}
-.account-nav button[aria-pressed="true"] {
-  color: #214bce;
-  background: #e4ecff;
 }
 .account-content {
   min-width: 0;
@@ -120,8 +104,7 @@
   font-weight: 600;
   color: #273954;
 }
-.account-field input,
-.account-switch select {
+.account-field input {
   font: inherit;
   font-weight: 400;
   font-size: inherit;
@@ -138,15 +121,14 @@
   background: #f5f7fb;
   color: #475c77;
 }
-.account-dialog :is(input, select, button):focus-visible {
+.account-dialog :is(input, select, .account-button, .account-icon):focus-visible {
   outline: 2px solid #3863ef;
   outline-offset: 2px;
 }
-.account-dialog button:disabled {
+.account-dialog :is(.account-button, .account-icon):disabled {
   opacity: 0.55;
 }
-.account-password,
-.account-switch {
+.account-password {
   position: relative;
   min-width: 0;
 }
@@ -247,9 +229,6 @@
 .account-button.danger:hover:not(:disabled) {
   background: #fff3f1;
 }
-.account-switch {
-  display: none;
-}
 @container account (max-width: 26em) {
   .account-actions,
   .account-row {
@@ -273,42 +252,11 @@
   }
   .account-body {
     height: min(640px, 82dvh);
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
   }
-  .account-nav {
-    display: none;
-  }
-  .account-switch {
-    display: block;
-    margin: 14px 14px 0;
-  }
-  .account-switch select {
-    padding-inline-end: 44px;
-    appearance: none;
-    font-weight: 600;
-    color: #2549c4;
-  }
-  .account-switch svg {
-    position: absolute;
-    top: 50%;
-    right: 14px;
-    transform: translateY(-50%);
-    pointer-events: none;
-    color: #2549c4;
+  .account-body .account-tabs {
+    --tabs-padding: 14px;
   }
   .account-content {
     padding: 18px 14px;
-  }
-}
-@media (forced-colors: active) {
-  .account-nav button[aria-pressed="true"] {
-    outline: 2px solid Highlight;
-  }
-  .account-switch select {
-    appearance: auto;
-  }
-  .account-switch svg {
-    display: none;
   }
 }

@@ -169,7 +169,10 @@ export async function checkProfile(page, baseUrl) {
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Открыть меню разделов").click();
   await menu.click();
-  await dialog.getByLabel("Раздел профиля").selectOption("sessions");
+  const sections = dialog.getByRole("navigation", { name: "Разделы профиля" });
+  const sessionsTab = button(sections, "Сессии");
+  await sessionsTab.click();
+  assert.equal(await sessionsTab.getAttribute("aria-pressed"), "true");
   await click("Завершить");
   await click("Завершить сессию");
   await dialog.getByText("Сессия завершена.").waitFor();

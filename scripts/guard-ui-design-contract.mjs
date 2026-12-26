@@ -159,7 +159,7 @@ for (const snippet of [
   expectSnippet("scripts/guard-button-overflow.mjs", snippet);
 }
 
-for (const file of ["scripts/guard-button-overflow.mjs", "scripts/capture-ui-screenshots.mjs"]) {
+for (const file of ["scripts/ui-guard-session.mjs", "scripts/capture-ui-screenshots.mjs"]) {
   expectSnippet(file, 'from "./ui-api-fixtures.mjs"');
   if (
     !/createUiFixtureApiResponse\(\s*pathname,\s*method,\s*request\.postData\(\),\s*url\.search\s*(?:,\s*screenName\s*)?\)/.test(
@@ -301,11 +301,14 @@ for (const snippet of [
   "background: #f8fafc;",
   "@media (prefers-reduced-motion: reduce)",
   ".launches-reference-compact-results-head",
-  ".launches-reference-variables-head",
-  ".launches-reference-section-bar"
+  ".launches-reference-variables-head"
 ]) {
   expectSnippet("apps/web/src/referenceScreens/LaunchesReferenceScreen.css", snippet);
 }
+expectSnippet(
+  "apps/web/src/referenceScreens/LaunchesWorkspace.css",
+  ".launches-reference-section-bar"
+);
 
 for (const snippet of [
   "launches-reference-overview-summary",
@@ -325,7 +328,7 @@ expectSnippet(
 );
 expectSnippet("apps/web/src/referenceScreens/resultStatusPresentation.ts", "resultStatusOrder");
 
-for (const snippet of ["launches-reference-section-bar", "const primaryTabs = launchTabs;"]) {
+for (const snippet of ["launches-reference-section-bar", "launchTabs.map"]) {
   expectSnippet("apps/web/src/referenceScreens/LaunchDetailNavigation.tsx", snippet);
 }
 expectSnippet(
@@ -420,6 +423,7 @@ for (const snippet of [
 for (const snippet of [
   "npm run guard:ui-design",
   "npm run guard:button-overflow",
+  "npm run guard:tab-layout",
   "npm run guard:ui-interactions",
   "npm run screenshots:capture",
   "path: docs/screenshots/final/*"

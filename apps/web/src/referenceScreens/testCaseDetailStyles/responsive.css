@@ -87,7 +87,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .tc-detail-reference-tabs {
+  .case-detail-tabs {
     position: sticky;
     top: 0;
     z-index: 5;
@@ -113,7 +113,7 @@
 
   .tc-detail-reference-overview-main section > h3,
   .tc-detail-reference-scenario-heading h3 {
-    scroll-margin-top: calc(var(--case-tabs-height, 48px) + 12px);
+    scroll-margin-top: calc(var(--screen-tabs-height, 48px) + 12px);
   }
 
   .tc-detail-reference-parameter-list div {

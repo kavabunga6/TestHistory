@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchChromiumWithFallback } from "./playwright-browser.mjs";
-import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
-import { storedScreenshotArtifactId, storedScreenshotImage } from "./ui-api-fixture-evidence.mjs";
-import { createEmptyUiApiResponse, createUiFixtureSession } from "./ui-api-fixtures.mjs";
+import { resetUiGuardSession, withUiGuardPage } from "./ui-guard-session.mjs";
 import { screens as screenshotScreens } from "./ui-screenshot-screens.mjs";
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -14,7 +11,6 @@ const expectedManifest = JSON.parse(
 const overflowManifestExclusions = new Set(["dialog-dashboard-widget-delete"]);
 const port = process.env.WEB_BUTTON_OVERFLOW_PORT ?? "5178";
 const existingServerUrl = process.env.WEB_BUTTON_OVERFLOW_BASE_URL;
-const baseUrl = existingServerUrl ?? `http://127.0.0.1:${port}`;
 const tolerancePx = 1;
 const allScreens = screenshotScreens.filter(
   (screen) => !overflowManifestExclusions.has(screen.name)
@@ -31,21 +27,7 @@ if (screenFilter !== undefined && screens.length === 0) {
 
 validateExpectedManifest();
 
-const server =
-  existingServerUrl === undefined ? startPreviewServer({ port, workspace }) : undefined;
-
-let serverOutput = "";
-server?.stdout.on("data", (chunk) => {
-  serverOutput += chunk.toString();
-});
-server?.stderr.on("data", (chunk) => {
-  serverOutput += chunk.toString();
-});
-
-let browser;
 try {
-  await waitForEndpoint(baseUrl);
-  browser = await launchBrowserForGuard();
   const allViewports = [
     { height: 1000, name: "desktop", width: 1440 },
     { height: 900, name: "narrow-desktop", width: 1120 },
@@ -62,25 +44,9 @@ try {
   }
   const failures = [];
 
-  for (const viewport of viewports) {
-    const page = await browser.newPage({
-      deviceScaleFactor: 1,
-      viewport: { width: viewport.width, height: viewport.height }
-    });
-    page.setDefaultTimeout(5_000);
-    page.setDefaultNavigationTimeout(15_000);
-    await installApiMocks(page);
-    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
-
+  async function checkViewport(page, baseUrl, viewport) {
     for (const screen of screens) {
-      await page.evaluate(() => localStorage.clear()).catch(() => undefined);
-      if (screen.auth !== false) {
-        await page.evaluate(() => {
-          localStorage.setItem("testhistory.sessionToken", "ts_session_overflow_guard");
-          localStorage.setItem("testhistory.actorId", "admin");
-          localStorage.setItem("testhistory.userRole", "admin");
-        });
-      }
+      await resetUiGuardSession(page, screen.auth !== false);
       if (typeof screen.beforeNavigate === "function") {
         await screen.beforeNavigate(page);
       }
@@ -236,11 +202,12 @@ try {
         failures.push({ ...failure, screen: screen.name, viewport: viewport.name });
       }
     }
-
-    await page.close();
   }
-
-  await browser.close();
+  await withUiGuardPage(port, checkViewport, {
+    existingServerUrl,
+    viewports,
+    authenticated: false
+  });
 
   if (failures.length > 0) {
     console.error("Button overflow guard failed:");
@@ -254,175 +221,13 @@ try {
     if (failures.length > 30) {
       console.error(`...and ${failures.length - 30} more`);
     }
-    process.exit(1);
+    process.exitCode = 1;
+  } else {
+    console.log("Button overflow guard passed");
   }
-
-  console.log("Button overflow guard passed");
 } catch (error) {
-  console.error(formatGuardError(error));
+  console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
-} finally {
-  await browser?.close().catch(() => undefined);
-  if (server !== undefined) stopPreviewServer(server);
-}
-
-async function launchBrowserForGuard() {
-  return launchChromiumWithFallback();
-}
-
-function formatGuardError(error) {
-  if (!(error instanceof Error)) {
-    return String(error);
-  }
-
-  return error.message;
-}
-
-async function installApiMocks(page) {
-  const createUiFixtureApiResponse = createUiFixtureSession();
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    const method = request.method();
-    const pathname = url.pathname;
-    const screenName =
-      new URL(request.headers().referer ?? page.url()).searchParams.get("screen") ?? "";
-    if (process.env.WEB_UI_GUARD_DEBUG === "1") {
-      console.log(`[ui-guard] ${method} ${pathname}`);
-    }
-
-    if (
-      screenName === "launch-result-attachment" &&
-      pathname === `/api/v1/artifacts/${storedScreenshotArtifactId}/content`
-    ) {
-      return route.fulfill({ contentType: "image/png", body: storedScreenshotImage });
-    }
-
-    if (pathname === "/api/v1/auth/me") {
-      return route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({
-          auth: { method: "session" },
-          user: { email: "admin", id: "admin", name: "Admin", role: "admin", status: "active" }
-        })
-      });
-    }
-
-    if (pathname === "/api/v1/auth/tokens" && method === "GET") {
-      return route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({ items: [] })
-      });
-    }
-
-    if (pathname === "/api/v1/capabilities") {
-      return route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({
-          apiVersion: "v1",
-          ingestion: { modes: ["json-batch"], policy: { retentionDays: 14 } },
-          modules: ["launches", "results", "test-cases", "artifacts", "defects"],
-          openapiJson: "/docs/json",
-          swagger: "/docs"
-        })
-      });
-    }
-
-    if (pathname === "/api/v1/projects" && method === "GET") {
-      return route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify([{ id: "project-1", key: "WS", name: "Web Sandbox" }])
-      });
-    }
-
-    if (pathname.endsWith("/settings/access") && method === "GET") {
-      return route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify(createOverflowAccessSettings())
-      });
-    }
-
-    if (pathname.endsWith("/settings/artifacts") && method === "GET") {
-      return route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify(createOverflowArtifactSettings())
-      });
-    }
-
-    const fixtureResponse = createUiFixtureApiResponse(
-      pathname,
-      method,
-      request.postData(),
-      url.search,
-      screenName
-    );
-    return route.fulfill({
-      contentType: "application/json",
-      status: fixtureResponse?.statusCode ?? 200,
-      body: JSON.stringify(fixtureResponse ?? createEmptyUiApiResponse(pathname))
-    });
-  });
-}
-
-function createOverflowAccessSettings() {
-  return {
-    apiTokens: [],
-    customFieldMappings: [],
-    integrationProviders: [
-      {
-        baseUrl: "https://www.jira.ru/browse/",
-        enabled: true,
-        encodeSuffix: true,
-        id: "provider-jira",
-        name: "Jira",
-        preset: "jira",
-        source: { kind: "label", matchMode: "first", name: "JIRA_ISSUE" },
-        suffixTemplate: "{value}"
-      }
-    ],
-    kind: "project-access-settings",
-    memberships: [
-      {
-        displayName: "Project owner",
-        email: "admin",
-        id: "member-owner",
-        lastActiveAt: "сегодня, 12:10",
-        role: "owner",
-        source: "manual",
-        status: "active",
-        subject: "admin"
-      }
-    ],
-    project: { id: "project-1", key: "WS", name: "Web Sandbox", visibility: "private" },
-    visibilityPolicies: []
-  };
-}
-
-function createOverflowArtifactSettings() {
-  const retentionPolicies = [
-    {
-      artifact: "Скриншоты",
-      failedDays: 90,
-      id: "screenshots",
-      maxSizeMb: 25,
-      passedDays: 14,
-      quarantinedDays: 120
-    }
-  ];
-
-  return {
-    kind: "project-artifact-settings",
-    projectId: "project-1",
-    retention: {
-      attachmentRetentionDays: 14,
-      cleanupGraceDays: 7,
-      compressRetainedTextArtifacts: true,
-      deleteBinaryArtifactsAfterRetention: true,
-      retentionPolicies,
-      updatedAt: "2026-06-03T10:00:00.000Z"
-    },
-    retentionPolicies
-  };
 }
 
 function validateExpectedManifest() {
@@ -463,23 +268,4 @@ function validateExpectedManifest() {
   if (mismatches.length > 0) {
     throw new Error(`Button overflow expected manifest drift:\n- ${mismatches.join("\n- ")}`);
   }
-}
-
-async function waitForEndpoint(url) {
-  const deadline = Date.now() + 30_000;
-  let lastError;
-
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) {
-        return;
-      }
-    } catch (error) {
-      lastError = error;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-
-  throw new Error(`Timed out waiting for ${url}\n${serverOutput}\n${lastError?.message ?? ""}`);
 }

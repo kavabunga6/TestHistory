@@ -3,6 +3,7 @@ import { runsText } from "../../i18n/runsText.js";
 import { CircleAlert, ClipboardList, Flag, Layers, Plus, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TestPlanReadModel } from "../../automationApi.js";
+import { ScreenTabs } from "../../ScreenTabs.js";
 import { RunBuilder, type BuilderInput } from "./RunBuilder.js";
 import { MilestoneDialog } from "./MilestoneDialog.js";
 import { RunExecution } from "./RunExecution.js";
@@ -11,12 +12,6 @@ import { MilestonesList, PlansList, RunsList } from "./RunsLists.js";
 import { needsRepeat, runProgress, selectorLabel } from "./runFilters.js";
 import { milestoneLabel, planLabel, runSourceLabel, type Milestone } from "./runApi.js";
 import { useRunsWorkspace } from "./useRunsWorkspace.js";
-
-const tabs = [
-  { id: "", title: commonText.runs, icon: ClipboardList },
-  { id: "plans", title: commonText.testPlans, icon: Layers },
-  { id: "milestones", title: commonText.milestones, icon: Flag }
-];
 
 export function RunsScreen({
   projectId,
@@ -131,7 +126,7 @@ export function RunsScreen({
         )
       ) : (
         <>
-          <div className="runs-summary">
+          <div className="runs-summary runs-index-summary">
             <header className="runs-between runs-index-header">
               <h1>{commonText.testRuns}</h1>
               <div className="runs-actions">
@@ -169,26 +164,36 @@ export function RunsScreen({
                   </button>
                 )}
               </div>
-              <nav className="runs-tabs" aria-label={runsText.testRunSections}>
-                {tabs.map(({ id, title, icon: Icon }) => (
-                  <a
-                    aria-current={tab === id ? "page" : undefined}
-                    key={id}
-                    href={id ? "#runs/" + id : "#runs"}
-                  >
-                    <Icon size={16} />
-                    {title}
-                    <span>
-                      {id === "plans"
-                        ? plans.length
-                        : id === "milestones"
-                          ? milestones.length
-                          : runs.length}
-                    </span>
-                  </a>
-                ))}
-              </nav>
             </header>
+            <ScreenTabs
+              className="runs-tabs"
+              wrapperClassName="runs-tab-bar"
+              label={runsText.testRunSections}
+              activeId={tab}
+              items={[
+                {
+                  id: "",
+                  href: "#runs",
+                  label: commonText.runs,
+                  icon: ClipboardList,
+                  count: runs.length
+                },
+                {
+                  id: "plans",
+                  href: "#runs/plans",
+                  label: commonText.testPlans,
+                  icon: Layers,
+                  count: plans.length
+                },
+                {
+                  id: "milestones",
+                  href: "#runs/milestones",
+                  label: commonText.milestones,
+                  icon: Flag,
+                  count: milestones.length
+                }
+              ]}
+            />
             {!tab && runs.length > 0 && <RunOverview stats={runProgress(filteredRuns)} />}
           </div>
           <div className="runs-data">

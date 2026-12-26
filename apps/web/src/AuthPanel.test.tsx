@@ -61,6 +61,11 @@ describe("AuthPanel", () => {
     const login = container.querySelector<HTMLButtonElement>("#auth-login-tab");
     const register = container.querySelector<HTMLButtonElement>("#auth-register-tab");
     const panel = container.querySelector<HTMLFormElement>("#auth-form-panel");
+    expect(container.querySelectorAll('.screen-tabs[role="tablist"] > [role="tab"]')).toHaveLength(
+      2
+    );
+    expect(login?.getAttribute("aria-controls")).toBe(panel?.id);
+    expect(register?.getAttribute("aria-controls")).toBe(panel?.id);
     expect(login?.tabIndex).toBe(0);
     expect(register?.tabIndex).toBe(-1);
     expect(panel?.getAttribute("aria-labelledby")).toBe("auth-login-tab");

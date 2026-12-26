@@ -1,9 +1,10 @@
 import { commonText } from "../i18n/commonText.js";
 import { settingsText } from "../i18n/settingsText.js";
 import { ArrowUpRight, Settings2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { type ProjectSettingsAccess, type ProjectSettings } from "../projectSettings.js";
+import { ScreenTabs } from "../ScreenTabs.js";
 import { useProjectSettings } from "./useProjectSettings.js";
 import { ManagementHeader } from "./ManagementHeader.js";
 import "./ProjectSettingsReferenceScreen.css";
@@ -95,7 +96,6 @@ function ProjectSettingsContent({
 }) {
   const { apiStatus, apiMessage } = state;
   const [activeTab, setActiveTab] = useState<SettingsTab>(parseSettingsTab(routeTab));
-  const activeTabRef = useRef<HTMLButtonElement>(null);
   const activeMembers = useMemo(
     () => effectiveSettings.members.filter((member) => member.status === "active"),
     [effectiveSettings.members]
@@ -113,36 +113,6 @@ function ProjectSettingsContent({
   const visibleActiveTab = visibleTabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : (visibleTabs[0]?.id ?? "tokens");
-  useEffect(() => {
-    const tab = activeTabRef.current;
-    const tabs = tab?.parentElement;
-    if (!tab || !tabs) {
-      return;
-    }
-    const revealActiveTab = () => {
-      if (tabs.scrollWidth <= tabs.clientWidth) {
-        return;
-      }
-      const tabBounds = tab.getBoundingClientRect();
-      const tabsBounds = tabs.getBoundingClientRect();
-      const inset = 12;
-      if (tabBounds.left < tabsBounds.left + inset) {
-        tabs.scrollLeft += tabBounds.left - tabsBounds.left - inset;
-      } else if (tabBounds.right > tabsBounds.right - inset) {
-        tabs.scrollLeft += tabBounds.right - tabsBounds.right + inset;
-      }
-    };
-    revealActiveTab();
-    if (typeof ResizeObserver === "undefined") {
-      return;
-    }
-    const observer = new ResizeObserver(revealActiveTab);
-    observer.observe(tabs);
-    for (const button of Array.from(tabs.querySelectorAll("button"))) {
-      observer.observe(button);
-    }
-    return () => observer.disconnect();
-  }, [apiStatus, visibleActiveTab]);
   useEffect(() => {
     const routedTab = parseSettingsTab(routeTab);
     setActiveTab(routedTab);
@@ -197,46 +167,18 @@ function ProjectSettingsContent({
           {apiStatus === "loading" ? settingsText.loadingSettings : apiMessage}
         </span>
 
-        <nav className="project-settings__tabs" aria-label={settingsText.settingsSections}>
-          {visibleTabs.map((tab) => {
-            const Icon = tab.icon;
-
-            return (
-              <button
-                aria-pressed={visibleActiveTab === tab.id}
-                aria-current={visibleActiveTab === tab.id ? "page" : undefined}
-                className={visibleActiveTab === tab.id ? "active" : ""}
-                key={tab.id}
-                ref={visibleActiveTab === tab.id ? activeTabRef : undefined}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  onOpenTab?.(tab.id);
-                }}
-              >
-                <Icon aria-hidden="true" size={16} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-        <label className="project-settings__mobile-tab-picker">
-          <span>{settingsText.settingsSection}</span>
-          <select
-            value={visibleActiveTab}
-            onChange={(event) => {
-              const nextTab = event.target.value as SettingsTab;
-              setActiveTab(nextTab);
-              onOpenTab?.(nextTab);
-            }}
-          >
-            {visibleTabs.map((tab) => (
-              <option key={tab.id} value={tab.id}>
-                {tab.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ScreenTabs
+          className="project-settings__tabs"
+          wrapperClassName="project-settings__tab-bar"
+          mode="pressed"
+          label={settingsText.settingsSections}
+          activeId={visibleActiveTab}
+          items={visibleTabs}
+          onSelect={(nextTab) => {
+            setActiveTab(nextTab);
+            onOpenTab?.(nextTab);
+          }}
+        />
 
         {apiStatus === "error" ? (
           <SettingsErrorState message={apiMessage} onRetry={state.reload} />

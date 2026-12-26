@@ -32,19 +32,9 @@
     padding: 12px;
   }
 
-  .dashboard-reference-head,
   .dashboard-reference-composer-footer {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .dashboard-reference-head {
-    padding: 16px;
-  }
-
-  .dashboard-reference-head > div:first-child {
-    width: 100%;
-    flex: 0 1 auto;
   }
 
   .dashboard-reference-head-actions {

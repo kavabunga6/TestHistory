@@ -1,5 +1,4 @@
 .runs-index-header > .runs-actions {
-  order: 1;
   margin-left: auto;
 }
 .runs-detail-bar .runs-back {
@@ -105,6 +104,10 @@
   padding-top: 14px;
   margin-top: 16px;
 }
+.runs-index-summary .runs-overview {
+  margin-top: 0;
+  padding: var(--run-padding);
+}
 .runs-overview .runs-progress {
   min-width: 0;
   gap: 10px;
@@ -161,16 +164,6 @@
   border-color: currentColor;
 }
 @container run-content (max-width: 62em) {
-  .runs-index-header > .runs-actions {
-    order: 0;
-  }
-  .runs-index-header .runs-tabs {
-    flex-basis: 100%;
-  }
-  .runs-tabs a {
-    flex: 1 0 auto;
-    justify-content: center;
-  }
   .runs-overview {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
@@ -221,9 +214,6 @@
   }
 }
 @container run-content (max-width: 34em) {
-  .runs-index-header .runs-tabs a {
-    padding-inline: 5px;
-  }
   .runs-detail-bar label {
     flex: 1;
     justify-content: end;
@@ -274,13 +264,6 @@
   }
 }
 @container run-content (max-width: 23em) {
-  .runs-index-header .runs-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .runs-index-header .runs-tabs a:first-child {
-    grid-column: 1 / -1;
-  }
   .runs-index-header > .runs-actions {
     margin-left: 0;
   }
@@ -295,10 +278,5 @@
   }
   .runs-row .runs-rest {
     min-width: 0;
-  }
-}
-@container run-content (max-width: 16em) {
-  .runs-index-header .runs-tabs {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

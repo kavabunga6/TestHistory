@@ -187,7 +187,6 @@ export const accountText = {
   personalTokenName: text("Название личного токена", "Personal token name"),
   personalTokens: text("Личные токены", "Personal tokens"),
   pleaseWait: text("Подождите…", "Please wait…"),
-  profileSection: text("Раздел профиля", "Profile section"),
   profileSections: text("Разделы профиля", "Profile sections"),
   projectApiTokens: text("API токены проекта", "Project API tokens"),
   projectTokenCreated: text("Токен проекта создан", "Project token created"),

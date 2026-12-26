@@ -4,6 +4,8 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
+import { resultText } from "../i18n/resultText.js";
+import { withResultQuarantine } from "../resultQuarantine.js";
 import { demoM1Workspace } from "../testSupport/m1WorkspaceMock.js";
 import { ResultReport } from "./LaunchesResultReport.js";
 
@@ -121,7 +123,26 @@ describe("result report navigation", () => {
     document.body.append(container);
     const root = createRoot(container);
     const onOpenTab = vi.fn();
-    const result = demoM1Workspace.results[0]!;
+    const attachment = {
+      name: "log",
+      source: "log.txt",
+      mediaType: "text/plain",
+      size: "1 KB",
+      retained: true
+    };
+    const result = {
+      ...withResultQuarantine(demoM1Workspace.results[0]!),
+      historyPoints: [],
+      attachments: [attachment],
+      steps: [
+        {
+          name: "Checkout",
+          status: "passed" as const,
+          duration: "10ms",
+          attachments: [{ ...attachment, source: "step.txt" }]
+        }
+      ]
+    };
 
     try {
       act(() =>
@@ -130,15 +151,27 @@ describe("result report navigation", () => {
         )
       );
       const picker = container.querySelector<HTMLDetailsElement>(
-        ".launches-reference-result-tab-picker"
+        ".launches-reference-result-tabs-wrap .screen-tabs__picker"
       );
+      const nav = container.querySelector(".launches-reference-result-tabs")!;
+      expect(nav.querySelector('[data-tab-id="history"]')?.textContent).toBe("История");
+      expect(nav.querySelector('[data-tab-id="attachments"] > span')?.textContent).toBe("2");
+      expect(nav.querySelector('[data-tab-id="attachments"]')?.getAttribute("title")).toBe(
+        resultText.attachmentsAcrossResultSteps(2)
+      );
+      expect(nav.querySelector('[data-tab-id="quarantine"]:disabled')).not.toBeNull();
       expect(picker?.querySelector("summary")?.textContent).toContain("Разделы");
       act(() => {
         picker!.open = true;
       });
-      const fields = Array.from(picker!.querySelectorAll<HTMLButtonElement>("button")).find(
-        (button) => button.textContent?.includes("Поля и связи")
-      );
+      const sections = Array.from(picker!.querySelectorAll<HTMLButtonElement>("button"));
+      expect(sections).toHaveLength(nav.querySelectorAll("[data-tab-id]").length);
+      expect(sections.some((button) => button.textContent === "История результатов")).toBe(true);
+      expect(
+        sections.find((button) => button.textContent?.includes("Вложения"))?.textContent
+      ).toContain("2");
+      expect(sections.find((button) => button.textContent === "Карантин")?.disabled).toBe(true);
+      const fields = sections.find((button) => button.textContent?.includes("Поля и связи"));
       expect(fields).toBeDefined();
       act(() => fields?.click());
       expect(onOpenTab).toHaveBeenCalledWith("fields");
@@ -161,7 +194,7 @@ describe("result report navigation", () => {
     try {
       act(() => root.render(<ResultReport result={result} onSelectResult={undefined} />));
       const picker = container.querySelector<HTMLDetailsElement>(
-        ".launches-reference-result-tab-picker"
+        ".launches-reference-result-tabs-wrap .screen-tabs__picker"
       )!;
       const summary = picker.querySelector<HTMLElement>("summary")!;
       const menuButton = picker.querySelector<HTMLButtonElement>("div button")!;

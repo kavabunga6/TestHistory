@@ -123,6 +123,22 @@ it("warns about a newer server version and keeps the local copy until explicit d
   expect(await storedDraft(draftKey({ ...props, ...edit })!)).toBeUndefined();
 });
 
+it("switches library sections without offering write actions to a reader", async () => {
+  await open();
+  vi.mocked(getJson).mockResolvedValue({ items: [], canWrite: false });
+  await click(".case-library-open");
+  const tabs = ".case-library .screen-tabs";
+  expect(document.querySelectorAll(tabs + " > button")).toHaveLength(3);
+  for (const id of ["step", "archive", "template"]) {
+    await click(`${tabs} [data-tab-id="${id}"]`);
+    const active = document.querySelectorAll(tabs + ' [aria-pressed="true"]');
+    expect(active).toHaveLength(1);
+    expect(active[0]?.getAttribute("data-tab-id")).toBe(id);
+    expect(document.querySelector(".case-library__primary")).toBeNull();
+  }
+  expect(requestJson).not.toHaveBeenCalled();
+});
+
 it("creates and inserts copies from the project library, keeping the open case private", async () => {
   await open();
   await input("name", "Shared");

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getJson, requestJson } from "../apiHttp.js";
+import { ScreenTabs } from "../ScreenTabs.js";
 import { toUserErrorMessage } from "../userFacingErrors.js";
 import type { ClipboardStep } from "./caseStepClipboard.js";
 
@@ -28,7 +29,11 @@ export type LibraryRequest = {
   remaining?: number;
 };
 type Edit = { item?: CaseLibraryItem; kind: Kind; name: string; content: CaseLibraryContent };
-const plural = { step: commonText.steps, template: commonText.templates };
+const libraryTabs = [
+  { id: "step", label: commonText.steps, icon: ListPlus },
+  { id: "template", label: commonText.templates, icon: FileStack },
+  { id: "archive", label: commonText.archive, icon: Archive }
+] as const;
 const singular = { step: caseFieldsText.sharedStep, template: caseFieldsText.testCaseTemplate };
 
 export function CaseLibrary({
@@ -204,58 +209,54 @@ export function CaseLibrary({
         </button>
       </div>
       {!edit && (
-        <label className="case-library__search">
-          <Search size={16} />
-          <input
-            aria-label={caseFieldsText.searchLibrary}
-            placeholder={caseFieldsText.searchByNameOrScenario}
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+        <>
+          <ScreenTabs
+            mode="pressed"
+            className="case-library__tabs"
+            wrapperClassName="case-library__navigation"
+            label={caseCommonText.projectLibrary}
+            activeId={tab}
+            items={libraryTabs.map((item) => ({ ...item, disabled: busy }))}
+            onSelect={(next) => {
+              reset();
+              setTab(next);
+            }}
           />
-        </label>
-      )}
-      {!edit && (
-        <div className="case-library__bar">
-          <div className="case-library__tabs">
-            {(["step", "template", "archive"] as const).map((key) => (
+          <div className="case-library__bar">
+            <label className="case-library__search">
+              <Search size={16} />
+              <input
+                aria-label={caseFieldsText.searchLibrary}
+                placeholder={caseFieldsText.searchByNameOrScenario}
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            {list?.canWrite && tab !== "archive" && (
               <button
-                key={key}
                 type="button"
+                className="case-library__primary"
                 disabled={busy}
-                aria-pressed={tab === key}
-                onClick={() => {
-                  reset();
-                  setTab(key);
-                }}
+                onClick={
+                  tab === "template"
+                    ? fromTemplate
+                    : () => {
+                        reset();
+                        setEdit({
+                          kind: "step",
+                          name: "",
+                          content: { manualSteps: [{ action: "", expected: "" }] }
+                        });
+                      }
+                }
               >
-                {key === "archive" ? commonText.archive : plural[key]}
+                <Plus size={16} />
+                {tab === "template" ? caseFieldsText.saveAsTemplate : caseFieldsText.newStep}
               </button>
-            ))}
+            )}
           </div>
-          {list?.canWrite && tab !== "archive" && (
-            <button
-              type="button"
-              className="case-library__primary"
-              disabled={busy}
-              onClick={
-                tab === "template"
-                  ? fromTemplate
-                  : () => {
-                      reset();
-                      setEdit({
-                        kind: "step",
-                        name: "",
-                        content: { manualSteps: [{ action: "", expected: "" }] }
-                      });
-                    }
-              }
-            >
-              <Plus size={16} />
-              {tab === "template" ? caseFieldsText.saveAsTemplate : caseFieldsText.newStep}
-            </button>
-          )}
-        </div>
+        </>
       )}
       {error ? (
         <div className="case-library__bar">

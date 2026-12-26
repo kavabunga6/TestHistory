@@ -265,6 +265,9 @@ jobs:
       - name: Button overflow guard
         run: npm run guard:button-overflow
 
+      - name: Tab layout across viewport and font sizes
+        run: npm run guard:tab-layout
+
       - name: UI interaction guard
         run: npm run guard:ui-interactions
 

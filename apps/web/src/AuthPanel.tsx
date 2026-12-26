@@ -1,13 +1,30 @@
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
 import { Eye, EyeOff, KeyRound, LogIn, UserPlus } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { loginUser, registerUser, storeSessionToken } from "./auth.js";
 import { UserFacingRequestError, toUserErrorMessage } from "./userFacingErrors.js";
-import "./AuthPanel.css";
 import { LanguagePicker } from "./LanguagePicker.js";
+import { ScreenTabs } from "./ScreenTabs.js";
+import "./AuthPanel.css";
 
-type AuthMode = "login" | "register";
+const authTabs = [
+  {
+    id: "login",
+    tabId: "auth-login-tab",
+    panelId: "auth-form-panel",
+    label: accountText.signInTab,
+    icon: LogIn
+  },
+  {
+    id: "register",
+    tabId: "auth-register-tab",
+    panelId: "auth-form-panel",
+    label: accountText.signUp,
+    icon: UserPlus
+  }
+] as const;
+type AuthMode = (typeof authTabs)[number]["id"];
 type AuthMessage = {
   kind: "error" | "success";
   text: string;
@@ -18,8 +35,6 @@ export function AuthPanel() {
   const [message, setMessage] = useState<AuthMessage | undefined>();
   const [submitting, setSubmitting] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const loginTabRef = useRef<HTMLButtonElement>(null);
-  const registerTabRef = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState({
     email: "",
     name: "",
@@ -64,24 +79,6 @@ export function AuthPanel() {
     setPasswordVisible(false);
   };
 
-  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
-      return;
-    }
-
-    event.preventDefault();
-    const nextMode =
-      event.key === "Home"
-        ? "login"
-        : event.key === "End"
-          ? "register"
-          : mode === "login"
-            ? "register"
-            : "login";
-    selectMode(nextMode);
-    (nextMode === "login" ? loginTabRef : registerTabRef).current?.focus();
-  };
-
   return (
     <section className="auth-panel auth-login" aria-labelledby="auth-login-title">
       <header className="auth-login__header">
@@ -93,46 +90,19 @@ export function AuthPanel() {
           <p>{mode === "register" ? accountText.createAnAccount : accountText.signWorkspace}</p>
         </div>
       </header>
-      <div
+      <ScreenTabs
         className="auth-login__switch"
-        role="tablist"
-        aria-label={accountText.authenticationMode}
-        onKeyDown={onTabKeyDown}
-      >
-        <button
-          className={`auth-login__tab${mode === "login" ? " auth-login__tab--active" : ""}`}
-          type="button"
-          role="tab"
-          id="auth-login-tab"
-          ref={loginTabRef}
-          tabIndex={mode === "login" ? 0 : -1}
-          aria-controls="auth-form-panel"
-          aria-selected={mode === "login"}
-          onClick={() => selectMode("login")}
-        >
-          <LogIn size={16} aria-hidden="true" />
-          <span>{accountText.signInTab}</span>
-        </button>
-        <button
-          className={`auth-login__tab${mode === "register" ? " auth-login__tab--active" : ""}`}
-          type="button"
-          role="tab"
-          id="auth-register-tab"
-          ref={registerTabRef}
-          tabIndex={mode === "register" ? 0 : -1}
-          aria-controls="auth-form-panel"
-          aria-selected={mode === "register"}
-          onClick={() => selectMode("register")}
-        >
-          <UserPlus size={16} aria-hidden="true" />
-          <span>{accountText.signUp}</span>
-        </button>
-      </div>
+        mode="tablist"
+        label={accountText.authenticationMode}
+        activeId={mode}
+        items={authTabs}
+        onSelect={selectMode}
+      />
       <form
         className="auth-login__form"
         id="auth-form-panel"
         role="tabpanel"
-        aria-labelledby={mode === "login" ? "auth-login-tab" : "auth-register-tab"}
+        aria-labelledby={`auth-${mode}-tab`}
         aria-busy={submitting}
         onSubmit={(event) => {
           event.preventDefault();

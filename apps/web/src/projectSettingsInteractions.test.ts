@@ -55,8 +55,8 @@ describe("project settings interaction contracts", () => {
   it("renders integrations as table rows with switch controls instead of passive status badges", () => {
     const html = renderSettings("integrations");
 
-    const tabs = html.match(/<nav class="project-settings__tabs"[\s\S]*?<\/nav>/)?.[0];
-    expect(tabs).toContain("<span>Интеграции</span>");
+    const tabs = html.match(/<nav class="project-settings__tabs screen-tabs"[\s\S]*?<\/nav>/)?.[0];
+    expect(visibleText(tabs ?? "")).toContain("Интеграции");
     expect(tabs).not.toContain("Провайдеры ссылок");
     expect(html).toContain("<h2>Провайдеры ссылок</h2>");
     expect(html).toContain('role="switch"');
@@ -363,7 +363,7 @@ describe("settings table readability contracts", () => {
     );
     const narrowTabsBlock = extractCssBlockContaining(
       styles,
-      ".tc-detail-reference-tabs {",
+      ".case-detail-tabs {",
       "position: sticky"
     );
     const screenBlock = extractExactCssBlock(styles, ".tc-detail-reference-screen");
@@ -585,73 +585,17 @@ describe("settings table readability contracts", () => {
     expect(checkRowBlock).toContain("background: #f8fafc");
   });
 
-  it("keeps reference tabs on one underline-based visual language", () => {
-    const settingsStyles = readUiSource(
-      new URL("./referenceScreens/ProjectSettingsReferenceScreen.css", import.meta.url)
-    );
-    const launchesStyles = readUiSource(
-      new URL("./referenceScreens/LaunchesReferenceScreen.css", import.meta.url)
-    );
-    const testCaseStyles = readUiSource(
-      new URL("./referenceScreens/TestCaseDetailReferenceScreen.css", import.meta.url)
-    );
-    const tabSources = [
-      [
-        settingsStyles,
-        ".project-settings__tabs",
-        ".project-settings__tabs button.active::after",
-        "min-height: calc(42px + var(--th-font-heading-delta))",
-        "background: #2563eb",
-        "scrollbar-width: none"
-      ],
-      [
-        launchesStyles,
-        ".launches-reference-tabs",
-        '.launches-reference-tabs button[aria-current="page"]::after',
-        "min-height: calc(44px + var(--th-font-heading-delta))",
-        "background: #2563eb",
-        "scrollbar-width: none"
-      ],
-      [
-        launchesStyles,
-        ".launches-reference-result-tabs",
-        ".launches-reference-result-tabs button.active::after",
-        "min-height: calc(44px + var(--th-font-heading-delta))",
-        "background: #2563eb",
-        "scrollbar-width: none"
-      ]
-    ] as const;
-    const caseTabs = extractExactCssBlock(testCaseStyles, ".tc-detail-reference-tabs");
-    expect(caseTabs).toContain("overflow-x: auto");
-    expect(caseTabs).toContain("scrollbar-width: none");
-    expect(caseTabs).toContain("min-height: calc(44px + var(--th-font-heading-delta))");
-    const indicator = extractExactCssBlock(
-      testCaseStyles,
-      ".tc-detail-reference-tabs button.active::after"
-    );
+  it("uses a single scrollable row with an indicator as wide as the tab content", () => {
+    const styles = readUiSource(new URL("./ScreenTabs.css", import.meta.url));
+    const row = extractExactCssBlock(styles, ".screen-tabs");
+    const item = extractExactCssBlock(styles, ".screen-tabs .screen-tabs__item");
+    const indicator = extractExactCssBlock(styles, ".screen-tabs .screen-tabs__item.active::after");
+    expect(row).toContain("overflow-x: auto");
+    expect(row).toContain("scrollbar-width: none");
+    expect(item).toContain("width: max-content");
+    expect(item).toContain("max-width: 100%");
     expect(indicator).toContain("inset-inline: var(--tab-inset)");
-    expect(indicator).toContain("border-top: 3px solid var(--th-accent)");
-
-    for (const [
-      styles,
-      tabsSelector,
-      underlineSelector,
-      minHeight,
-      underlineColor,
-      scrollbar
-    ] of tabSources) {
-      const tabsBlock = extractExactCssBlock(styles, tabsSelector);
-      const underlineBlock = extractExactCssBlock(styles, underlineSelector);
-
-      expect(tabsBlock).toContain(minHeight);
-      expect(tabsBlock).toContain("overflow-x: auto");
-      expect(tabsBlock).toContain(scrollbar);
-      expect(underlineBlock).toContain("height: 2px");
-      expect(underlineBlock).toContain(underlineColor);
-    }
-
-    expect(settingsStyles).not.toContain(".project-settings__tabs button.active {\n  border-color");
-    expect(settingsStyles).not.toContain("background: #edf4ff");
+    expect(indicator).toContain("border-top: 3px solid");
   });
 });
 

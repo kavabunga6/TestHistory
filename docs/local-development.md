@@ -378,6 +378,7 @@ Playwright Chromium install:
 
 ```bash
 npm run guard:button-overflow
+npm run guard:tab-layout
 npm run guard:ui-interactions
 npm run screenshots:capture
 ```

@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from "react";
 
 import type { LaunchListItem, TestResult } from "../m1Workspace.js";
+import { ScreenTabs } from "../ScreenTabs.js";
 import { type DashboardTab, getHashFromRoute } from "../workspaceRouting.js";
 
 import "./DashboardReferenceScreen.css";
@@ -50,12 +51,17 @@ type DashboardProps = {
   storageScope?: string | undefined;
   currentUserId?: string | undefined;
 };
-const tabs = [
-  { id: "quality", title: dashboardText.projectQuality, Icon: ChartNoAxesCombined },
-  { id: "automation", title: dashboardText.automatedTestCoverage, Icon: Bot },
-  { id: "failures", title: dashboardText.failureAnalysis, Icon: CircleAlert },
-  { id: "widgets", title: dashboardText.myWidgets, Icon: LayoutGrid }
-] as const;
+const tabs = (
+  [
+    { id: "quality", label: dashboardText.projectQuality, icon: ChartNoAxesCombined },
+    { id: "automation", label: dashboardText.automatedTestCoverage, icon: Bot },
+    { id: "failures", label: dashboardText.failureAnalysis, icon: CircleAlert },
+    { id: "widgets", label: dashboardText.myWidgets, icon: LayoutGrid }
+  ] as const
+).map((item) => ({
+  ...item,
+  href: getHashFromRoute({ mode: "dashboard", dashboardTab: item.id })
+}));
 
 export function DashboardReferenceScreen(props: DashboardProps) {
   const tab = props.tab ?? (props.projectId ? "quality" : "widgets");
@@ -63,25 +69,22 @@ export function DashboardReferenceScreen(props: DashboardProps) {
     <main className="dashboard-reference-screen" aria-label={commonText.dashboards}>
       <section className="dashboard-reference-frame" aria-labelledby="dashboard-reference-title">
         <header className="dashboard-reference-head">
-          <h1 id="dashboard-reference-title">{commonText.dashboards}</h1>
-          <nav className="boards-nav" aria-label={commonText.dashboards}>
-            {tabs.map(({ id, title, Icon }) => (
-              <a
-                key={id}
-                href={getHashFromRoute({ mode: "dashboard", dashboardTab: id })}
-                aria-current={tab === id ? "page" : undefined}
-              >
-                <Icon aria-hidden size={16} />
-                {title}
-              </a>
-            ))}
-          </nav>
-          <a
-            className="dashboard-reference-project-link"
-            href={getHashFromRoute({ mode: "analytics" })}
-          >
-            {commonText.analytics} <ArrowUpRight aria-hidden="true" size={16} />
-          </a>
+          <div className="boards-title">
+            <h1 id="dashboard-reference-title">{commonText.dashboards}</h1>
+            <a
+              className="dashboard-reference-project-link"
+              href={getHashFromRoute({ mode: "analytics" })}
+            >
+              {commonText.analytics} <ArrowUpRight aria-hidden="true" size={16} />
+            </a>
+          </div>
+          <ScreenTabs
+            className="boards-nav"
+            wrapperClassName="boards-tab-bar"
+            label={commonText.dashboards}
+            activeId={tab}
+            items={tabs}
+          />
         </header>
         {props.currentUserId && !props.projectId ? (
           <div className="dashboard-reference-data-state" role="status">

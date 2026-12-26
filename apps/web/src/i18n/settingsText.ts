@@ -207,7 +207,6 @@ export const settingsText = {
   settingsLoadedFromApi: text("Настройки загружены из API", "Settings loaded from the API"),
   settingsOverview: text("Сводка настроек", "Settings overview"),
   settingsRead: text("Настройки: чтение", "Settings: read"),
-  settingsSection: text("Раздел настроек", "Settings section"),
   settingsSections: text("Разделы настроек", "Settings sections"),
   settingsUnavailable: text("Настройки недоступны", "Settings unavailable"),
   settingsWrite: text("Настройки: запись", "Settings: write"),

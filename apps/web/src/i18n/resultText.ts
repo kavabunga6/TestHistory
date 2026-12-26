@@ -36,7 +36,6 @@ export const resultText = {
     "{0}: result is not in quarantine"
   ),
   nextPageOfResults: text("Следующая страница результатов", "Next page of results"),
-  nextTabs: text("Следующие вкладки", "Next tabs"),
   noAdditionalFieldsOrLinks: text(
     "Дополнительные поля и связи не заданы.",
     "No additional fields or links are set."
@@ -53,7 +52,6 @@ export const resultText = {
   noStepsProvided: text("Шаги не переданы.", "No steps provided."),
   openTestCase: message("Открыть тест-кейс {0}", "Open test case {0}"),
   previousPageOfResults: text("Предыдущая страница результатов", "Previous page of results"),
-  previousTabs: text("Предыдущие вкладки", "Previous tabs"),
   quarantineOnlyResultWillBe: text(
     "Поместить только этот результат в карантин. Он перестанет учитываться в аналитике.",
     "Quarantine only this result. It will be excluded from analytics."

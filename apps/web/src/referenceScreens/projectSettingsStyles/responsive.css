@@ -44,26 +44,6 @@
 }
 
 @container management (max-width: 58em) {
-  .project-settings__tabs {
-    display: none;
-  }
-  .project-settings__mobile-tab-picker {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    background: #e7edf7;
-    border-radius: 13px;
-    padding: 5px 5px 5px 14px;
-    color: var(--management-muted);
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .project-settings__mobile-tab-picker select {
-    min-width: 0;
-    flex: 1 1 auto;
-    color: #254bbd;
-    font-weight: 600;
-  }
   .project-settings__panel.project-settings__error-state {
     align-items: start;
     flex-direction: column;
@@ -85,16 +65,6 @@
 @container management (max-width: 430px) {
   .project-settings__workspace .management-header__identity p {
     display: none;
-  }
-  .project-settings__mobile-tab-picker {
-    padding: 5px;
-  }
-  .project-settings__mobile-tab-picker > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
   .project-settings__summary-item {
     padding: 0;

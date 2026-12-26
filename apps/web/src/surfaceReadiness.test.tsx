@@ -515,7 +515,7 @@ describe("worker UI surface readiness", () => {
     const markup = renderCasePage();
     const text = visibleText(markup);
     const tabsMarkup =
-      markup.match(/<nav class="tc-detail-reference-tabs"[\s\S]*?<\/nav>/)?.[0] ?? "";
+      markup.match(/<nav class="tc-detail-reference-tabs screen-tabs"[\s\S]*?<\/nav>/)?.[0] ?? "";
 
     for (const label of [
       "Обзор",
@@ -549,7 +549,8 @@ describe("worker UI surface readiness", () => {
   it("keeps quarantine tabs last with a single counter only for quarantined tests", () => {
     const caseMarkup = renderCasePage("PAY-1042", "quarantine");
     const caseTabsMarkup =
-      caseMarkup.match(/<nav class="tc-detail-reference-tabs"[\s\S]*?<\/nav>/)?.[0] ?? "";
+      caseMarkup.match(/<nav class="tc-detail-reference-tabs screen-tabs"[\s\S]*?<\/nav>/)?.[0] ??
+      "";
     const caseQuarantineButton = buttonContaining(caseTabsMarkup, "Карантин");
 
     expect(caseQuarantineButton).toBeDefined();
@@ -566,7 +567,9 @@ describe("worker UI surface readiness", () => {
       { launchRouteResultTab: "quarantine" }
     );
     const launchTabsMarkup =
-      launchMarkup.match(/<nav class="launches-reference-result-tabs"[\s\S]*?<\/nav>/)?.[0] ?? "";
+      launchMarkup.match(
+        /<nav class="launches-reference-result-tabs screen-tabs"[\s\S]*?<\/nav>/
+      )?.[0] ?? "";
     const launchQuarantineButton = buttonContaining(launchTabsMarkup, "Карантин");
 
     expect(launchQuarantineButton).toBeDefined();

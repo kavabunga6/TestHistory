@@ -55,42 +55,8 @@
 }
 
 .launches-reference-page .launches-reference-section-bar {
-  border: 0;
+  --tabs-padding: var(--run-pad);
   border-radius: 0 0 var(--run-radius) var(--run-radius);
-  padding: 2px var(--run-pad) 10px;
-  overflow: hidden;
-}
-
-.launches-reference-page .launches-reference-tabs--top {
-  min-height: 0;
-  align-items: center;
-  gap: 4px;
-}
-
-.launches-reference-page .launches-reference-tabs--top button {
-  border: 0;
-  border-radius: 10px;
-  min-height: var(--run-control);
-  padding: 0 13px;
-  color: var(--run-muted);
-}
-
-.launches-reference-tabs--top button[aria-current="page"]::after {
-  display: none;
-}
-
-.launches-reference-page .launches-reference-tabs--top button[aria-current="page"] {
-  background: var(--run-selected);
-  color: var(--run-blue);
-}
-
-.launches-reference-page .launches-reference-tabs--top button:hover:not([aria-current]) {
-  background: var(--run-canvas);
-}
-
-.launches-reference-page .launches-reference-tabs--top button:focus-visible {
-  outline: 2px solid var(--run-blue);
-  outline-offset: -2px;
 }
 
 /* The title opens the run. The adjacent segments lead to filtered results. */
@@ -539,22 +505,6 @@
 
   .launches-reference-crumbs .reference-result-id-copy [role="status"] {
     grid-column: 1 / -1;
-  }
-
-  .launches-reference-page .launches-reference-section-bar {
-    padding: 0 0 8px;
-  }
-
-  .launches-reference-page .launches-reference-tabs--top {
-    padding-inline: var(--run-pad);
-  }
-
-  .launches-reference-page .launches-reference-tabs--top button {
-    padding-inline: 9px;
-  }
-
-  .launches-reference-page .launches-reference-tab-edge {
-    bottom: 8px;
   }
 }
 

@@ -344,7 +344,7 @@
   color: var(--secondary);
 }
 
-.case-editor button:hover:enabled {
+.case-editor button:hover:enabled:not(:where(.screen-tabs-bar *)) {
   background: #e6edff;
   color: #244bc9;
 }
@@ -360,7 +360,7 @@
   color: #fff;
 }
 
-.case-editor :disabled:not(fieldset) {
+.case-editor :disabled:not(fieldset, :where(.screen-tabs-bar *)) {
   opacity: 0.65;
   cursor: wait;
 }
@@ -372,7 +372,7 @@
   outline: 1px solid transparent;
 }
 
-.case-editor button:focus-visible {
+.case-editor button:focus-visible:not(:where(.screen-tabs-bar *)) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

@@ -1,6 +1,7 @@
 import { automationText } from "../i18n/automationText.js";
 import { commonText } from "../i18n/commonText.js";
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
+import { ScreenTabs } from "../ScreenTabs.js";
 import { BellRing, ListFilter, RefreshCw, Workflow } from "lucide-react";
 import { IntegrationsPanel } from "./AutomationIntegrationsPanel.js";
 import { JobsPanel } from "./AutomationJobsPanel.js";
@@ -10,7 +11,6 @@ import { useAutomationWorkspace } from "./useAutomationWorkspace.js";
 import "./AutomationReferenceScreen.css";
 
 type AutomationTab = "plans" | "jobs" | "integrations";
-const automationTabs: AutomationTab[] = ["plans", "jobs", "integrations"];
 
 export function AutomationReferenceScreen({ projectId }: { projectId?: string | undefined }) {
   const [tab, setTab] = useState<AutomationTab>("plans");
@@ -20,25 +20,6 @@ export function AutomationReferenceScreen({ projectId }: { projectId?: string | 
   const selectTab = (nextTab: AutomationTab) => {
     setCreating(false);
     setTab(nextTab);
-  };
-  const onTabsKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const currentIndex = automationTabs.indexOf(tab);
-    const nextTab =
-      event.key === "ArrowRight"
-        ? automationTabs[(currentIndex + 1) % automationTabs.length]
-        : event.key === "ArrowLeft"
-          ? automationTabs[(currentIndex - 1 + automationTabs.length) % automationTabs.length]
-          : event.key === "Home"
-            ? automationTabs[0]
-            : event.key === "End"
-              ? automationTabs[automationTabs.length - 1]
-              : undefined;
-    if (nextTab === undefined) {
-      return;
-    }
-    event.preventDefault();
-    selectTab(nextTab);
-    event.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${nextTab}"]`)?.focus();
   };
 
   return (
@@ -60,57 +41,40 @@ export function AutomationReferenceScreen({ projectId }: { projectId?: string | 
         </button>
       </header>
 
-      <nav
+      <ScreenTabs<AutomationTab>
         className="automation-tabs"
-        aria-label={automationText.automationSections}
-        role="tablist"
-        onKeyDown={onTabsKeyDown}
-      >
-        <button
-          aria-controls="automation-panel-plans"
-          aria-selected={tab === "plans"}
-          className={tab === "plans" ? "active" : ""}
-          data-tab="plans"
-          id="automation-tab-plans"
-          role="tab"
-          tabIndex={tab === "plans" ? 0 : -1}
-          type="button"
-          onClick={() => selectTab("plans")}
-        >
-          <ListFilter aria-hidden="true" size={16} /> {commonText.testPlans}{" "}
-          <span className="typography-role-meta">{data?.plans.length ?? 0}</span>
-        </button>
-        <button
-          aria-controls="automation-panel-jobs"
-          aria-selected={tab === "jobs"}
-          className={tab === "jobs" ? "active" : ""}
-          data-tab="jobs"
-          id="automation-tab-jobs"
-          role="tab"
-          tabIndex={tab === "jobs" ? 0 : -1}
-          type="button"
-          onClick={() => selectTab("jobs")}
-        >
-          <Workflow aria-hidden="true" size={16} /> {automationText.ciJobs}{" "}
-          <span className="typography-role-meta">{data?.jobs.length ?? 0}</span>
-        </button>
-        <button
-          aria-controls="automation-panel-integrations"
-          aria-selected={tab === "integrations"}
-          className={tab === "integrations" ? "active" : ""}
-          data-tab="integrations"
-          id="automation-tab-integrations"
-          role="tab"
-          tabIndex={tab === "integrations" ? 0 : -1}
-          type="button"
-          onClick={() => selectTab("integrations")}
-        >
-          <BellRing aria-hidden="true" size={16} /> {commonText.integrations}{" "}
-          <span className="typography-role-meta">
-            {(data?.notifications.length ?? 0) + (data?.issueTrackers.length ?? 0)}
-          </span>
-        </button>
-      </nav>
+        wrapperClassName="automation-tab-bar"
+        mode="tablist"
+        label={automationText.automationSections}
+        activeId={tab}
+        onSelect={selectTab}
+        items={[
+          {
+            id: "plans",
+            label: commonText.testPlans,
+            icon: ListFilter,
+            count: data?.plans.length ?? 0,
+            tabId: "automation-tab-plans",
+            panelId: "automation-panel-plans"
+          },
+          {
+            id: "jobs",
+            label: automationText.ciJobs,
+            icon: Workflow,
+            count: data?.jobs.length ?? 0,
+            tabId: "automation-tab-jobs",
+            panelId: "automation-panel-jobs"
+          },
+          {
+            id: "integrations",
+            label: commonText.integrations,
+            icon: BellRing,
+            count: (data?.notifications.length ?? 0) + (data?.issueTrackers.length ?? 0),
+            tabId: "automation-tab-integrations",
+            panelId: "automation-panel-integrations"
+          }
+        ]}
+      />
 
       {error ? (
         <div className="automation-notice automation-notice--error" role="alert">

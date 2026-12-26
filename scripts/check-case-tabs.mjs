@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { measureTabs } from "./measure-screen-tabs.mjs";
 import { fixedBounds } from "./check-case-dialogs.mjs";
 import { createUiFixtureSession } from "./ui-api-fixtures.mjs";
 
@@ -41,7 +42,7 @@ export async function checkCaseTabs(page, baseUrl) {
     });
     await measureTabs(nav);
     await nav.evaluate((row) => {
-      const scroller = row.parentElement;
+      const scroller = row.closest(".tc-detail-reference-details");
       scroller.scrollTop = scroller.scrollHeight;
       if (Math.abs(row.getBoundingClientRect().top - scroller.getBoundingClientRect().top) > 1) {
         throw new Error("Case tabs should stay flush with the top of the scroll area");
@@ -91,49 +92,5 @@ async function checkCaseHeader(page) {
         throw new Error("Clipped or overlapping case controls at " + innerWidth + ": " + first);
       }
     }
-  });
-}
-
-async function measureTabs(nav) {
-  return nav.evaluate(async (row) => {
-    await document.fonts.ready;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const bounds = row.getBoundingClientRect();
-    const buttons = Array.from(row.querySelectorAll("button"));
-    const first = buttons[0].getBoundingClientRect();
-    const active = row.querySelector('button[aria-current="page"]');
-    const selection = active.getBoundingClientRect();
-    const marker = getComputedStyle(active, "::after");
-    const markerWidth = parseFloat(marker.width);
-    const inset = parseFloat(getComputedStyle(active).paddingLeft);
-    if (
-      selection.left < bounds.left - 1 ||
-      selection.right > bounds.right + 1 ||
-      !Number.isFinite(markerWidth) ||
-      Math.abs(markerWidth - (selection.width - 2 * inset)) > 1 ||
-      parseFloat(marker.borderTopWidth) < 2 ||
-      getComputedStyle(active).backgroundColor !== "rgba(0, 0, 0, 0)"
-    ) {
-      throw new Error("Active tab is clipped or has the wrong indicator at " + innerWidth);
-    }
-    return buttons.map((button, index) => {
-      const box = button.getBoundingClientRect();
-      const gap = index ? box.left - buttons[index - 1].getBoundingClientRect().right : 0;
-      const content = document.createRange();
-      content.selectNodeContents(button);
-      const contentWidth = content.getBoundingClientRect().width;
-      if (
-        Math.abs(box.top - first.top) > 1 ||
-        Math.abs(box.bottom - first.bottom) > 1 ||
-        gap < 0 ||
-        gap > 8 ||
-        box.height < 44 ||
-        button.scrollWidth > button.clientWidth + 1 ||
-        (row.scrollWidth <= row.clientWidth && Math.abs(box.width - contentWidth - 2 * inset) > 1)
-      ) {
-        throw new Error("Misaligned case tab at " + innerWidth + ": " + button.textContent);
-      }
-      return [box.left, box.width];
-    });
   });
 }

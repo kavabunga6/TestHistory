@@ -44,27 +44,7 @@ html[data-testhistory-typography="enabled"] body [class*="heading"] > strong,
 html[data-testhistory-typography="enabled"] body [class*="section-title"],
 html[data-testhistory-typography="enabled"] body [class*="panel-title"],
 html[data-testhistory-typography="enabled"] body [class*="card-title"],
-html[data-testhistory-typography="enabled"]
-  body
-  :is(
-    .automation-tabs,
-    .launches-reference-tabs,
-    .launches-reference-result-tabs,
-    .project-settings__tabs,
-    .tc-detail-reference-tabs,
-    .auth-login__switch
-  ),
-html[data-testhistory-typography="enabled"]
-  body
-  :is(
-    .automation-tabs,
-    .launches-reference-tabs,
-    .launches-reference-result-tabs,
-    .project-settings__tabs,
-    .tc-detail-reference-tabs,
-    .auth-login__switch
-  )
-  * {
+html[data-testhistory-typography="enabled"] body .screen-tabs__item {
   font-size: var(--th-font-heading) !important;
 }
 
@@ -166,11 +146,6 @@ html[data-testhistory-typography="enabled"] body .auth-panel input,
 html[data-testhistory-typography="enabled"] body .auth-panel__button {
   height: auto;
   min-height: calc(32px + var(--th-font-body-delta) + var(--th-font-meta-delta));
-}
-
-html[data-testhistory-typography="enabled"] body .automation-tabs,
-html[data-testhistory-typography="enabled"] body .automation-tabs button {
-  min-height: calc(48px + var(--th-font-heading-delta));
 }
 
 html[data-testhistory-typography="enabled"] body .worker-row {

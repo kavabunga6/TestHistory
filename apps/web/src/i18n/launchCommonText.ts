@@ -9,7 +9,5 @@ export const launchCommonText = {
   nextPage: text("Следующая страница", "Next page"),
   noLaunchesFound: text("Запуски не найдены", "No launches found"),
   passed: text("Успешные", "Passed"),
-  previousPage: text("Предыдущая страница", "Previous page"),
-  scrollTabsLeft: text("Прокрутить вкладки влево", "Scroll tabs left"),
-  scrollTabsRight: text("Прокрутить вкладки вправо", "Scroll tabs right")
+  previousPage: text("Предыдущая страница", "Previous page")
 } as const;

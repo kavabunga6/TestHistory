@@ -128,23 +128,11 @@
   background: #f8fafc;
 }
 
-.project-settings__tabs {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(max-content, 1fr);
-  min-width: 0;
-  min-height: calc(42px + var(--th-font-heading-delta));
-  gap: 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  padding: 4px;
-  border-radius: 14px;
-  background: #e7edf7;
-}
-
-.project-settings__tabs::-webkit-scrollbar {
-  display: none;
+.project-settings .project-settings__tab-bar {
+  --tabs-padding: var(--management-padding);
+  border: 1px solid var(--project-line);
+  border-radius: 16px;
+  box-shadow: var(--management-shadow);
 }
 
 .project-settings__button,
@@ -152,56 +140,6 @@
   min-width: 0;
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-.project-settings__tabs button {
-  position: relative;
-  display: inline-flex;
-  min-height: calc(40px + var(--th-font-heading-delta));
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  white-space: nowrap;
-  border: 0;
-  border-radius: 10px;
-  padding: 0 12px;
-  background: transparent;
-  color: #4e617c;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.project-settings__tabs button:hover {
-  color: #1d4ed8;
-  background: #f4f7fb;
-}
-
-.project-settings__tabs button.active {
-  background: white;
-  color: #244fc8;
-  box-shadow: 0 1px 5px rgb(23 54 115 / 10%);
-}
-
-.project-settings__tabs button.active::after {
-  position: absolute;
-  bottom: 0;
-  left: calc(50% - 12px);
-  width: 24px;
-  height: 2px;
-  border-radius: 2px;
-  background: #2563eb;
-  content: "";
-}
-
-.project-settings__tabs button:focus-visible {
-  outline: 2px solid var(--project-accent);
-  outline-offset: -2px;
-}
-
-.project-settings__mobile-tab-picker {
-  display: none;
 }
 
 .project-settings__grid {

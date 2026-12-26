@@ -64,6 +64,22 @@ async function setup(route = "") {
   };
 }
 
+it("keeps all section links and their totals when the active route changes", async () => {
+  const ui = await setup();
+  try {
+    const links = () => Array.from(ui.host.querySelectorAll<HTMLAnchorElement>(".runs-tabs a"));
+    expect(links().map((link) => link.hash)).toEqual(["#runs", "#runs/plans", "#runs/milestones"]);
+    expect(links().map((link) => link.querySelector("span")?.textContent)).toEqual(["2", "0", "0"]);
+    for (const route of ["plans", "milestones", ""]) {
+      await ui.render(route);
+      const current = links().filter((link) => link.getAttribute("aria-current") === "page");
+      expect(current.map((link) => link.hash)).toEqual([route ? "#runs/" + route : "#runs"]);
+    }
+  } finally {
+    await ui.unmount();
+  }
+});
+
 it.each(["plans", "milestones"])(
   "opens only the linked runs from %s with read-only access",
   async (tab) => {

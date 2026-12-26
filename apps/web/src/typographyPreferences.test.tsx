@@ -114,8 +114,7 @@ describe("typography preferences", () => {
     expect(summaryStyles).toContain(".launches-reference-overview-score-value");
     expect(summaryStyles).toContain("font-size: clamp(50px");
     expect(typographyStyles).toContain('[class*="__count"]');
-    expect(typographyStyles).toContain(".launches-reference-result-tabs");
-    expect(typographyStyles).toContain(".auth-login__switch");
+    expect(typographyStyles).toContain(".screen-tabs__item");
     expect(typographyStyles).toContain("font-size: var(--th-font-heading) !important;");
     expect(typographyStyles).toContain("font-size: var(--th-font-body) !important;");
     expect(typographyStyles).toContain(":is(button, input, select, textarea)");
@@ -125,7 +124,8 @@ describe("typography preferences", () => {
     expect(launchesStyles).toContain(
       "min-height: calc(70px + var(--th-font-body-delta) + var(--th-font-meta-delta))"
     );
-    expect(settingsStyles).toContain("min-height: calc(42px + var(--th-font-heading-delta))");
+    const tabStyles = readUiSource(new URL("./ScreenTabs.css", import.meta.url));
+    expect(tabStyles).toContain("min-height: max(44px, 46px + var(--th-font-heading-delta, 0px))");
     expect(settingsStyles).toContain(".project-settings__icon-button {\n  width: 36px;");
     expect(dialogStyles).toContain("min-height: calc(var(--th-font-title) + 54px)");
   });

@@ -9,7 +9,7 @@ import { dashboardWidgetStorageKey } from "./DashboardReferenceModel.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("DashboardReferenceScreen dialogs", () => {
+describe("DashboardReferenceScreen", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -28,6 +28,23 @@ describe("DashboardReferenceScreen dialogs", () => {
     container.remove();
     document.body.style.overflow = "";
     window.localStorage.clear();
+  });
+
+  it("keeps dashboard links routable and marks only the current section", () => {
+    const links = () => Array.from(container.querySelectorAll<HTMLAnchorElement>(".boards-nav a"));
+    expect(links().map((link) => link.hash)).toEqual([
+      "#dashboard",
+      "#dashboard/automation",
+      "#dashboard/failures",
+      "#dashboard/widgets"
+    ]);
+    for (const tab of ["quality", "automation", "failures", "widgets"] as const) {
+      act(() => root.render(<DashboardReferenceScreen currentUserId="user" tab={tab} />));
+      const current = links().filter((link) => link.getAttribute("aria-current") === "page");
+      expect(current.map((link) => link.hash)).toEqual([
+        tab === "quality" ? "#dashboard" : "#dashboard/" + tab
+      ]);
+    }
   });
 
   it("traps focus, closes on Escape and returns focus to the opener", async () => {

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { measureTabs } from "./measure-screen-tabs.mjs";
 import { launchChromiumWithFallback } from "./playwright-browser.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
 import { createEmptyUiApiResponse, createUiFixtureApiResponse } from "./ui-api-fixtures.mjs";
@@ -71,17 +72,27 @@ try {
       assert(await list.isVisible(), `${width}px: the desktop split lost its result list`);
     }
 
+    const tabs = report.locator(".launches-reference-result-tabs");
+    const attachments = tabs.locator('button[data-tab-id="attachments"]');
     if (width <= 600) {
-      await page.locator(".launches-reference-result-tab-picker summary").click();
-      await page
-        .locator(".launches-reference-result-tab-picker button")
-        .filter({ hasText: "Вложения" })
-        .click();
+      const picker = report.locator(".screen-tabs__picker");
+      // Choosing the current section must reveal it even though the route does not change.
+      await report.locator(".screen-tabs__scroll").last().click();
+      await tabs.locator('[aria-current="page"][data-clipped]').waitFor({ state: "attached" });
+      await picker.locator("summary").click();
+      await picker.getByRole("button", { name: "Обзор", exact: true }).click();
+      await measureTabs(tabs);
+      await picker.locator("summary").click();
+      await picker.getByRole("button", { name: /Вложения/ }).click();
     } else {
-      await page
-        .locator('.launches-reference-result-tabs button[data-tab-id="attachments"]')
-        .click();
+      await attachments.click();
     }
+    await page.waitForFunction(() => window.location.hash.includes("/result/API-0002/attachments"));
+    assert(
+      (await attachments.getAttribute("aria-current")) === "page",
+      `${width}px: selected attachment tab is inactive`
+    );
+    await measureTabs(tabs);
     assert(
       new URL(page.url()).hash.includes("query=status+%3D+%22passed%22"),
       `${width}px: switching result tabs discarded the filter`
@@ -95,7 +106,7 @@ try {
       );
       await list.waitFor({ state: "visible" });
     } else {
-      await page.locator('.launches-reference-result-tabs button[data-tab-id="overview"]').click();
+      await tabs.locator('button[data-tab-id="overview"]').click();
     }
 
     const failedResponse = page.waitForResponse((response) => {

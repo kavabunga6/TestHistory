@@ -78,7 +78,9 @@ it("puts the failed CI pipeline link next to the job name", async () => {
   });
 
   await act(async () => root.render(<AutomationReferenceScreen projectId="project-1" />));
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-tab="jobs"]')?.click());
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>("#automation-tab-jobs")?.click()
+  );
 
   const link = container.querySelector<HTMLAnchorElement>(".automation-job-pipeline-link");
   expect(link?.textContent).toContain("Открыть упавший пайплайн");
@@ -134,7 +136,7 @@ it.each([
     vi.mocked(setOutboundIntegrationEnabled).mockResolvedValue(undefined);
     await act(async () => root.render(<AutomationReferenceScreen projectId="project-1" />));
     await act(async () =>
-      container.querySelector<HTMLButtonElement>('[data-tab="integrations"]')!.click()
+      container.querySelector<HTMLButtonElement>("#automation-tab-integrations")!.click()
     );
 
     const actions = container.querySelector(
@@ -163,7 +165,7 @@ it("subscribes a new notification only to selected events", async () => {
 
   await act(async () => root.render(<AutomationReferenceScreen projectId="project-1" />));
   await act(async () => {
-    container.querySelector<HTMLButtonElement>('[data-tab="integrations"]')?.click();
+    container.querySelector<HTMLButtonElement>("#automation-tab-integrations")?.click();
   });
   await act(async () => {
     Array.from(container.querySelectorAll<HTMLButtonElement>(".automation-toolbar-actions button"))
@@ -210,7 +212,7 @@ it("explains why a notification cannot be saved without events", async () => {
 
   await act(async () => root.render(<AutomationReferenceScreen projectId="project-1" />));
   await act(async () =>
-    container.querySelector<HTMLButtonElement>('[data-tab="integrations"]')?.click()
+    container.querySelector<HTMLButtonElement>("#automation-tab-integrations")?.click()
   );
   await act(async () => {
     Array.from(container.querySelectorAll<HTMLButtonElement>(".automation-toolbar-actions button"))

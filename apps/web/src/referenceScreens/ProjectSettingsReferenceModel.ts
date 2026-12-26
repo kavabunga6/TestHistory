@@ -5,7 +5,7 @@ import {
   Eye,
   KeyRound,
   Link2,
-  ShieldCheck,
+  type LucideIcon,
   SlidersHorizontal,
   Users
 } from "lucide-react";
@@ -28,7 +28,7 @@ export type TokenDraft = {
   scopes: ApiTokenScope[];
 };
 
-export const tabs: Array<{ id: SettingsTab; label: string; icon: typeof ShieldCheck }> = [
+export const tabs: Array<{ id: SettingsTab; label: string; icon: LucideIcon }> = [
   { id: "access", label: commonText.access, icon: Users },
   { id: "tokens", label: settingsText.apiTokens, icon: KeyRound },
   { id: "visibility", label: settingsText.visibility, icon: Eye },

@@ -128,73 +128,8 @@
 }
 
 .launches-reference-result-report .launches-reference-result-tabs-wrap {
-  padding-inline: 8px;
-  gap: 4px;
-  align-items: center;
-  border-color: #edf1f8;
-}
-
-.launches-reference-result-report .launches-reference-result-tab-picker {
-  margin-right: 0;
-}
-
-.launches-reference-result-report
-  .launches-reference-result-tabs-wrap
-  :is(.launches-reference-result-tab-scroll, .launches-reference-result-tab-picker summary) {
-  height: var(--run-control);
-  min-height: var(--run-control);
-  border-radius: 10px;
-  margin: 0;
-}
-
-.launches-reference-result-report
-  .launches-reference-result-tabs-wrap
-  .launches-reference-result-tab-scroll {
-  flex-basis: var(--run-control);
-  width: var(--run-control);
-}
-
-.launches-reference-result-report
-  .launches-reference-result-tabs-wrap
-  .launches-reference-result-tab-scroll:not(:disabled) {
-  background: var(--run-canvas);
-  border-color: transparent;
-}
-
-.launches-reference-result-report
-  .launches-reference-result-tabs-wrap
-  .launches-reference-result-tabs {
-  padding-inline: 4px;
-}
-
-.launches-reference-result-report .launches-reference-result-tabs-track {
-  align-items: center;
-  gap: 4px;
-}
-
-.launches-reference-result-report .launches-reference-result-tabs-track button {
-  border: 0;
-  border-radius: 10px;
-  padding-inline: 10px;
-  min-height: var(--run-control);
-}
-
-.launches-reference-result-report .launches-reference-result-tabs-track button.active {
-  background: var(--run-selected);
-  color: var(--run-blue);
-}
-
-.launches-reference-result-tabs-track button.active span {
-  background: white;
-  color: var(--run-blue);
-}
-
-html[data-testhistory-typography="enabled"]
-  body
-  .launches-reference-page
-  .launches-reference-result-tabs
-  button {
-  font-size: var(--th-font-body) !important;
+  --tabs-padding: var(--run-pad);
+  z-index: 3;
 }
 
 .launches-reference-result-report .launches-reference-result-tab-panel {
@@ -335,11 +270,6 @@ html[data-testhistory-typography="enabled"]
     max-width: none;
   }
 
-  .launches-reference-result-report .launches-reference-result-tabs-wrap {
-    gap: 2px;
-    padding-inline: 4px;
-  }
-
   .launches-reference-result-report .launches-reference-history-table button {
     gap: 7px;
     padding-inline: 6px;
@@ -347,17 +277,6 @@ html[data-testhistory-typography="enabled"]
 }
 
 @container launches-result-report (max-width: 410px) {
-  .launches-reference-result-report
-    .launches-reference-result-tabs-wrap
-    .launches-reference-result-tab-scroll {
-    display: none;
-  }
-
-  .launches-reference-result-report .launches-reference-result-tab-picker > div {
-    width: min(280px, calc(100cqi - 16px));
-    border-radius: 12px;
-  }
-
   .launches-reference-result-report
     .launches-reference-result-identity-row
     .launches-reference-result-action {
