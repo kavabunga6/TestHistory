@@ -11,7 +11,8 @@ import {
   type ComparisonFilter
 } from "./useLaunchComparison.js";
 export type { LaunchComparisonReadModel, LaunchComparisonSession } from "./useLaunchComparison.js";
-import { GitCompareArrows, LoaderCircle } from "lucide-react";
+import { GitCompareArrows, Grid2X2, LoaderCircle } from "lucide-react";
+import { ScreenTabs } from "../ScreenTabs.js";
 
 import type { LaunchListItem } from "../m1Workspace.js";
 import { LaunchComparisonMatrix } from "./LaunchComparisonMatrix.js";
@@ -76,22 +77,17 @@ export function LaunchComparisonScreen({
           </span>
         </header>
 
-        <div
+        <ScreenTabs<"pair" | "matrix">
           className="launches-reference-comparison-mode"
-          role="group"
-          aria-label={comparisonText.comparisonMode}
-        >
-          <button aria-pressed={mode === "pair"} onClick={() => changeMode("pair")} type="button">
-            {comparisonText.twoLaunches}
-          </button>
-          <button
-            aria-pressed={mode === "matrix"}
-            onClick={() => changeMode("matrix")}
-            type="button"
-          >
-            {comparisonText.launchMatrix}
-          </button>
-        </div>
+          mode="pressed"
+          label={comparisonText.comparisonMode}
+          activeId={mode}
+          onSelect={changeMode}
+          items={[
+            { id: "pair", label: comparisonText.twoLaunches, icon: GitCompareArrows },
+            { id: "matrix", label: comparisonText.launchMatrix, icon: Grid2X2 }
+          ]}
+        />
 
         {mode === "pair" ? (
           <>
@@ -99,6 +95,7 @@ export function LaunchComparisonScreen({
               <label className="launches-reference-comparison-picker">
                 <span>{comparisonText.compareCurrentLaunch}</span>
                 <select
+                  className="th-select"
                   value={baselineId}
                   disabled={candidates.length === 0 || comparisonState === "loading"}
                   onChange={(event) => resetSelection(event.target.value)}
@@ -256,6 +253,7 @@ export function LaunchComparisonScreen({
                   <label>
                     <span>{commonText.change}</span>
                     <select
+                      className="th-select"
                       aria-label={comparisonText.filterByChange}
                       disabled={comparisonState === "loading"}
                       value={filter}

@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createFileBackedAppStore } from "./storeFilePersistence.js";
+import { createApiApp } from "./app.js";
+import { withBlockedSnapshot } from "./testSupport/snapshotWriteFailure.js";
 import { newTestCaseRecord } from "./storeTestCaseSync.js";
 
 const temporaryDirectories: string[] = [];
@@ -15,6 +17,156 @@ afterEach(() => {
 });
 
 describe("file-backed store safety", () => {
+  it("round-trips arbitrary nested JSON using storage marker names across restarts", () => {
+    const file = createTemporaryStorePath();
+    const values = [];
+    for (const marker of [true, false, "literal", null, 1]) {
+      for (const entries of [
+        [],
+        [1],
+        null,
+        [["k", "v"]],
+        [["__proto__", "value"]],
+        [[1], ["x", "y"]]
+      ]) {
+        const inner = { __testhistoryMap: marker, entries };
+        values.push(inner, { __testhistoryMap: true, entries: [["data", inner]] });
+      }
+    }
+    const store = createFileBackedAppStore(file);
+    try {
+      store.testCases.set(
+        "custom",
+        Object.assign(newTestCaseRecord("shop", "custom", { name: "Data" }), { values })
+      );
+    } finally {
+      store.closePersistence?.();
+    }
+    for (let n = 0; n < 3; n++) {
+      const reopened = createFileBackedAppStore(file);
+      try {
+        expect(reopened.testCases.get("custom")).toMatchObject({ values });
+      } finally {
+        reopened.closePersistence?.();
+      }
+    }
+  });
+
+  it("rolls back failed project creation and rejects mutations until the disk is writable again", async () => {
+    const file = createTemporaryStorePath();
+    const store = createFileBackedAppStore(file, { autosaveMs: 60_000 });
+    const app = await createApiApp(store);
+    const create = () =>
+      app.inject({
+        method: "POST",
+        url: "/api/v1/projects",
+        payload: { key: "SAFE", name: "Durable project" }
+      });
+    try {
+      await withBlockedSnapshot(file, async () => {
+        const failed = await create();
+        expect(failed.statusCode).toBe(503);
+        expect(failed.body).not.toContain(file);
+        expect(store.projects.size).toBe(0);
+        expect((await app.inject({ method: "GET", url: "/health" })).statusCode).toBe(503);
+        expect((await app.inject({ method: "GET", url: "/api/v1/projects" })).statusCode).toBe(200);
+        for (const method of ["POST", "PUT", "PATCH", "DELETE"] as const) {
+          const denied = await app.inject({ method, url: "/api/v1/projects" });
+          expect(denied.statusCode).toBe(503);
+          expect(denied.json().error).toBe("PersistenceUnavailable");
+        }
+      });
+      store.flushPersistence?.();
+      expect((await app.inject({ method: "GET", url: "/health" })).statusCode).toBe(200);
+      const saved = await create();
+      expect(saved.statusCode).toBe(201);
+      expect(readFileSync(file, "utf8")).toContain(saved.json().id);
+      expect((await create()).statusCode).toBe(409);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("keeps v1 snapshots readable through generated save, delete and restart sequences", () => {
+    const file = createTemporaryStorePath();
+    let store = createFileBackedAppStore(file);
+    const expected = new Map<string, string>();
+    let seed = 164;
+    try {
+      for (let n = 0; n < 60; n++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const key = "case-" + (seed % 9);
+        const action = seed >>> 29;
+        if (action < 2) {
+          expected.delete(key);
+          store.testCases.delete(key);
+        } else if (action === 2) {
+          store.closePersistence?.();
+          // A prior release writes pretty-printed JSON with the same v1 fields.
+          writeFileSync(file, JSON.stringify(JSON.parse(readFileSync(file, "utf8")), null, 2));
+          store = createFileBackedAppStore(file);
+        } else {
+          const value = "Проверка " + n + ' "\\ \n ◀';
+          expected.set(key, value);
+          store.testCases.set(key, newTestCaseRecord("shop", key, { name: value }));
+        }
+        store.flushPersistence?.();
+        const saved = readFileSync(file, "utf8");
+        const snapshot = JSON.parse(saved);
+        expect(snapshot.version).toBe(1);
+        expect(
+          snapshot.maps.testCases.entries.map(([id, item]: [string, { name: string }]) => [
+            id,
+            item.name
+          ])
+        ).toEqual([...expected]);
+        store.flushPersistence?.();
+        expect(readFileSync(file, "utf8")).toEqual(saved);
+      }
+    } finally {
+      store.closePersistence?.();
+    }
+  });
+
+  it("reports failed autosaves, recovers on retry and releases timers and listeners on a failed close", async () => {
+    const file = createTemporaryStorePath();
+    const events = ["beforeExit", "SIGINT", "SIGTERM"] as const;
+    const listeners = () => events.map((event) => process.listenerCount(event));
+    const before = listeners();
+    vi.useFakeTimers();
+    const warning = vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = createFileBackedAppStore(file, { autosaveMs: 1000 });
+    const payload = readFileSync(file, "utf8");
+    const size = vi.spyOn(Buffer, "byteLength");
+    try {
+      store.testCases.set("large", newTestCaseRecord("shop", "large", { name: "First" }));
+      size.mockReturnValue(256 * 1024 * 1024 + 1);
+      vi.advanceTimersByTime(2000);
+      expect((await store.health()).writable).toBe(false);
+      expect(warning).toHaveBeenCalledTimes(1);
+      expect(readFileSync(file, "utf8")).toBe(payload);
+      size.mockRestore();
+      vi.advanceTimersByTime(1000);
+      expect((await store.health()).writable).toBe(true);
+      expect(readFileSync(file, "utf8")).toContain("First");
+      store.testCases.delete("large");
+      const failedSize = vi.spyOn(Buffer, "byteLength").mockReturnValue(256 * 1024 * 1024 + 1);
+      try {
+        expect(() => store.closePersistence?.()).toThrow("byte safety limit");
+        expect(vi.getTimerCount()).toBe(0);
+        expect(listeners()).toEqual(before);
+        expect(readFileSync(file, "utf8")).toContain("First");
+      } finally {
+        failedSize.mockRestore();
+      }
+    } finally {
+      size.mockRestore();
+      warning.mockRestore();
+      vi.useRealTimers();
+      store.closePersistence?.();
+    }
+    expect(listeners()).toEqual(before);
+  });
   it("keeps the previous snapshot when the new payload exceeds the restart limit", () => {
     const file = createTemporaryStorePath();
     const store = createFileBackedAppStore(file);

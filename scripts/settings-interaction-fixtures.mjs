@@ -77,6 +77,24 @@ export function createArtifactSettings() {
       cleanupGraceDays: 3,
       compressRetainedTextArtifacts: true,
       deleteBinaryArtifactsAfterRetention: true,
+      retentionPolicies: [
+        {
+          id: "screenshots",
+          artifact: "Скриншоты",
+          passedDays: 14,
+          failedDays: 90,
+          quarantinedDays: 120,
+          maxSizeMb: 25
+        },
+        {
+          id: "custom",
+          artifact: "Trace",
+          passedDays: 180,
+          failedDays: 365,
+          quarantinedDays: 365,
+          maxSizeMb: 100
+        }
+      ],
       updatedAt: "2026-06-03T00:00:00.000Z"
     }
   };

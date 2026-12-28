@@ -1,0 +1,433 @@
+.management-layout > .screen-tabs-bar:has(.operations-tabs),
+.operations-panel {
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--management-line);
+  border-radius: 16px;
+  box-shadow: var(--management-shadow);
+}
+
+.management-layout > .screen-tabs-bar:has(.operations-tabs) {
+  --tabs-padding: var(--management-padding);
+  overflow: clip;
+}
+.operations-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.operations-panel > :last-child:not(.modal-backdrop) {
+  border-radius: 0 0 16px 16px;
+}
+.operations-panel > :first-child:last-child {
+  border-radius: 16px;
+}
+
+.operations-controls {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.operations-toolbar {
+  justify-content: space-between;
+}
+.operations-toolbar .operations-controls {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) max-content;
+  width: min(100%, max(510px, 37em));
+}
+.stability-screen .operations-toolbar .operations-controls {
+  width: min(100%, max(620px, 46em));
+  grid-template-columns: minmax(0, 1fr) minmax(0, max(196px, 15em)) max-content;
+}
+.operations-toolbar .operations-filter-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.operations-controls label {
+  min-width: 0;
+}
+.operations-controls :is(input[type="number"], select) {
+  height: var(--management-height);
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #ccd8e9;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--management-ink);
+  padding-block: 0;
+  padding-inline-start: 12px;
+  background-color: white;
+}
+.operations-controls input[type="number"] {
+  padding-inline-end: 12px;
+}
+.operations-controls .management-search {
+  width: 100%;
+}
+.operations-controls .management-search input {
+  background-color: white;
+}
+.operations-controls .management-action {
+  white-space: nowrap;
+}
+.operations-controls :is(input, select):focus-visible {
+  outline: 3px solid rgb(49 93 229 / 15%);
+  border-color: var(--management-accent);
+}
+
+.operations-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 14px var(--management-padding);
+}
+.operations-row h2,
+.operations-dialog h3,
+.operations-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--management-ink);
+  font-size: var(--th-font-heading, 16px);
+  line-height: 1.3;
+}
+.operations-row h2 svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 9px;
+  color: var(--management-accent);
+  background: #eaf1ff;
+}
+.operations-row > .management-action {
+  margin-inline-start: auto;
+}
+.management-action.operations-primary {
+  background: var(--management-accent);
+  color: white;
+  border-color: var(--management-accent);
+}
+.management-action.operations-primary:hover:not(:disabled) {
+  background: #214aca;
+  color: white;
+  border-color: #214aca;
+}
+.management-action.operations-danger {
+  color: #b42318;
+  border-color: #f0b5b1;
+}
+.management-action.operations-danger:hover:not(:disabled) {
+  color: #981d15;
+  background: #fff3f2;
+  border-color: #e48e86;
+}
+
+.operations-note,
+.operations-table small,
+.operations-table time {
+  color: var(--management-muted);
+  font-size: var(--th-font-meta, 13px);
+}
+.operations-info {
+  padding: 0 var(--management-padding) var(--management-padding);
+  margin: 0;
+}
+.operations-alert,
+.operations-notice {
+  padding: 12px 16px;
+  margin: 0;
+  background: #e9f1ff;
+  color: #244bb8;
+}
+.operations-alert {
+  color: #9e291b;
+  background: #fff3f2;
+}
+.operations-scroll {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+.operations-table {
+  width: 100%;
+  overflow-wrap: normal;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.operations-table :is(td, th) {
+  text-align: start;
+  border-top: 1px solid #e6edf6;
+  padding: 12px var(--management-padding);
+  vertical-align: middle;
+}
+.operations-table th {
+  font-weight: 600;
+}
+.operations-table thead th {
+  color: var(--management-muted);
+  font-size: var(--th-font-meta, 13px);
+  padding-block: 10px;
+  background: var(--management-quiet);
+}
+.operations-table tbody tr:hover {
+  background: #f9fbff;
+}
+.operations-table small {
+  display: block;
+  margin-top: 3px;
+}
+.operations-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  text-align: center;
+  border-radius: 12px;
+  padding: 3px 9px;
+  color: var(--management-muted);
+  background: #ecf0f7;
+  font-size: var(--th-font-meta, 13px);
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+.operations-state:is(.is-queued, .is-running) {
+  background: #e8efff;
+  color: #244fc6;
+}
+.operations-state.is-completed {
+  background: #dcf7ed;
+  color: #08694e;
+}
+.operations-state:is(.is-partial, .is-paused) {
+  background: #fff1d2;
+  color: #8a4808;
+}
+.operations-state.is-failed {
+  background: #ffe9e8;
+  color: #ad3026;
+}
+.operations-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--management-muted);
+  font-size: var(--th-font-meta, 13px);
+  gap: 5px;
+}
+.operations-panel progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 5px;
+  background: #e8edf7;
+  accent-color: var(--management-accent);
+}
+.operations-panel progress::-webkit-progress-bar {
+  background: #e8edf7;
+  border-radius: 5px;
+}
+.operations-panel progress::-webkit-progress-value {
+  background: var(--management-accent);
+  border-radius: 5px;
+}
+.operations-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.operations-links:empty {
+  display: none;
+}
+.operations-table .operations-links {
+  margin-top: 5px;
+  font-size: var(--th-font-meta, 13px);
+}
+.operations-links a,
+.operations-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #244fc6;
+  font-weight: 600;
+  text-decoration: none;
+}
+.operations-links a:hover,
+.operations-result:hover {
+  text-decoration: underline;
+}
+.operations-pagination {
+  --pagination-inset: var(--management-padding);
+}
+
+.operations-facts {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0 var(--management-padding) var(--management-padding);
+}
+.operations-facts > div {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: 4px;
+  align-content: start;
+  min-width: 0;
+}
+.operations-facts dt {
+  color: var(--management-muted);
+  font-size: var(--th-font-meta, 13px);
+}
+.operations-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.operations-facts dd:not(.operations-note) {
+  font-size: var(--operations-value-size, var(--th-font-heading, 16px));
+  font-weight: 650;
+  line-height: 1.25;
+}
+.operations-dialog {
+  --dialog-width: 680px;
+}
+.operations-dialog .modal-dialog__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: var(--dialog-padding);
+}
+.operations-dialog .operations-facts {
+  padding: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.operations-dialog .operations-facts > div {
+  border-top: 1px solid #e6edf6;
+  padding-top: 12px;
+}
+.operations-dialog .operations-facts dd:not(.operations-note) {
+  font-size: inherit;
+}
+.operations-dialog p {
+  margin: 0;
+}
+.operations-id {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 4px 10px;
+}
+.operations-id span {
+  grid-column: 1 / -1;
+  color: var(--management-muted);
+}
+.operations-id code {
+  overflow-wrap: anywhere;
+}
+.operations-id .copy-button {
+  align-self: center;
+}
+.operations-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.operations-log li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--management-line);
+}
+
+/* A compact row keeps every value paired with its column heading. */
+@container management (width <= 63em) {
+  .operations-summary-table,
+  .operations-summary-table tbody {
+    display: block;
+  }
+  .operations-summary-table thead {
+    position: absolute;
+    block-size: 1px;
+    inline-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .operations-summary-table tbody tr:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(var(--summary-columns, 4), minmax(0, 1fr));
+    align-items: start;
+    gap: 12px 16px;
+    border-top: 1px solid var(--management-line);
+    padding: var(--management-padding);
+  }
+  .operations-summary-table tbody tr :is(td, th) {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .operations-summary-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: var(--management-muted);
+    font-size: var(--th-font-meta);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+}
+@container management (width <= 42em) {
+  .operations-summary-table {
+    --summary-columns: 2;
+  }
+}
+
+@container management (max-width: 1060px) {
+  .operations-table :is(td, th) {
+    padding-inline: 10px;
+  }
+}
+
+@container management (max-width: 55em) {
+  .operations-screen .operations-toolbar .operations-controls,
+  .stability-screen .operations-toolbar .operations-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    flex: 1 1 0;
+    min-width: min(100%, 32em);
+    max-width: 38em;
+  }
+  .stability-screen .operations-toolbar .operations-controls {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  }
+  .operations-toolbar .operations-refresh {
+    width: var(--management-height);
+    padding: 0;
+  }
+  .operations-toolbar .operations-refresh span {
+    display: none;
+  }
+}
+@container management (width < 29em) {
+  :is(.stability-screen, .operations-screen) .operations-toolbar .operations-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .operations-toolbar .operations-controls label:first-child {
+    grid-column: 1 / -1;
+  }
+}

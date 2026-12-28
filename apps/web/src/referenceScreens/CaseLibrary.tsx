@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { NativeDialog } from "../NativeDialog.js";
 import { ModalCloseButton } from "../ModalDialog.js";
 import { caseCommonText } from "../i18n/caseCommonText.js";
@@ -492,7 +493,7 @@ function LibraryItems({
           </div>
           {item.testRail && (
             <p>
-              TestRail ·{" "}
+              {uiTerms.testRail} ·{" "}
               {item.kind === "step" ? caseFieldsText.sharedStep : caseFieldsText.template} #
               {item.testRail.sourceId} {caseFieldsText.project}
               {item.testRail.sourceProjectId}

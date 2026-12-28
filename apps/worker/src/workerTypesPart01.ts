@@ -199,7 +199,7 @@ export type WorkerHealthSnapshot = {
 export type ApiUploadQueueFetch = (
   input: string | URL,
   init?: RequestInit
-) => Promise<Pick<Response, "ok" | "status" | "json" | "text">>;
+) => Promise<Pick<Response, "ok" | "status" | "json" | "text"> & Partial<Pick<Response, "body">>>;
 
 export type ApiUploadQueueWorkerOptions = {
   baseUrl: string;

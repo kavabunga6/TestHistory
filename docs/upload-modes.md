@@ -76,6 +76,14 @@ Use `contentEncoding: "base64"` for binary files. The API accepts up to 5,000 fi
 of UTF-8 `content` strings per batch, including base64 expansion. The HTTP body limit applies
 first (16 MiB by default, including JSON overhead). On HTTP 413, split the batch or use chunks.
 
+The web image streams requests to the API. Its Nginx request limit defaults to 16 MiB
+(`TESTHISTORY_PROXY_BODY_LIMIT=16m`). When increasing `UPLOAD_CHUNK_BYTES`, allow twice
+that many bytes at every proxy in the request path, including any custom Nginx template.
+The limit applies to a single request. A larger file travels in multiple requests.
+For a read-only web container, mount tmpfs at `/var/cache/nginx` and `/run`. To override
+the default upstream or body limit at startup, also provide writable `/etc/nginx/conf.d`
+for rendering the template. Otherwise the image uses its built-in default configuration.
+
 - Stores accepted files as artifacts and skips duplicate result files.
 - Imports `*-result.json` files into launch results.
 - Returns `200` when the batch completes cleanly.
@@ -88,6 +96,16 @@ If the response is lost, check the launch before retrying. Repeated result UUIDs
 within a launch. A repeated request can still create another upload job.
 
 ## Chunked Upload Flow
+
+### Check a resumable upload
+
+The CLI requests `GET /api/v1/artifacts/upload-policy?resumableProjectId={projectId}`
+before opening a launch. The project token needs `launches:read`, `launches:write`,
+`uploads:read`, `uploads:write`, `results:read` and `artifacts:read`.
+For reports without attachments the CLI adds `&verifyAttachments=false`, which omits
+only the last check. This request does not reserve a launch or session. A denied check
+returns HTTP 403. Each subsequent request checks its own authorization again.
+Omitting both parameters returns the same general limits as before.
 
 ### Create a session
 
@@ -136,12 +154,23 @@ count or the configured byte limits returns 413.
 GET /api/v1/uploads/{uploadId}/session
 ```
 
-Track each acknowledged `(path, index)` locally. The session returns per-file counts and bytes,
-which cannot identify gaps after parallel writes. After a timeout or 5xx, check that the session
-is still `open` and resend uncertain chunks with the original bytes. An identical PUT returns 200
-without incrementing counters again. Different bytes at an accepted index return 409. A retry
-also returns 409 if the accepted chunk is missing or corrupt. Restore the original object or
-abort and start a new session. A temporary storage check failure returns 503.
+The default response has aggregate counters. Add `?includeParts=true` to get accepted
+parts with relative paths, indexes, byte counts and SHA-256 digests. Check the launch and file
+plan, then send only missing parts. A replay of identical bytes returns 200 with unchanged
+counters. Changed bytes, or a corrupt or missing accepted chunk, return 409. Restore the original
+object or abort and start a new session. Temporary storage check failures return 503.
+
+When the upload policy advertises binary parts, send the original bytes with
+`Content-Type: application/octet-stream`, `X-TestHistory-Path` (the result of
+`encodeURIComponent(path)`) and `X-TestHistory-SHA256` over the decoded bytes. Add
+`?compact=true` to receive a short acknowledgement. For servers advertising `gzipUploads`,
+`Content-Encoding: gzip` is supported on binary parts and JSON upload batches. Compressed and
+decoded bodies are bounded independently. A busy ingress can return 429. Use the same bytes and
+index on retry. Do not retry a non-idempotent batch blindly.
+
+The [CLI](cli.md#recovery-and-read-checks) sends a persistent `Idempotency-Key` on launch
+and session creation. Reusing the key with a different request is rejected. Persist the key
+before creating a launch. Retain the checkpoint until the launch and attachment verification finish.
 
 ### Complete and verify
 
@@ -165,6 +194,38 @@ import. Once the job finishes, inspect `job.status`, `results[]` and `job.errors
 For `completed_with_errors`, reconcile successful imports before submitting corrected files.
 See [worker processing and launch close](api.md#worker-processing-and-launch-close).
 
+### Worker capacity and configuration changes
+
+The API validates chunk indexes, byte counts and checksums before committing results.
+The default worker processes at most eight chunked jobs per API store and reads at most eight
+chunks concurrently per job (`UPLOAD_MAX_CONCURRENCY`). It reserves decoded file sizes through
+commit. The sum of those reservations is capped at the configured session limit
+(`UPLOAD_SESSION_MAX_BYTES`, 1 GiB by default, at least the maximum file size).
+On file and S3 stores, attachments of at least 1 MiB or exceeding the combined 16 MiB
+inline budget are staged in order from verified chunks on disk. The API streams the selected
+representation to the final store. The parser needs memory for result and container JSON,
+environment, executor, categories and history files. These inputs are limited to 8 MiB per
+file and 64 MiB in total for one session and across concurrently running chunked imports.
+The limits apply to input bytes. Parsed JavaScript objects can use more memory.
+Independent API replicas each own their own budget.
+
+The process endpoint can return HTTP 409 with these codes.
+
+- `upload.backpressure.processing_capacity` leaves the job queued. The owner releases its claim
+  for the next poll before any file is read. If persistence fails, the existing expiry remains
+  the fallback. Back off and claim the same job again.
+- `upload.policy.changed` means the saved session exceeds the current chunk, part count, file or
+  session limits. Check `UPLOAD_CHUNK_BYTES`, `UPLOAD_MAX_CHUNKS`, `ARTIFACT_MAX_BYTES` and
+  `UPLOAD_SESSION_MAX_BYTES`. Restore compatible limits and retry the job before lowering them.
+  The API keeps the parts in both cases. Avoid repeated automated retries on a policy error.
+- `upload.metadata.limit` reports a session accepted before the parser limits were introduced.
+  Split oversized metadata into valid smaller reports. New uploads enforce the limits at
+  declaration or while accepting parts whose total size was omitted.
+
+The bundled worker reserves one job at a time, up to its configured limit per poll.
+The API renews a live claim while processing and rechecks the owner when committing results.
+A job left by a stopped process can be claimed again after the last stored expiry.
+
 ### Abort and cleanup
 
 ```text
@@ -183,8 +244,9 @@ a successful import.
 File and PostgreSQL deployments need both the saved session metadata and the corresponding
 chunk storage to resume after a restart. See [runtime persistence](operations.md#runtime-persistence-safety).
 In-memory sessions are lost on restart. Run [one API replica](release-readiness.md#multi-replica-postgresql-coherence).
-PostgreSQL restores the launch and upload state at startup, but separate API processes can
-serve different cached job statuses.
+PostgreSQL restores launches and uploads at startup. Job polling and the project jobs feed
+read the saved state. Another API instance can process a claim even if it started before the
+launch was created. Other views, metrics and in-process limits can still differ by instance.
 
 ## Production Evidence
 

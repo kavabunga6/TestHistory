@@ -1,3 +1,4 @@
+import { uiExamples } from "./i18n/interfaceTerms.js";
 import { commonText } from "./i18n/commonText.js";
 import { workspaceText } from "./i18n/workspaceText.js";
 import React, { useEffect, useState } from "react";
@@ -130,7 +131,7 @@ export function QuarantineDialog({
             <label>
               <span>{workspaceText.createdBy}</span>
               <input
-                placeholder="qa-lead"
+                placeholder={uiExamples.owner}
                 value={creator}
                 onChange={(event) => setCreator(event.target.value)}
               />
@@ -138,7 +139,7 @@ export function QuarantineDialog({
             <label>
               <span>{workspaceText.defect}</span>
               <input
-                placeholder="PAY-337"
+                placeholder={uiExamples.issue}
                 value={defectId}
                 onChange={(event) => setDefectId(event.target.value)}
               />
@@ -146,7 +147,7 @@ export function QuarantineDialog({
             <label>
               <span>{commonText.issue}</span>
               <input
-                placeholder="QA-1289"
+                placeholder={uiExamples.caseKey}
                 value={taskId}
                 onChange={(event) => setTaskId(event.target.value)}
               />

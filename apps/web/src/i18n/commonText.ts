@@ -166,6 +166,7 @@ export const commonText = {
   openResult: text("Открыть результат", "Open result"),
   openResultWithValue: message("Открыть результат {0}", "Open result {0}"),
   overview: text("Обзор", "Overview"),
+  operations: text("Операции", "Operations"),
   owner: text("Владелец", "Owner"),
   parameters: text("Параметры", "Parameters"),
   partial: text("частично", "partial"),

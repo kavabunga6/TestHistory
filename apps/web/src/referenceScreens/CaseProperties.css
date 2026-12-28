@@ -35,7 +35,7 @@
 
 .case-editor .case-properties__select select {
   appearance: none;
-  padding-right: 32px;
+  padding-right: 40px;
   text-overflow: ellipsis;
   cursor: pointer;
 }
@@ -43,7 +43,7 @@
 .case-properties__select > svg {
   color: var(--secondary);
   position: absolute;
-  right: 11px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;

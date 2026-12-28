@@ -1,3 +1,4 @@
+import { uiExamples, uiTerms } from "./i18n/interfaceTerms.js";
 import { statusText } from "./i18n/statusText.js";
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
@@ -85,7 +86,9 @@ export function TypographySettingsDialog({
                 >
                   <Minus size={15} />
                 </button>
-                <output aria-live="polite">{draft[category.id]} px</output>
+                <output aria-live="polite">
+                  {draft[category.id]} {uiTerms.pixels}
+                </output>
                 <button
                   aria-label={accountText.increaseSize(category.label)}
                   disabled={draft[category.id] >= category.max}
@@ -130,7 +133,7 @@ function TypographyPreview({ category }: { category: TypographyCategory }) {
   if (category === "title") {
     return (
       <div className="typography-preview typography-preview--title">
-        <small>com.testhistory.CheckoutFlowTest</small>
+        <small>{uiExamples.testClass}</small>
         <strong className="typography-role-title">{accountText.checkout}</strong>
       </div>
     );
@@ -162,7 +165,7 @@ function TypographyPreview({ category }: { category: TypographyCategory }) {
       <span className="typography-role-meta">{accountText.value27Tests}</span>
       <span className="typography-role-meta">{statusText.failed.label}</span>
       <small className="typography-role-meta">09.08 · 12:17</small>
-      <code className="typography-role-meta">E2E</code>
+      <code className="typography-role-meta">{uiTerms.endToEnd}</code>
     </div>
   );
 }

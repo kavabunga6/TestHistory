@@ -40,12 +40,20 @@ export function ManagementHeader({
 type SearchProps = {
   label: string;
   placeholder: string;
+  maxLength?: number;
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
 };
 
-export function ManagementSearch({ label, placeholder, value, disabled, onChange }: SearchProps) {
+export function ManagementSearch({
+  label,
+  placeholder,
+  maxLength,
+  value,
+  disabled,
+  onChange
+}: SearchProps) {
   return (
     <label className="management-search">
       <Search size={17} aria-hidden="true" />
@@ -56,6 +64,7 @@ export function ManagementSearch({ label, placeholder, value, disabled, onChange
         value={value}
         disabled={disabled}
         placeholder={placeholder}
+        maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
       />
     </label>

@@ -2,6 +2,85 @@
 
 This runbook captures the first production operations foundation for TestHistory. It is intentionally conservative: all Kubernetes examples use placeholder images, placeholder secrets, and private dependency endpoints.
 
+## Operations in the application
+
+**Operations → Job history** (`#operations`) shows recent uploads, CI, TestRail and outgoing
+delivery work for the selected project. Filter by type or state and open an item for its
+progress, related destination and a redacted JSON log. Use the original build checkpoint
+for interrupted uploads. Resume a paused TestRail job with its stored connection or open
+the integration to renew credentials. Managers can request one retry of a terminal failed
+notification after reviewing its state. The API checks its current revision. A downstream
+endpoint might already have handled a delivery whose acknowledgement was lost.
+
+In **Analytics → Stability** (`#analytics/stability`), search by test, branch or owner and
+filter the deviations by signal. Tab to a test name to reveal the full name, branch and
+owner list. Press Enter to open the result. Expand the explanation below the table for
+the comparison rules.
+
+A launch close persists its notifications and audit entries together with the closed launch.
+For opt-in stability alerts, subscribe a project notification integration to
+`test-stability.regression` and set `stabilityOwner`. Only matching owners receive a summary
+of affected tests and up to 20 result IDs. The report uses the latest result's `owner`
+and `member` labels for the specific variant, plus people explicitly assigned to the case.
+An owner copied from a different branch or parameter set does not receive the alert.
+Delivery requires an enabled outbound provider and a dispatcher. Test the endpoint
+separately before enabling it.
+
+**Operations → Server & backups** (`#operations/server`) requires an administrator session.
+Use it to check process CPU, memory, queue age, storage, ingress and assembly pressure,
+persistence errors and the [encrypted backup schedule](backup-recovery.md). Metrics describe
+the responding API process. Read container limits and host storage from the host monitor.
+Keep the temporary upload directory (`TESTHISTORY_UPLOAD_SPOOL_DIR`, default system temp)
+private and writable. Large attachment processing checks for free scratch space before
+staging. Allow at least three times the session size plus 1 MiB and space for concurrent work.
+Use a private local volume for scratch space and the system temporary directory. Avoid
+sharing those volumes between containers with different PID namespaces. Cleanup normally
+runs on completion. On startup and every 30 minutes the API checks marked scratch directories
+for interrupted uploads and recovery drills. It only removes identified directories on the
+same host, after at least ten minutes, when the recorded process is gone or its own PID
+was reused after a restart. Missing markers and unknown owners require manual inspection.
+
+After a handled S3 upload failure, the API requests cancellation for that upload ID.
+A transient connection or service error allows one more cancellation request within a
+shared 15-second deadline. The original failure is preserved. The server page shows
+the number of retried and unconfirmed cancellations since startup. These counters do
+not measure current bucket contents. If any cancellation was unconfirmed, check the
+bucket for incomplete uploads. A killed process cannot send the abort request.
+Configure a lifecycle rule limited to the deployment prefix
+on the bucket. For example, merge this entry into its existing lifecycle rules after
+replacing the prefix and choosing an interval longer than the longest expected upload.
+
+```json
+{
+  "ID": "testhistory-incomplete-uploads",
+  "Status": "Enabled",
+  "Filter": { "Prefix": "testhistory/" },
+  "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+}
+```
+
+**Operations → Attachment cleanup** (`#operations/storage`) estimates reclaimable attachment bytes.
+Configure new text compression and cleanup windows under **Project settings → Storage**.
+The [retention rules](api.md#project-settings-api) combine general and per-type periods with
+the original attachment expiry, grace period and optional minimum age. Active launches,
+pending work, shared or unmatched files and failed, flaky or quarantined diagnostics
+are protected. The binary deletion setting must allow removal of non-text files.
+Select the protected count in any row to see the reasons. You can compare several rows
+at once. The estimate shows the space freed by the selected batch. When more files are
+eligible, the plan also shows the full eligible count and size. If a status check fails,
+the confirmation dialog keeps deletion disabled until a check succeeds. A successful
+status check does not submit the plan.
+Review the selected project and category before confirming. Each application covers up to
+500 oldest candidates and requires a fresh preview (15 minutes, same administrator and API
+process). Confirm within this window. The UI starts the check in the background. Reopen
+Storage to see the running check or the latest result on this API instance. Status is kept in
+memory. After a restart or an uncertain response, recalculate before issuing a new command.
+The server reruns the latest scheduled or manual recovery check, verifies the selected
+files and checks permissions and the plan again before detaching metadata. A changed plan
+requires a new preview. Persistent cleanup work can outlive the request. Recheck storage
+after processing. The old retention execution route supports previews on durable stores.
+No timer automatically applies a deletion policy.
+
 ## Runtime Persistence Safety
 
 The API has three runtime store modes: an in-memory development store, an explicit file-backed
@@ -375,7 +454,71 @@ git diff --check -- infra/k8s .github/workflows docs/operations.md docs/screensh
 
 ## Backup And Restore Drill
 
-The current repository only contains placeholders for production backup policy. Before enabling production traffic, define and test:
+### Offline backup of a single file store
+
+Use the following commands only for `TESTHISTORY_STORE_FILE` with its local sibling
+`<file>.objects`. They do not cover S3, PostgreSQL, browser drafts or deployment secrets.
+Keep the matching application version, upload limits and integration master key available
+separately. A missing key prevents encrypted integrations and pending TestRail jobs from resuming.
+
+1. Stop **all writers** cleanly, including the API. Check its exit status and resolve failed
+   flushes before copying. Keep the service stopped until the backup finishes. A scan of a live
+   folder cannot guarantee a common recovery point.
+2. Use a private, encrypted target with room for a full copy. Create the parent directories first.
+   The backup directory and the recovery directory must each be new. Use real paths without
+   links. The tool refuses overwrites and linked or incomplete object trees.
+3. Use a matching built checkout (`npm ci`, then `npm run build`) for the commands below.
+   Replace the paths with the actual snapshot and fresh destination names.
+
+```bash
+npm run store:backup -- /data/store.json /vault/drill-001
+npm run store:verify -- /vault/drill-001
+npm run store:restore -- /vault/drill-001 /recovery/drill-001
+```
+
+In the API image, run `node scripts/file-store-backup.mjs` with `create`, `verify` or `restore`
+and the same path arguments from `/app` in a one-off container. Mount the source read-only and
+the target writable. The source remains untouched. Restore creates `store.json` and
+`store.json.objects` under the new directory. A failed operation may leave an incomplete
+directory. Preserve the last verified copy and retry into another fresh directory.
+
+The verifier checks the snapshot version and hash, matching object pairs, stored and inflated
+byte lengths, hashes and references including pending native upload parts. The manifest is
+written last. Its hashes detect accidental damage. Protect the entire copy against tampering
+and unauthorized reads. No scheduling, off-site replication, key management or encryption is
+performed by these commands.
+
+4. Start an isolated instance against the restored path with outbound access restricted.
+   Check `/health`, counts, a launch, its result and a downloaded file. Check an unfinished
+   upload or paused migration if present. Avoid concurrent production and restored workers
+   contacting real integrations. Record the recovery time and the age of the restored data.
+5. To switch over, stop the test process and point the single production API at the verified
+   path. Keep the previous directory available until acceptance. Switching back after accepting
+   new writes requires reconciling those writes first.
+
+If a file autosave fails, health reports HTTP 503. New mutating requests are blocked until
+a full save succeeds. Check disk space, permissions and the 256 MiB snapshot limit. The limit
+applies to metadata, separate from the object directory. Avoid restarting while unsaved changes
+are still in memory. Autosave retries on its normal interval.
+
+### Sizing memory for the API
+
+Allow for live catalog data, incoming writes, compression, object buffers and recovery work.
+The file driver also serializes the full metadata snapshot when saving. The 256 MiB snapshot
+limit does not bound process memory. Measure RSS and container memory alongside the JS heap.
+Use the same project size and concurrency when comparing configurations.
+
+On an isolated copy of a small installation, compare the default API process with
+`node --max-semi-space-size=8 apps/api/dist/server.js` from the built application root.
+Check CPU, p95 request latency, import times, throughput, retries and memory over time.
+Repeat with backup verification active and enough data to match the largest expected catalog.
+Keep the default if latency, errors or memory pressure increase. Remove the flag and restart
+the process to revert the trial. The [local experiments](performance-architecture.md#comparing-memory-settings)
+use synthetic data. They do not set a production heap limit.
+
+### PostgreSQL and external storage
+
+Define and test the deployment-specific policy before enabling production traffic.
 
 - PostgreSQL base backup and point-in-time recovery target.
 - Object storage backup or versioning policy for artifacts.

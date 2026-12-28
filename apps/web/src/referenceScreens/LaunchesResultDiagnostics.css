@@ -148,6 +148,10 @@
   background: #f2f6ff;
 }
 
+.launches-reference-result-report .launches-reference-attachment {
+  container: launch-attachment / inline-size;
+}
+
 .launches-reference-result-report .launches-reference-attachment > summary {
   min-height: 54px;
   padding-block: 7px;
@@ -192,7 +196,7 @@
   outline-offset: 2px;
 }
 
-@container launches-result-report (max-width: 520px) {
+@container launch-attachment (max-width: max(580px, 36em)) {
   .launches-reference-result-report .launches-reference-attachment-actions button {
     width: 40px;
     padding: 0;
@@ -202,7 +206,9 @@
   .launches-reference-result-report .launches-reference-attachment-toggle-label {
     display: none;
   }
+}
 
+@container launches-result-report (max-width: 520px) {
   .launches-reference-result-report .launches-result-diagnostic > summary {
     flex-wrap: wrap;
   }

@@ -27,3 +27,6 @@ local.properties
 # Do not copy Downloads/Telegram artifacts into the repo; this ignore only catches known result dirs.
 allure-results/
 **/allure-results/
+.testhistory-*.resume.json
+.testhistory-*.resume.json.*.partial
+.testhistory-*.receipt.json

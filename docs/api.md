@@ -3,6 +3,15 @@
 TestHistory serves live Swagger documentation from the API process and keeps a committed OpenAPI
 spec for review and CI parity.
 
+See the [resumable uploader](cli.md#recovery-and-read-checks), [job and storage controls](operations.md#operations-in-the-application)
+and [recovery procedure](backup-recovery.md). Administrator operations require a signed-in user
+session. The project stability endpoint groups the last 20 closed launches by branch, case
+and compared parameters. It uses the last attempt per launch for duration. A slow variant
+requires at least three prior positive passing durations and an increase of both 50% and
+100 ms over their median. Two outcome transitions, an explicit flaky marker or recovery
+within a launch flag instability. Configure the `test-stability.regression` event with a
+`stabilityOwner` on a notification integration to opt in to owner-specific summaries.
+
 ## Entry Points
 
 - Swagger UI: `http://127.0.0.1:18080/docs`
@@ -292,6 +301,20 @@ Artifact retention settings have global cleanup switches plus per-artifact rows:
 }
 ```
 
+`compressRetainedTextArtifacts` controls storage of new compressible text at or above the
+compression threshold. The server keeps gzip only when smaller. Transport compression is
+independent. Uploading the same bytes to the same launch and path preserves the original
+object encoding, checksum and dates.
+
+The administrator cleanup preview uses the longer of `attachmentRetentionDays` and every
+matching `passedDays` rule, plus `cleanupGraceDays` (zero is valid). Rules use the IDs
+`screenshots` for images, `video-trace` for video and trace files, and `logs-json` for text.
+Other attachments use the general period. The original cleanup date and the operator's minimum
+age can extend the wait. Disabling `deleteBinaryArtifactsAfterRetention` excludes non-text
+objects. Failed, flaky and quarantined diagnostics are protected. The API preserves
+`failedDays`, `quarantinedDays`, `maxSizeMb` and unrecognized rules as reference data.
+Upload size limits come from the server upload policy.
+
 ## OpenAPI Rules
 
 - Every runtime route must be represented in `docs/openapi/openapi.yaml`.
@@ -474,8 +497,11 @@ The lease defaults to five minutes (`leaseMs` accepts 1,000–900,000). Legacy u
 jobs still support direct processing.
 
 An expired or mismatched claim returns 409. Claim again before processing. A 409 with
-`retryable: true` means the import could not be confirmed. Retry the same job with a valid
-lease. Reprocessing a `completed` or `completed_with_errors` job returns its saved results and
+`retryable: true` means the import could not be confirmed or the current processing budget
+is full (`upload.backpressure.processing_capacity`). Back off and retry the same job with a
+valid lease. For `upload.policy.changed`, review the [limits used to accept the session](upload-modes.md#chunked-upload-flow)
+before retrying. Both capacity responses keep the accepted parts.
+Reprocessing a `completed` or `completed_with_errors` job returns its saved results and
 `idempotent: true`. A `failed` job needs a new upload.
 
 Close with `POST /api/v1/launches/{launchId}/close`. If a session is open or completing, or
@@ -490,6 +516,14 @@ its final state without repeating the sync. An archived launch returns 409.
 payload, stay out of the worker queue and do not block close. Older PostgreSQL jobs without
 source metadata can still block close because their type cannot be verified. Use JSON,
 chunked uploads or the Allure adapter to import actual files.
+
+### Reading stored attachment content
+
+Use `HEAD /api/v1/artifacts/{artifactId}/content` to check availability and stored size
+without downloading the attachment. The endpoint applies the same project access check as
+GET. `Content-Length` counts stored bytes. For compressed text, `Content-Encoding: gzip`
+means the decoded body can be larger. Use GET and verify the decoded bytes against the original
+SHA-256 when testing recovery. HEAD alone cannot verify the body.
 
 ### Allure-Compatible Uploads
 
@@ -510,9 +544,13 @@ requires both `uploads:write` and `launches:write`. See the
 
 Retention cleanup is intentionally staged:
 
-1. Preview candidates with `POST /api/v1/artifacts/retention/preview`.
-2. Review redacted candidate counts and cleanup windows.
-3. Execute with `POST /api/v1/artifacts/retention/execute` only after the preview is acceptable.
+1. As an administrator, preview candidates with `POST /api/v1/operations/retention/preview`.
+2. Review the counts and selected bytes. Keep the same filters, `asOf` and `confirmation`.
+3. After [checking the backup](backup-recovery.md), explicitly confirm with
+   `POST /api/v1/operations/retention/apply` and `confirmed: true` within 15 minutes.
+   Add `?background=true` to return 202 and read `GET /api/v1/operations/retention/status`
+   for progress and the latest result. The older `/api/v1/artifacts/retention/execute` route
+   rejects writes on durable stores.
 4. For launch attachment preview descriptors, use
    `GET /api/v1/launches/{launchId}/attachment-previews/retention/preview` and
    `GET /api/v1/launches/{launchId}/attachment-previews/retention/dry-run/schedule`.
@@ -576,9 +614,9 @@ uses the same calls below; operators can reproduce them from Swagger, curl, or a
    it with the HTTPS origin of your Jira installation and keep credentials in environment-backed
    integration settings.
 
-7. Edit artifact retention through `/api/v1/projects/{projectId}/settings/artifacts`. Global fields
-   and every `retentionPolicies[]` row are mutable, so screenshots, video/trace, and logs can keep
-   different passed/failed/quarantine windows and size limits.
+7. Edit artifact retention through `/api/v1/projects/{projectId}/settings/artifacts`.
+   Preserve reference fields in each `retentionPolicies[]` row when changing the retention
+   periods for successful tests.
 8. Configure enterprise access through `/api/v1/projects/{projectId}/enterprise-access`. OIDC
    provider records contain only an environment-variable reference to the client secret;
    discovery checks use bounded HTTPS requests with SSRF protection. Rotate SCIM bearer tokens
@@ -625,8 +663,8 @@ uses the same calls below; operators can reproduce them from Swagger, curl, or a
   Muted results are excluded unless a widget filters for
   them; pass rate excludes muted results from its denominator. Retry counts are unavailable because
   the stored result does not carry a reliable attempt total.
-- Artifact retention settings are policy data. They do not delete artifacts by themselves until the
-  retention preview or execution endpoint is called by an authorized operator or scheduled worker.
+- Artifact retention settings are policy data. Changes and previews leave all objects intact.
+  Durable cleanup requires an explicit administrator confirmation and a verified backup.
 
 ## Personal dashboard preferences
 
@@ -900,11 +938,16 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 
 - `GET /api/v1/analytics/results` - `listAnalyticsResults`
 - `POST /api/v1/analytics/run` - `runAnalytics`
+- `GET /api/v1/projects/{projectId}/analytics/stability` - `getProjectStability`
 
 ### artifacts
 
 - `GET /api/v1/artifacts` - `listArtifacts`
 - `GET /api/v1/artifacts/{artifactId}/content` - `getArtifactContent`
+- `HEAD /api/v1/artifacts/{artifactId}/content` - `headArtifactContent`
+- `GET /api/v1/artifacts/{artifactId}/playback` - `playArtifactVideo`
+- `HEAD /api/v1/artifacts/{artifactId}/playback` - `headArtifactPlayback`
+- `POST /api/v1/artifacts/{artifactId}/playback` - `openArtifactPlayback`
 - `GET /api/v1/artifacts/{artifactId}/preview` - `getArtifactTextPreview`
 - `POST /api/v1/artifacts/retention/execute` - `executeArtifactRetentionCleanup`
 - `POST /api/v1/artifacts/retention/preview` - `previewArtifactRetention`
@@ -1020,6 +1063,8 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 
 - `GET /api/v1/projects` - `listProjects`
 - `POST /api/v1/projects` - `createProject`
+- `POST /api/v1/projects/{projectId}/operations/deliveries/{deliveryId}/retry` - `retryNotificationDelivery`
+- `GET /api/v1/projects/{projectId}/operations/jobs` - `listOperationJobs`
 - `GET /api/v1/projects/{projectId}/settings/access` - `getProjectAccessSettings`
 - `PATCH /api/v1/projects/{projectId}/settings/access` - `updateProjectAccessSettings`
 - `POST /api/v1/projects/{projectId}/settings/access/tokens` - `createProjectApiToken`
@@ -1060,6 +1105,11 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 ### system
 
 - `GET /api/v1/capabilities` - `getCapabilities`
+- `POST /api/v1/operations/backups` - `startOperationsBackup`
+- `GET /api/v1/operations/metrics` - `getOperationsMetrics`
+- `POST /api/v1/operations/retention/apply` - `applyOperationsCleanup`
+- `POST /api/v1/operations/retention/preview` - `previewOperationsCleanup`
+- `GET /api/v1/operations/retention/status` - `getOperationsCleanupStatus`
 - `GET /docs` - `getSwaggerUi`
 - `GET /docs/json` - `getRuntimeOpenApiJson`
 - `GET /health` - `getHealth`

@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream";
 import type {
   ArtifactCleanupMetadata,
   ArtifactCleanupBatch,
@@ -145,7 +146,18 @@ export type ArtifactObjectWriteReceipt = {
 
 export type ArtifactObjectStorePort = {
   putObject(object: ArtifactObject): Promise<ArtifactObjectWriteReceipt>;
-  getObject(key: ArtifactStorageKey): Promise<ArtifactObject | undefined>;
+  // The provider consumes or destroys the stream before settling its promise.
+  putObjectStream?(
+    object: Omit<ArtifactObject, "body"> & { body: Readable }
+  ): Promise<ArtifactObjectWriteReceipt>;
+  // Providers may fill the exact-sized destination instead of allocating an intermediate body.
+  // Callers must also support providers that return a different buffer.
+  getObject(key: ArtifactStorageKey, destination?: Buffer): Promise<ArtifactObject | undefined>;
+  // The consumer owns the stream and must drain it or destroy it on cancellation.
+  openObjectStream?(
+    key: ArtifactStorageKey,
+    range?: { start: number; end: number }
+  ): Promise<(ArtifactObjectMetadata & { body: Readable }) | undefined>;
   headObject(key: ArtifactStorageKey): Promise<ArtifactObjectMetadata | undefined>;
   deleteObjects(
     keys: ArtifactStorageKey[]

@@ -1,12 +1,10 @@
-export type OutboundIntegrationEvent =
-  | "automation-job.succeeded"
-  | "automation-job.failed"
-  | "automation-job.canceled"
-  | "launch.closed"
-  | "launch.failed"
-  | "quality-gate.failed";
+import type {
+  IssueTrackerProvider,
+  NotificationProvider,
+  OutboundIntegrationEvent
+} from "@testhistory/contracts";
 
-export type NotificationProvider = "generic" | "slack" | "teams" | "pachca";
+export type { IssueTrackerProvider, NotificationProvider, OutboundIntegrationEvent };
 
 export type ProjectNotificationIntegration = {
   id: string;
@@ -15,13 +13,12 @@ export type ProjectNotificationIntegration = {
   enabled: boolean;
   endpointUrl: string;
   events: OutboundIntegrationEvent[];
+  stabilityOwner?: string;
   secretEnvVar?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 };
-
-export type IssueTrackerProvider = "jira" | "youtrack" | "github" | "generic";
 
 export type ProjectIssueTrackerIntegration = {
   id: string;

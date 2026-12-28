@@ -227,7 +227,9 @@ if (existsSync(apiModule))
           method: "POST",
           url: `/api/v1/launches/${rejectedLaunch.id}/results/json`,
           headers: { authorization: `Bearer ${token.secret}` },
-          payload: { files: [{ path, content: png().toString("base64"), encoding: "base64" }] }
+          payload: {
+            files: [{ path, content: png().toString("base64"), contentEncoding: "base64" }]
+          }
         });
         assert.equal(response.statusCode, 207);
         const body = response.json();

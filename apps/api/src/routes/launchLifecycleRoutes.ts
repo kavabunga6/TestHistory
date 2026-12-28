@@ -1,5 +1,4 @@
 import type { FastifyInstance } from "fastify";
-import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
 import type { AppStore } from "../store.js";
 import { archiveLaunch, closeLaunch } from "./launchClose.js";
 import { closePipelineResponse, serializeLaunch, toApiLaunch } from "./launchHelpers.js";
@@ -25,7 +24,10 @@ export function registerLaunchLifecycleRoutes(app: FastifyInstance, store: AppSt
       );
       if (authDenial !== undefined) return reply.code(403).send(authDenial);
 
-      const result = await closeLaunch(store, launch);
+      const result = await closeLaunch(store, launch, {
+        type: "actor",
+        actorId: actorIdHeader(request) ?? "system"
+      });
       if (!result.closed) {
         if (launch.status === "archived") {
           return reply.code(409).send({ message: result.message, launch: serializeLaunch(launch) });
@@ -33,12 +35,6 @@ export function registerLaunchLifecycleRoutes(app: FastifyInstance, store: AppSt
         return reply.code(409).send({
           message: result.message,
           ...closePipelineResponse(launch)
-        });
-      }
-      if (result.changed) {
-        await enqueueLaunchNotifications(store, launch, {
-          type: "actor",
-          actorId: actorIdHeader(request) ?? "system"
         });
       }
       return reply.send(closePipelineResponse(launch));

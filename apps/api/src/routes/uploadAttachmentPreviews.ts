@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { detectArtifactContentType, normalizeArtifactSourcePath } from "@testhistory/artifacts";
-import type { UploadFile } from "./uploadTypes.js";
+import type { UploadSource } from "./uploadTypes.js";
 
 export const maxBrowserTextPreviewBytes = 3 * 1024 * 1024;
 const maxLocalInlineImageBytes = 256 * 1024;
 
-export function buildAttachmentFileIndex(files: UploadFile[]): Map<string, UploadFile> {
-  const byPath = new Map<string, UploadFile>();
+export function buildAttachmentFileIndex(files: UploadSource[]): Map<string, UploadSource> {
+  const byPath = new Map<string, UploadSource>();
   for (const file of files) {
     const normalized = safeArtifactPath(file.path);
     if (normalized !== undefined) {
@@ -18,7 +18,7 @@ export function buildAttachmentFileIndex(files: UploadFile[]): Map<string, Uploa
 
 export function enrichResultAttachmentPreviews<
   T extends { attachments?: unknown[]; raw?: unknown; steps?: unknown[] }
->(result: T, filesByPath: Map<string, UploadFile>, launchId = "local-preview"): T {
+>(result: T, filesByPath: Map<string, UploadSource>, launchId = "local-preview"): T {
   enrichAttachmentList(result.attachments, filesByPath, {
     includeLocalInlineUrl: true,
     includePreview: true,
@@ -52,7 +52,7 @@ type AttachmentPreviewOptions = {
 
 function enrichStepAttachmentPreviews(
   steps: unknown,
-  filesByPath: Map<string, UploadFile>,
+  filesByPath: Map<string, UploadSource>,
   options: AttachmentPreviewOptions
 ) {
   if (!Array.isArray(steps)) {
@@ -70,7 +70,7 @@ function enrichStepAttachmentPreviews(
 
 function enrichAttachmentList(
   attachments: unknown,
-  filesByPath: Map<string, UploadFile>,
+  filesByPath: Map<string, UploadSource>,
   options: AttachmentPreviewOptions
 ) {
   if (!Array.isArray(attachments)) {
@@ -89,12 +89,17 @@ function enrichAttachmentList(
 
     const contentType =
       typeof attachment.type === "string" ? attachment.type : inferAttachmentContentType(file.path);
-    const bytes = Buffer.isBuffer(file.content) ? file.content : Buffer.from(file.content);
-    attachment.size = bytes.byteLength;
+    const bytes =
+      "staged" in file
+        ? undefined
+        : Buffer.isBuffer(file.content)
+          ? file.content
+          : Buffer.from(file.content);
+    attachment.size = "staged" in file ? file.staged.originalBytes : bytes!.length;
     if (contentType !== undefined) {
       attachment.type = contentType;
     }
-    if (options.includeLocalInlineUrl) {
+    if (options.includeLocalInlineUrl && bytes) {
       const previewUrl = localInlineImageUrl(bytes, contentType);
       if (previewUrl !== undefined) {
         attachment.previewUrl = previewUrl;
@@ -105,7 +110,15 @@ function enrichAttachmentList(
       continue;
     }
 
-    if (isSafeTextPreviewContentType(contentType)) {
+    if (["video/mp4", "video/webm", "video/quicktime"].includes(contentType)) {
+      attachment.preview = {
+        ...metadataOnlyPreview(file, bytes, contentType, options.launchId),
+        kind: "none",
+        flavor: "unsupported-binary",
+        support: "unsupported",
+        reason: "unsupported-binary"
+      };
+    } else if (isSafeTextPreviewContentType(contentType)) {
       attachment.preview = metadataOnlyPreview(file, bytes, contentType, options.launchId);
     } else if (contentType.startsWith("image/")) {
       attachment.preview = metadataOnlyPreview(file, bytes, contentType, options.launchId);
@@ -141,16 +154,17 @@ function localInlineImageUrl(bytes: Buffer, contentType: string | undefined): st
 }
 
 function metadataOnlyPreview(
-  file: UploadFile,
-  bytes: Buffer,
+  file: UploadSource,
+  bytes: Buffer | undefined,
   contentType: string,
   launchId: string
 ) {
   const isImage = contentType.startsWith("image/");
   const kind = previewKind(contentType);
+  const sha256 = "staged" in file ? file.staged.sha256 : digest(bytes!);
   return {
     id: digest(`attachment-preview:${file.path}`),
-    artifactId: artifactIdForFile(launchId, file.path, bytes),
+    artifactId: digest(`${launchId}:${safeArtifactPath(file.path) ?? file.path}:${sha256}`),
     kind,
     flavor: isImage
       ? ("image" as const)
@@ -160,11 +174,11 @@ function metadataOnlyPreview(
     support: "metadata-only" as const,
     status: "metadata-only" as const,
     reason: "content-unavailable" as const,
-    originalBytes: bytes.byteLength,
+    originalBytes: "staged" in file ? file.staged.originalBytes : bytes!.byteLength,
     previewBytes: 0,
     maxPreviewBytes: maxBrowserTextPreviewBytes,
     contentType,
-    sha256: digest(bytes),
+    sha256,
     safety: {
       descriptorVersion: 1 as const,
       bounded: true as const,
@@ -177,11 +191,6 @@ function metadataOnlyPreview(
     },
     body: { type: "metadata-only" as const }
   };
-}
-
-function artifactIdForFile(launchId: string, path: string, bytes: Buffer): string {
-  const normalizedPath = safeArtifactPath(path) ?? path;
-  return digest(`${launchId}:${normalizedPath}:${digest(bytes)}`);
 }
 
 function previewKind(contentType: string): "image" | "text" | "json" | "xml" {

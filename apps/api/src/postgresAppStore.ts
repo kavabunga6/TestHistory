@@ -1,4 +1,3 @@
-import type { ArtifactDescriptor } from "@testhistory/artifacts";
 import type {
   Launch as DomainLaunch,
   TestHistoryPersistence,
@@ -15,6 +14,7 @@ import { createAppStore, type AppStore } from "./store.js";
 import { countJob, isManifestOnlyJob, pendingJob, pendingSession } from "./launchSummary.js";
 export { hydrateTestCase } from "./storeMappers.js";
 import {
+  hydrateArtifact,
   hydrateLaunch,
   hydrateResult,
   hydrateTestCase,
@@ -115,8 +115,7 @@ function startupProjection(store: AppStore): StartupProjection {
       (testCase.caseFiles ??= []).push(file);
     },
     history: (caseId, version) => parent(store.testCases.get(caseId)).historyVersions.push(version),
-    artifact: (artifact) =>
-      store.artifacts.set(artifact.id, artifact as unknown as ArtifactDescriptor)
+    artifact: (artifact) => store.artifacts.set(artifact.id, hydrateArtifact(artifact))
   };
 }
 

@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { statusText } from "../i18n/statusText.js";
 import { caseCommonText } from "../i18n/caseCommonText.js";
 import { caseText } from "../i18n/caseText.js";
@@ -197,7 +198,7 @@ export function TestCaseDetails({
               <div className="tc-detail-reference-quick-fields-grid">
                 {result.allureId && result.allureId !== result.id ? (
                   <span className="tc-detail-reference-mobile-allure-id">
-                    Allure ID: {result.allureId}
+                    {uiTerms.allureId}: {result.allureId}
                   </span>
                 ) : null}
                 <TestCaseMetadataSections

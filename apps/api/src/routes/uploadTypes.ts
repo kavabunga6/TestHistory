@@ -1,4 +1,9 @@
-import type { ArtifactResultStatus } from "@testhistory/artifacts";
+import type {
+  ArtifactDescriptor,
+  ArtifactResultStatus,
+  PreparedArtifact
+} from "@testhistory/artifacts";
+import type { Readable } from "node:stream";
 import type { ProjectRole } from "@testhistory/contracts";
 import type { UploadJob } from "../store.js";
 
@@ -7,6 +12,10 @@ export type UploadFile = {
   content: Buffer | string;
   resultStatus?: ArtifactResultStatus;
 };
+
+export type StagedArtifact = ArtifactDescriptor & { openBody: () => Readable };
+export type UploadArtifact = PreparedArtifact | StagedArtifact;
+export type UploadSource = UploadFile | { path: string; staged: StagedArtifact };
 
 export type AllureCtlLaunchRequest = {
   projectId?: string | number;

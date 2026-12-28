@@ -240,6 +240,14 @@ describe("worker UI surface readiness", () => {
     }
     expect(markup).not.toContain("<span>Задачи</span>");
     expect(getModeFromHash("#jobs")).toBe("launch");
+    expect(getRouteFromHash("#operations/server")).toEqual({
+      mode: "operations",
+      operationsTab: "server"
+    });
+    expect(getRouteFromHash("#analytics/stability")).toEqual({
+      mode: "analytics",
+      analyticsTab: "stability"
+    });
     expect(markup).not.toContain("WIP");
   });
 
@@ -265,6 +273,7 @@ describe("worker UI surface readiness", () => {
           mode === "analytics" ||
           mode === "settings" ||
           mode === "runs" ||
+          mode === "operations" ||
           mode === "automation"
         )) {
           expect(text, `${mode} should expose ${stateName} state copy`).toContain(

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { importMetadataUsage, metadataError } from "./uploadMetadata.js";
 import { normalizeAllureArchiveManifest } from "@testhistory/allure-parser";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
 import type { FastifyInstance } from "fastify";
@@ -6,15 +7,13 @@ import { summarizeStoredLaunch, type AppStore, type Launch, type UploadJob } fro
 import { openUpload } from "./uploadOpen.js";
 import { authorizeProjectMutation } from "./project-auth.js";
 
+import { importFiles } from "./uploadCore.js";
+import { validateJsonBatchUploadSize, ensureLaunchAcceptsUploads } from "./uploadAdmission.js";
 import {
-  validateJsonBatchUploadSize,
-  importFiles,
-  ensureLaunchAcceptsUploads,
   archiveProcessingContract,
-  archiveOversizedDiagnostic,
-  archiveEntryDiagnostics,
+  inspectArchiveManifest,
   redactArchiveName
-} from "./uploadCore.js";
+} from "./uploadArchiveManifest.js";
 import {
   actorIdHeader,
   archiveStatusAccess,
@@ -105,7 +104,10 @@ export async function registerUploadArchiveRoutes(app: FastifyInstance, store: A
         return reply.code(413).send(backpressure);
       }
 
-      const result = await importFiles(store, launch.id, decodeJsonUploadFiles(request.body.files));
+      const files = decodeJsonUploadFiles(request.body.files);
+      if (importMetadataUsage(files) === undefined)
+        return reply.code(413).send({ message: metadataError });
+      const result = await importFiles(store, launch.id, files);
       return reply.code(result.job.errors.length > 0 ? 207 : 200).send(result);
     }
   );
@@ -225,31 +227,18 @@ export async function registerUploadArchiveRoutes(app: FastifyInstance, store: A
         });
       }
 
-      const unsafeDiagnostics = parsed.warnings
-        .filter((warning) => warning.includes("unsafe") || warning.includes("malformed"))
-        .map((warning) => ({
-          scope: "entry" as const,
-          severity: "error" as const,
-          code: "archive_entry.unsafe_path",
-          message: warning
-        }));
-      const oversizedDiagnostic = archiveOversizedDiagnostic(
-        parsed.value.totalUncompressedBytes,
-        request.body.advertisedCompressedBytes,
+      const { unsafe, oversized, diagnostics } = inspectArchiveManifest(
+        parsed.value,
+        parsed.warnings,
+        request.body,
         policy.maxUploadSessionBytes
       );
-      const diagnostics = [
-        ...unsafeDiagnostics,
-        ...(oversizedDiagnostic === undefined ? [] : [oversizedDiagnostic]),
-        ...archiveEntryDiagnostics(parsed.value.entries)
-      ].slice(0, maxArchiveDiagnostics);
 
-      if (unsafeDiagnostics.length > 0 || oversizedDiagnostic !== undefined) {
+      if (unsafe || oversized) {
         return reply.code(400).send({
-          message:
-            unsafeDiagnostics.length > 0
-              ? "Archive manifest contains unsafe entry metadata"
-              : "Archive manifest exceeds bounded processing limits",
+          message: unsafe
+            ? "Archive manifest contains unsafe entry metadata"
+            : "Archive manifest exceeds bounded processing limits",
           launch: summarizeStoredLaunch(launch),
           manifest: {
             ...parsed.value,

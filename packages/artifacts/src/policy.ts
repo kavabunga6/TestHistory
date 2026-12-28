@@ -10,7 +10,10 @@ export function defaultArtifactPolicy(env: NodeJS.ProcessEnv = process.env): Art
     maxUploadSessionBytes: readPositiveInt(env.UPLOAD_SESSION_MAX_BYTES, 1024 * 1024 * 1024),
     maxUploadChunks: readPositiveInt(env.UPLOAD_MAX_CHUNKS, 10_000),
     uploadSessionTtlMinutes: readPositiveInt(env.UPLOAD_SESSION_TTL_MINUTES, 60),
-    cleanupGraceDays: readPositiveInt(env.ARTIFACT_CLEANUP_GRACE_DAYS, 7),
+    cleanupGraceDays:
+      env.ARTIFACT_CLEANUP_GRACE_DAYS?.trim() === "0"
+        ? 0
+        : readPositiveInt(env.ARTIFACT_CLEANUP_GRACE_DAYS, 7),
     cleanupBatchSize: readPositiveInt(env.ARTIFACT_CLEANUP_BATCH_SIZE, 1000),
     cleanupBatchIntervalMinutes: readPositiveInt(env.ARTIFACT_CLEANUP_BATCH_INTERVAL_MINUTES, 5),
     metadataSource: readMetadataSource(env.UPLOAD_METADATA_SOURCE, "result")
@@ -26,6 +29,7 @@ export function normalizeArtifactPolicy(input: Partial<ArtifactPolicy> = {}): Ar
 
   return {
     compressionMinBytes: normalizePositiveInteger(input.compressionMinBytes, 1024),
+    ...(input.compressText === false ? { compressText: false } : {}),
     retentionDays: normalizePositiveInteger(input.retentionDays, 14),
     maxUploadConcurrency: normalizePositiveInteger(input.maxUploadConcurrency, 8),
     chunkBytes,
@@ -36,7 +40,8 @@ export function normalizeArtifactPolicy(input: Partial<ArtifactPolicy> = {}): Ar
     ),
     maxUploadChunks: normalizePositiveInteger(input.maxUploadChunks, 10_000),
     uploadSessionTtlMinutes: normalizePositiveInteger(input.uploadSessionTtlMinutes, 60),
-    cleanupGraceDays: normalizePositiveInteger(input.cleanupGraceDays, 7),
+    cleanupGraceDays:
+      input.cleanupGraceDays === 0 ? 0 : normalizePositiveInteger(input.cleanupGraceDays, 7),
     cleanupBatchSize: normalizePositiveInteger(input.cleanupBatchSize, 1000),
     cleanupBatchIntervalMinutes: normalizePositiveInteger(input.cleanupBatchIntervalMinutes, 5),
     metadataSource: input.metadataSource === "test-case" ? "test-case" : "result"

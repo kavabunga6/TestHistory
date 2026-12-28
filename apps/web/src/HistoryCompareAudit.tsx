@@ -1,3 +1,4 @@
+import { uiTerms } from "./i18n/interfaceTerms.js";
 import { commonText } from "./i18n/commonText.js";
 import { historyAuditText } from "./i18n/historyAuditText.js";
 import {
@@ -137,7 +138,7 @@ export function HistoryComparePermissionAuditPanel({
           <span>{historyAuditText.sourceDataExposure}</span>
           <strong>
             {audit.digest.rawHistoryExposed
-              ? "[redacted]"
+              ? uiTerms.redacted
               : historyAuditText.sensitiveSourceDataHidden}
           </strong>
         </article>
@@ -568,7 +569,7 @@ function formatCompareAuditReason(value: TestCaseHistoryCompareValue | undefined
     return commonText.hiddenByPermissions;
   }
 
-  return "[redacted]";
+  return uiTerms.redacted;
 }
 
 function formatCompareAuditRedactedFields(fields: string[]): string {

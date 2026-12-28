@@ -1,3 +1,4 @@
+import { uiTerms } from "./i18n/interfaceTerms.js";
 import { commonText } from "./i18n/commonText.js";
 import { historyText } from "./i18n/historyText.js";
 import {
@@ -254,7 +255,9 @@ function HistoryComparePoint({
   return (
     <article>
       <span>{label}</span>
-      <strong>{hidden.has("launchName") ? "[redacted]" : safeHistoryText(point.launchName)}</strong>
+      <strong>
+        {hidden.has("launchName") ? uiTerms.redacted : safeHistoryText(point.launchName)}
+      </strong>
       {!hidden.has("startedAt") && (
         <small>{safeHistoryText(formatAuditDate(point.startedAt))}</small>
       )}

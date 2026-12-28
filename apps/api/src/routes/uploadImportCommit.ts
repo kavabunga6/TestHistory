@@ -2,14 +2,13 @@ import {
   mapWithConcurrency,
   toArtifactDescriptor,
   type ArtifactDescriptor,
-  type ArtifactStorageKey,
-  type PreparedArtifact
+  type ArtifactStorageKey
 } from "@testhistory/artifacts";
-import type { Launch as DomainLaunch, Project, TestHistoryRepositories } from "@testhistory/domain";
+import type { Launch as DomainLaunch, Project } from "@testhistory/domain";
 import { serializeWrites } from "../serializeWrites.js";
 import type { AppStore, Launch, UploadJob, UploadSession } from "../store.js";
 import {
-  hydrateResult,
+  hydrateArtifact,
   toPersistentArtifact,
   toPersistentLaunch,
   toPersistentLaunchResult,
@@ -19,7 +18,8 @@ import {
   toUploadJob,
   toUploadSession
 } from "../storeMappers.js";
-import type { CompatibilityFileImport } from "./uploadTypes.js";
+import type { CompatibilityFileImport, UploadArtifact } from "./uploadTypes.js";
+import { loadCommittedData } from "./uploadRefresh.js";
 import { hasExpired } from "./uploadSessionLifecycle.js";
 
 export type UploadContext = {
@@ -31,7 +31,7 @@ type UploadDraft = {
   launch: Launch;
   job: UploadJob;
   existingJob: UploadJob | undefined;
-  prepared: PreparedArtifact[];
+  prepared: UploadArtifact[];
   concurrency: number;
   imported: Array<{ path: string; uuid: string; warnings: string[] }>;
   compatibilityFiles: CompatibilityFileImport[];
@@ -43,6 +43,9 @@ function assertOpen<T extends { status: string }>(launch: T | undefined): assert
   }
 }
 
+// A claim must be live at process admission. At commit the row is locked (or
+// publication is synchronous), so the token decides whether another worker
+// reclaimed it, even when a long storage write delayed the next heartbeat.
 function checkOwner(expected: UploadJob, current: UploadJob | undefined) {
   if (
     !current ||
@@ -52,32 +55,10 @@ function checkOwner(expected: UploadJob, current: UploadJob | undefined) {
     (current.status !== "queued" &&
       (current.status !== "processing" ||
         !current.lease ||
-        current.lease.claimToken !== expected.lease?.claimToken ||
-        Date.parse(current.lease.expiresAt) <= Date.now()))
+        current.lease.claimToken !== expected.lease?.claimToken))
   ) {
     throw new Error("Upload job ownership changed");
   }
-}
-
-export async function loadCommittedData(repositories: TestHistoryRepositories, id: string) {
-  const results = (await repositories.launchResults.listByLaunch(id)).items;
-  const artifacts = (await repositories.artifacts.list({ launchId: id })).items;
-  return {
-    results: results.map(hydrateResult),
-    artifacts: artifacts.map((artifact) => artifact as unknown as ArtifactDescriptor)
-  };
-}
-
-// Another API instance can complete the job, including after this connection
-// lost the COMMIT reply. Populate the cache before acknowledging that job.
-export async function refreshCommittedUpload(store: AppStore, launchId: string) {
-  await serializeWrites(store.launches, [launchId], async () => {
-    const launch = store.launches.get(launchId);
-    if (!launch) return;
-    const data = await loadCommittedData(store.repositories, launchId);
-    launch.results = data.results;
-    for (const artifact of data.artifacts) store.artifacts.set(artifact.id, artifact);
-  });
 }
 
 export function commitUpload(
@@ -107,6 +88,7 @@ async function importUnderLock(
   let draft = await prepare(launch);
   let session: UploadSession | undefined;
   let prior: ArtifactDescriptor[] = [];
+  let batch: ReturnType<typeof resolveArtifacts> | undefined;
   const created = new Map<string, ArtifactStorageKey>();
   const updateSession = (current?: UploadSession) => {
     if (
@@ -151,13 +133,20 @@ async function importUnderLock(
           checkOwner(draft.existingJob, current && toUploadJob(current));
         }
 
-        const artifacts = uniqueArtifacts(draft);
+        const ids = draft.prepared.map((file) => file.id);
+        const saved =
+          prior.length || !ids.length || context?.newLaunch
+            ? prior
+            : (await repositories.artifacts.list({ launchId: launch.id, ids })).items.map(
+                hydrateArtifact
+              );
+        batch = resolveArtifacts(draft, new Map(saved.map((item) => [item.id, item])));
         // Persist only this batch. Rewriting all cached results can resurrect
         // stale rows and overwrite unrelated changes from another worker.
         const added = draft.launch.results.slice(
           draft.launch.results.length - draft.imported.length
         );
-        await repositories.artifacts.saveMany(artifacts.map(toPersistentArtifact));
+        await repositories.artifacts.saveMany(batch.fresh.map(toPersistentArtifact));
         await repositories.launchResults.saveMany(
           added.map((result, index) =>
             toPersistentLaunchResult(
@@ -171,7 +160,7 @@ async function importUnderLock(
         await repositories.uploadJobs.save(toPersistentUploadJob(draft.job));
         // No object write on a rejected metadata batch. The row lock also
         // prevents concurrent importers from creating the same key.
-        await writeObjects(store, artifacts, draft.concurrency, created);
+        await writeObjects(store, batch.unique, draft.concurrency, created);
         readyToCommit = true;
       });
     } catch (error) {
@@ -179,13 +168,29 @@ async function importUnderLock(
       const committed = await reconcileImport(store, draft.job, created, readyToCommit);
       if (!committed) throw error;
     }
-    publish(store, launch, draft, prior, session, context?.newLaunch?.project);
+    if (!batch) throw new Error("Missing committed artifact batch");
+    publish(
+      store,
+      launch,
+      draft,
+      [...prior, ...batch.unique.map(toArtifactDescriptor)],
+      session,
+      context?.newLaunch?.project
+    );
   } else {
     if (context?.session) session = updateSession(store.uploadSessions.get(context.session.id));
     try {
-      await writeObjects(store, uniqueArtifacts(draft), draft.concurrency, created);
+      batch = resolveArtifacts(draft, store.artifacts);
+      await writeObjects(store, batch.unique, draft.concurrency, created);
       if (draft.existingJob) checkOwner(draft.existingJob, store.uploadJobs.get(draft.job.id));
-      publish(store, launch, draft, prior, session, context?.newLaunch?.project);
+      publish(
+        store,
+        launch,
+        draft,
+        batch.unique.map(toArtifactDescriptor),
+        session,
+        context?.newLaunch?.project
+      );
     } catch (error) {
       const unused = [...created].filter(([id]) => !store.artifacts.has(id)).map(([, key]) => key);
       if (unused.length) await store.artifactObjects.deleteObjects(unused);
@@ -193,16 +198,33 @@ async function importUnderLock(
     }
   }
 
-  return draft;
+  return { ...draft, prepared: batch.items };
 }
 
-function uniqueArtifacts(draft: UploadDraft) {
-  return [...new Map(draft.prepared.map((artifact) => [artifact.id, artifact])).values()];
+// Identity is based on the unencoded bytes. A retry after a settings change
+// must not rewrite a live object or extend/shorten its original retention.
+function resolveArtifacts(draft: UploadDraft, saved: ReadonlyMap<string, ArtifactDescriptor>) {
+  const items = draft.prepared.map((file) => {
+    const previous = saved.get(file.id);
+    if (!previous) return file;
+    if (
+      previous.storageKey !== file.storageKey ||
+      previous.path !== file.path ||
+      previous.originalBytes !== file.originalBytes ||
+      previous.sha256 !== file.sha256 ||
+      previous.launchId !== file.launchId ||
+      (previous.projectId && previous.projectId !== file.projectId)
+    )
+      throw new Error("Upload artifact identity mismatch");
+    return previous;
+  });
+  const unique = [...new Map(items.map((item) => [item.id, item])).values()];
+  return { items, unique, fresh: unique.filter((item) => !saved.has(item.id)) };
 }
 
 async function writeObjects(
   store: AppStore,
-  artifacts: PreparedArtifact[],
+  artifacts: (UploadArtifact | ArtifactDescriptor)[],
   concurrency: number,
   created: Map<string, ArtifactStorageKey>
 ) {
@@ -215,6 +237,7 @@ async function writeObjects(
       if (existing) {
         if (
           existing.sha256 !== artifact.sha256 ||
+          existing.originalBytes !== artifact.originalBytes ||
           existing.storedBytes !== artifact.storedBytes ||
           existing.compression !== artifact.compression
         ) {
@@ -222,16 +245,24 @@ async function writeObjects(
         }
         return;
       }
+      if (!("openBody" in artifact) && !("payload" in artifact))
+        throw new Error("Stored upload object missing");
       created.set(artifact.id, artifact.storageKey);
-      await store.artifactObjects.putObject({
+      const metadata = {
         key: artifact.storageKey,
-        body: artifact.payload,
         originalBytes: artifact.originalBytes,
         storedBytes: artifact.storedBytes,
         sha256: artifact.sha256,
         compression: artifact.compression,
         ...(artifact.contentType !== undefined ? { contentType: artifact.contentType } : {})
-      });
+      };
+      if ("openBody" in artifact) {
+        if (!store.artifactObjects.putObjectStream)
+          throw new Error("Streaming storage unavailable");
+        await store.artifactObjects.putObjectStream({ ...metadata, body: artifact.openBody() });
+      } else {
+        await store.artifactObjects.putObject({ ...metadata, body: artifact.payload });
+      }
     } catch {
       failed = true;
     }
@@ -267,11 +298,10 @@ function publish(
   store: AppStore,
   launch: Launch,
   draft: UploadDraft,
-  prior: ArtifactDescriptor[],
+  descriptors: ArtifactDescriptor[],
   session?: UploadSession,
   project?: Project
 ) {
-  const descriptors = [...prior, ...uniqueArtifacts(draft).map(toArtifactDescriptor)];
   const previous = { ...launch };
   const previousJob = store.uploadJobs.get(draft.job.id);
   const previousSession = session && store.uploadSessions.get(session.id);

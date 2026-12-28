@@ -13,6 +13,15 @@ test("translation guard accepts reordered parameters and requires production usa
   const entry = 'message("От {0} до {1}", "To {1} from {0}")';
   assert.deepEqual(check(entry, "<h1>{demoText.greeting(1,2)}</h1>"), []);
   assert.equal(check(entry, "<h1/>").length, 1);
+  assert.deepEqual(
+    check(entry, '<button>{state === "busy" ? demoText.greeting(1,2) : null}</button>'),
+    []
+  );
+  assert.equal(
+    check(entry, '<button title={demoText.greeting(1,2)}>{busy ? "Saving" : "Save"}</button>')
+      .length,
+    2
+  );
 });
 
 test("translation guard rejects missing texts, extra or lost placeholders, and label literals", () => {
@@ -29,6 +38,13 @@ test("translation guard rejects missing texts, extra or lost placeholders, and l
   for (const jsx of [
     "<p>Привет</p>",
     "<p>Welcome</p>",
+    "<strong>TestHistory</strong>",
+    '<small>{"THQL"}</small>',
+    '<input placeholder={"qa-lead"}/>',
+    '<input aria-label={enabled ? "Save" : null}/>',
+    '<button>{failed && "Retry"}</button>',
+    '<p>{message ?? "Missing"}</p>',
+    '<input placeholder="https://tracker.example/browse/{value}"/>',
     '<input placeholder="Name"/>',
     '<button aria-label="Закрыть"/>',
     'alert("\\u041f\\u0440")',

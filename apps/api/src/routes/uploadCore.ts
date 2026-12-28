@@ -1,13 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { normalizeAllureResult, parseAllureCompatibilityFile } from "@testhistory/allure-parser";
 import {
-  normalizeAllureResult,
-  parseAllureCompatibilityFile,
-  type AllureArchiveManifestEntry
-} from "@testhistory/allure-parser";
-import {
+  defaultArtifactPolicy,
   mapWithConcurrency,
-  prepareArtifact,
-  type ArtifactPolicy,
+  prepareArtifactForUpload,
   type ArtifactResultStatus
 } from "@testhistory/artifacts";
 import {
@@ -22,63 +18,28 @@ import {
   type UploadJob
 } from "../store.js";
 import { resultSourceKey, toUploadJob } from "../storeMappers.js";
-import { commitUpload, refreshCommittedUpload, type UploadContext } from "./uploadImportCommit.js";
+import { refreshCommittedUpload } from "./uploadRefresh.js";
+import { commitUpload, type UploadContext } from "./uploadImportCommit.js";
 
-import {
-  jsonBatchSyncByteLimit,
-  jsonBatchSyncFileLimit,
-  maxArchiveDiagnostics,
-  maxArchiveManifestEntries,
-  type ArchiveManifestDiagnostic,
-  type CompatibilityFileImport,
-  type JsonBatchBackpressureResponse,
-  type UploadFile
-} from "./uploadTypes.js";
+import type { CompatibilityFileImport, UploadSource } from "./uploadTypes.js";
 import {
   artifactPolicyForProject,
   buildJobIngestionStatus,
   serializeUploadJob,
   serializeUploadSession
 } from "./uploadSerialization.js";
-import { assembleFile } from "./uploadChunked.js";
+import { planSessionAssembly, UploadPolicyMismatch } from "./uploadChunked.js";
+import { deferBusyUpload, underUploadLease } from "./uploadLease.js";
+import { reserveUploadCapacity } from "../uploadCapacity.js";
 import { runUploadSession } from "./uploadSessionLifecycle.js";
 import { serializeWrites } from "../serializeWrites.js";
 import {
   buildAttachmentFileIndex,
   enrichResultAttachmentPreviews
 } from "./uploadAttachmentPreviews.js";
+import { withSessionSources } from "./uploadSources.js";
+import { compatibilityKindFromPath, metadataUsage, metadataError } from "./uploadMetadata.js";
 import { uploadResultReference } from "./uploadResultReferences.js";
-
-export function validateJsonBatchUploadSize(
-  files: Array<{ path: string; content: string }>
-): JsonBatchBackpressureResponse | undefined {
-  const observedBytes = files.reduce(
-    (sum, file) => sum + Buffer.byteLength(file.content, "utf8"),
-    0
-  );
-
-  if (files.length <= jsonBatchSyncFileLimit && observedBytes <= jsonBatchSyncByteLimit) {
-    return undefined;
-  }
-
-  return {
-    kind: "upload-backpressure",
-    code: "upload.backpressure.batch_too_large",
-    accepted: false,
-    retryable: true,
-    redacted: true,
-    limits: {
-      files: jsonBatchSyncFileLimit,
-      bytes: jsonBatchSyncByteLimit
-    },
-    observed: {
-      files: files.length,
-      bytes: observedBytes
-    },
-    recommendation:
-      "Use chunked upload or archive upload for high-volume result sets; JSON batch upload is reserved for small synchronous imports."
-  };
-}
 
 async function finishUploadSession(store: AppStore, id: string) {
   try {
@@ -139,12 +100,19 @@ async function processCurrentUploadJob(
     };
   }
 
+  if (job.status === "queued" && claimToken !== undefined)
+    return {
+      ok: false,
+      statusCode: 409,
+      body: { message: "Upload job must be claimed again", job: serializeUploadJob(job) }
+    };
   if (job.status === "processing") {
     const lease = job.lease;
     if (
       lease === undefined ||
       lease.claimToken !== claimToken ||
-      Date.parse(lease.expiresAt) <= Date.now()
+      !(Date.parse(lease.expiresAt) > Date.now()) ||
+      !Number.isFinite(Date.parse(lease.claimedAt))
     ) {
       return {
         ok: false,
@@ -190,7 +158,17 @@ async function processCurrentUploadJob(
     };
   }
 
-  const session = (await runUploadSession(store, job.source.sessionId))?.session;
+  const id = job.source.sessionId;
+  return underUploadLease(store, job, () => importSession(store, job, id, claimToken));
+}
+
+async function importSession(
+  store: AppStore,
+  job: UploadJob,
+  sessionId: string,
+  claimToken?: string
+): ReturnType<typeof processCurrentUploadJob> {
+  const session = (await runUploadSession(store, sessionId))?.session;
   if (session === undefined) {
     return {
       ok: false,
@@ -220,14 +198,62 @@ async function processCurrentUploadJob(
 
   let result;
   try {
-    const files = await Promise.all(
-      Array.from(session.files.values()).map(async (file) => ({
-        path: file.path,
-        content: await assembleFile(file, store.artifactObjects)
-      }))
-    );
-    result = await importFiles(store, job.launchId, files, job);
-  } catch {
+    const policy = defaultArtifactPolicy();
+    const plan = planSessionAssembly([...session.files.values()], policy);
+    if (plan.bytes !== session.receivedBytes) throw new Error("Inconsistent upload session size");
+    const metadataBytes = metadataUsage(session.files.values());
+    if (metadataBytes === undefined)
+      return {
+        ok: false,
+        statusCode: 409,
+        body: {
+          code: "upload.metadata.limit",
+          message: metadataError,
+          retryable: false,
+          redacted: true,
+          job: serializeUploadJob(job)
+        }
+      };
+    const release = reserveUploadCapacity(store, plan.bytes, policy, metadataBytes);
+    if (!release)
+      return {
+        ok: false,
+        statusCode: 409,
+        body: {
+          code: "upload.backpressure.processing_capacity",
+          message: "Other imports are using the available processing capacity. Retry later.",
+          job: serializeUploadJob(await deferBusyUpload(store, job)),
+          retryable: true,
+          redacted: true
+        }
+      };
+    try {
+      const projectId = store.launches.get(job.launchId)?.projectId;
+      if (!projectId) throw new Error("Unknown launch project");
+      result = await withSessionSources(
+        store,
+        session,
+        projectId,
+        artifactPolicyForProject(store, projectId),
+        plan,
+        (files) => importFiles(store, job.launchId, files, job)
+      );
+    } finally {
+      release();
+    }
+  } catch (error) {
+    if (error instanceof UploadPolicyMismatch)
+      return {
+        ok: false,
+        statusCode: 409,
+        body: {
+          code: "upload.policy.changed",
+          message: "Restore the upload limits used to accept this session before retrying.",
+          job: serializeUploadJob(job),
+          retryable: false,
+          redacted: true
+        }
+      };
     // A transient read, object write or transaction error must not retire
     // the session. A leased job remains retryable by its owner or on expiry.
     const persisted =
@@ -269,7 +295,7 @@ async function processCurrentUploadJob(
 export async function importFiles(
   store: AppStore,
   launchId: string,
-  files: UploadFile[],
+  files: UploadSource[],
   existingJob?: UploadJob,
   context?: UploadContext
 ) {
@@ -297,7 +323,7 @@ export async function importFiles(
 async function prepareUpload(
   store: AppStore,
   current: Launch,
-  files: UploadFile[],
+  files: UploadSource[],
   existingJob?: UploadJob
 ) {
   const launch = {
@@ -324,11 +350,12 @@ async function prepareUpload(
   const imported = [];
   const knownResultUuids = new Set(launch.results.map((result) => result.uuid));
   const duplicateFileIndexes = new Set<number>();
+  const resultStatuses = new Map<UploadSource, ArtifactResultStatus>();
   const compatibilityFiles: CompatibilityFileImport[] = [];
   const attachmentFilesByPath = buildAttachmentFileIndex(files);
 
   for (const [index, file] of files.entries()) {
-    if (!isSupportedAllureCompatibilityFile(file.path)) {
+    if ("staged" in file || compatibilityKindFromPath(file.path) === "unsupported") {
       continue;
     }
 
@@ -360,11 +387,7 @@ async function prepareUpload(
       continue;
     }
 
-    const normalized = enrichResultAttachmentPreviews(
-      normalizeAllureResult(parsed.value.value),
-      attachmentFilesByPath,
-      launch.id
-    );
+    const normalized = normalizeAllureResult(parsed.value.value);
     if (
       knownResultUuids.has(normalized.uuid) ||
       hasResultSource(launch, file.path, normalized.uuid)
@@ -383,7 +406,10 @@ async function prepareUpload(
       continue;
     }
 
-    launch.results.push(normalized);
+    resultStatuses.set(file, parsed.value.value.status ?? "other");
+    launch.results.push(
+      enrichResultAttachmentPreviews(normalized, attachmentFilesByPath, launch.id)
+    );
     knownResultUuids.add(normalized.uuid);
     markResultSource(launch, file.path, normalized.uuid);
     job.importedResults += 1;
@@ -406,12 +432,13 @@ async function prepareUpload(
     policy.maxUploadConcurrency,
     async (file) => {
       try {
-        return prepareArtifact({
+        if ("staged" in file) return file.staged;
+        return await prepareArtifactForUpload({
           launchId: launch.id,
           projectId: launch.projectId,
           path: file.path,
           content: file.content,
-          resultStatus: file.resultStatus ?? inferResultStatus(file),
+          resultStatus: file.resultStatus ?? resultStatuses.get(file) ?? "other",
           policy
         });
       } catch (error) {
@@ -441,50 +468,7 @@ async function prepareUpload(
   };
 }
 
-export function isSupportedAllureCompatibilityFile(path: string): boolean {
-  const normalizedPath = path.replaceAll("\\", "/").toLowerCase();
-  const basename = normalizedPath.split("/").at(-1) ?? normalizedPath;
-  return (
-    basename.endsWith("-result.json") ||
-    basename.endsWith("-container.json") ||
-    basename === "environment.properties" ||
-    basename === "executor.json" ||
-    basename === "categories.json" ||
-    ((normalizedPath.startsWith("history/") || normalizedPath.includes("/history/")) &&
-      basename.endsWith(".json"))
-  );
-}
-
-export function compatibilityKindFromPath(path: string): CompatibilityFileImport["kind"] {
-  const normalizedPath = path.replaceAll("\\", "/").toLowerCase();
-  const basename = normalizedPath.split("/").at(-1) ?? normalizedPath;
-  if (basename.endsWith("-result.json")) {
-    return "result";
-  }
-  if (basename.endsWith("-container.json")) {
-    return "container";
-  }
-  if (basename === "environment.properties") {
-    return "environment";
-  }
-  if (basename === "executor.json") {
-    return "executor";
-  }
-  if (basename === "categories.json") {
-    return "categories";
-  }
-  if (
-    (normalizedPath.startsWith("history/") || normalizedPath.includes("/history/")) &&
-    basename.endsWith(".json")
-  ) {
-    return "history";
-  }
-  return "unsupported";
-}
-
-export function toExecutorReadModel(
-  value: Record<string, unknown>
-): NonNullable<Launch["executor"]> {
+function toExecutorReadModel(value: Record<string, unknown>): NonNullable<Launch["executor"]> {
   return {
     ...optionalStringProperty(value, "name"),
     ...optionalStringProperty(value, "type"),
@@ -502,91 +486,8 @@ function optionalStringProperty<T extends "name" | "type" | "buildName" | "build
   return typeof candidate === "string" ? { [key]: candidate } : {};
 }
 
-export function ensureLaunchAcceptsUploads(launch: Launch) {
-  if (launch.status === "open") {
-    return undefined;
-  }
-
-  return {
-    message: `Launch does not accept uploads while ${launch.status}`,
-    launch: summarizeStoredLaunch(launch)
-  };
-}
-
-export function archiveProcessingContract(policy: ArtifactPolicy) {
-  return {
-    mode: "archive-manifest-intake",
-    extraction: "deferred",
-    storesArchivePayload: false,
-    payloadsAcceptedOnThisEndpoint: false,
-    queue: "ingestion.parse",
-    workerBoundary: "archive-unpack-planned",
-    bounded: {
-      maxEntries: maxArchiveManifestEntries,
-      maxDiagnostics: maxArchiveDiagnostics,
-      maxUploadSessionBytes: policy.maxUploadSessionBytes,
-      maxArtifactBytes: policy.maxArtifactBytes,
-      maxUploadConcurrency: policy.maxUploadConcurrency,
-      compression: "artifact-policy"
-    }
-  };
-}
-
-export function archiveOversizedDiagnostic(
-  totalUncompressedBytes: number,
-  advertisedCompressedBytes: number | undefined,
-  maxUploadSessionBytes: number
-): ArchiveManifestDiagnostic | undefined {
-  const advertisedBytes = Math.max(totalUncompressedBytes, advertisedCompressedBytes ?? 0);
-  if (advertisedBytes <= maxUploadSessionBytes) {
-    return undefined;
-  }
-
-  return {
-    scope: "archive",
-    severity: "error",
-    code: "archive_manifest.too_large",
-    message: `Archive manifest advertises ${advertisedBytes} bytes, above max session size ${maxUploadSessionBytes}`
-  };
-}
-
-export function archiveEntryDiagnostics(
-  entries: AllureArchiveManifestEntry[]
-): ArchiveManifestDiagnostic[] {
-  return entries.map((entry, index) => ({
-    scope: "entry",
-    severity: entry.ignored ? "warning" : "info",
-    code: entry.ignored ? "archive_entry.ignored" : "archive_entry.accepted",
-    index,
-    path: entry.path,
-    kind: entry.kind,
-    message: entry.ignored
-      ? (entry.reason ?? "Archive entry will be ignored")
-      : "Archive entry is eligible for bounded async processing"
-  }));
-}
-
-export function redactArchiveName(name: string | undefined): string | undefined {
-  if (name === undefined) {
-    return undefined;
-  }
-  const normalized = name.replaceAll("\\", "/").split("/").at(-1)?.trim();
-  return normalized === undefined || normalized.length === 0 ? undefined : normalized;
-}
-
-export function toUtf8(content: Buffer | string): string {
+function toUtf8(content: Buffer | string): string {
   return Buffer.isBuffer(content) ? content.toString("utf8") : content;
-}
-
-export function inferResultStatus(file: UploadFile): ArtifactResultStatus {
-  if (!file.path.endsWith("-result.json")) {
-    return "other";
-  }
-
-  const parsed = parseAllureCompatibilityFile(file.path, toUtf8(file.content));
-  return parsed.ok && parsed.value.kind === "result"
-    ? (parsed.value.value.status ?? "other")
-    : "other";
 }
 
 function hasResultSource(launch: Launch, path: string, uuid: string): boolean {

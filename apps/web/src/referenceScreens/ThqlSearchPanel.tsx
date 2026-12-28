@@ -1,3 +1,4 @@
+import { uiExamples, uiTerms } from "../i18n/interfaceTerms.js";
 import { ModalDialog, ModalCloseButton } from "../ModalDialog.js";
 import { commonText } from "../i18n/commonText.js";
 import { searchText } from "../i18n/searchText.js";
@@ -155,7 +156,7 @@ function ScopedThqlSearch({
             <Search aria-hidden="true" size={16} />
             {entity === "launchResults" && showValidation ? (
               <span className="thql-search__mode" aria-hidden="true">
-                THQL
+                {uiTerms.queryLanguage}
               </span>
             ) : null}
             <input
@@ -482,7 +483,7 @@ function ThqlFilterSettingsDialog({
               <span>{searchText.thqlQuery}</span>
               <input
                 aria-label={searchText.filterQueryInThql}
-                placeholder='status in ["failed", "broken"]'
+                placeholder={uiExamples.failureQuery}
                 value={newFilterQuery}
                 disabled={busy}
                 onChange={(event) => setNewFilterQuery(event.target.value)}

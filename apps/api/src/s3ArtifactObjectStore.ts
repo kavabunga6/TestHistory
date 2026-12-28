@@ -5,6 +5,8 @@ import type {
   ArtifactObjectStorePort,
   ArtifactStorageKey
 } from "@testhistory/artifacts";
+import { Readable } from "node:stream";
+import { uploadMultipart } from "./s3Multipart.js";
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
@@ -20,6 +22,7 @@ const STORAGE_REQUEST_TIMEOUT_MS = 60_000;
 export type S3ArtifactObjectStoreConfig = {
   bucket: string;
   prefix?: string;
+  createOnly?: boolean;
   client: Pick<S3Client, "send">;
 };
 
@@ -94,6 +97,47 @@ export function createS3ArtifactObjectStore(
   const client = config.client;
 
   return {
+    putObjectStream(object) {
+      return uploadMultipart(
+        client,
+        { Bucket: bucket, Key: objectKey(prefix, object.key), Metadata: encodeMetadata(object) },
+        object,
+        config.createOnly
+      );
+    },
+    async openObjectStream(key, range) {
+      const normalizedKey = assertStorageKey(key);
+      try {
+        const response = await client.send(
+          new GetObjectCommand({
+            Bucket: bucket,
+            Key: objectKey(prefix, normalizedKey),
+            ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {})
+          }),
+          { abortSignal: AbortSignal.timeout(STORAGE_REQUEST_TIMEOUT_MS) }
+        );
+        const body = response.Body;
+        if (!(body instanceof Readable)) throw new Error("Missing S3 stream");
+        try {
+          const meta = decodeMetadata(normalizedKey, response.Metadata, response.LastModified);
+          const expected = range ? range.end - range.start + 1 : meta.storedBytes;
+          if (
+            response.ContentLength !== expected ||
+            (range &&
+              response.ContentRange !== `bytes ${range.start}-${range.end}/${meta.storedBytes}`)
+          ) {
+            throw new Error("Invalid S3 byte range");
+          }
+          return { ...meta, body };
+        } catch (error) {
+          body.destroy();
+          throw error;
+        }
+      } catch (error) {
+        if (isNotFound(error)) return undefined;
+        throw error;
+      }
+    },
     async putObject(object) {
       const key = objectKey(prefix, object.key);
       const response = await client.send(
@@ -101,6 +145,7 @@ export function createS3ArtifactObjectStore(
           Bucket: bucket,
           Key: key,
           Body: object.body,
+          ...(config.createOnly ? { IfNoneMatch: "*" } : {}),
           ContentLength: object.storedBytes,
           ...(object.contentType !== undefined ? { ContentType: object.contentType } : {}),
           Metadata: encodeMetadata(object)
@@ -195,7 +240,7 @@ export function createS3ArtifactObjectStore(
   };
 }
 
-function encodeMetadata(object: ArtifactObject): Record<string, string> {
+function encodeMetadata(object: Omit<ArtifactObject, "body">): Record<string, string> {
   return {
     originalbytes: String(object.originalBytes),
     storedbytes: String(object.storedBytes),

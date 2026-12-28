@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { statusText } from "../i18n/statusText.js";
 import { commonText } from "../i18n/commonText.js";
 import { launchCommonText } from "../i18n/launchCommonText.js";
@@ -89,7 +90,7 @@ function ResultAttributes({
           </div>
           {result.allureId && result.allureId !== result.id ? (
             <div>
-              <dt>Allure ID</dt>
+              <dt>{uiTerms.allureId}</dt>
               <dd>{result.allureId}</dd>
             </div>
           ) : null}
@@ -125,7 +126,7 @@ function ResultAttributes({
             {parameters.map((parameter) => (
               <div key={parameter.name}>
                 <dt>{parameter.name}</dt>
-                <dd>{parameter.masked ? "[redacted]" : parameter.value}</dd>
+                <dd>{parameter.masked ? uiTerms.redacted : parameter.value}</dd>
               </div>
             ))}
           </dl>

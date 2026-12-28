@@ -1,3 +1,4 @@
+import { valueBatches } from "./postgresValues.js";
 import type {
   LaunchDeletionCounts,
   LaunchRepository,
@@ -216,6 +217,29 @@ export function createLaunchRepository(
       return result.rows[0];
     },
     artifactCleanup: {
+      async pendingForLaunch(id) {
+        const result = await queryable.query(
+          `SELECT 1 FROM ${table(config, "launch_artifact_cleanup")} AS pending
+           WHERE launch_id=$1::uuid OR EXISTS (
+             SELECT 1 FROM unnest(pending.storage_keys) AS files(key) WHERE split_part(files.key,'/',1)=$1::text
+           ) LIMIT 1`,
+          [id]
+        );
+        return result.rows.length > 0;
+      },
+      async lock(id) {
+        const result = await queryable.query(
+          `SELECT launch_id FROM ${table(config, "launch_artifact_cleanup")} WHERE launch_id=$1 FOR UPDATE`,
+          [id]
+        );
+        return result.rows.length > 0;
+      },
+      async enqueue(cleanupId, storageKeys) {
+        await queryable.query(
+          `INSERT INTO ${table(config, "launch_artifact_cleanup")} (launch_id,storage_keys) VALUES ($1,$2::text[])`,
+          [cleanupId, storageKeys]
+        );
+      },
       async listIds(after, limit) {
         const result = await queryable.query<{ launch_id: string }>(
           `SELECT launch_id FROM ${table(config, "launch_artifact_cleanup")}
@@ -283,7 +307,32 @@ export function createLaunchResultRepository(
       return mapOptional(result.rows[0], toPersistentLaunchResult);
     },
     async saveMany(results) {
-      for (const result of results) {
+      for (const batch of valueBatches(
+        results,
+        (result) => JSON.stringify([result.launchId, result.resultUuid]),
+        (result) => [
+          normalizeUuid(result.id, `${result.launchId}:${result.resultUuid}`),
+          result.launchId,
+          result.projectId,
+          result.resultUuid,
+          result.historyId ?? null,
+          result.testCaseId ?? null,
+          result.fullName ?? null,
+          result.name,
+          result.status,
+          result.durationMs ?? null,
+          stringifyJson(result.labels),
+          stringifyJson(result.parameters),
+          stringifyJson(result.attachments),
+          stringifyJson(result.steps),
+          stringifyJson(result.raw),
+          stringifyJson(result.source),
+          result.createdAt,
+          result.updatedAt,
+          result.deletedAt ?? null,
+          result.version
+        ]
+      )) {
         await queryable.query(
           `
             INSERT INTO ${table(config, "launch_results")}
@@ -292,11 +341,7 @@ export function createLaunchResultRepository(
                 status, duration_ms, labels, parameters, attachments, steps, raw, source,
                 created_at, updated_at, deleted_at, version
               )
-            VALUES (
-              $1, $2, $3, $4, $5, $6, $7, $8,
-              $9, $10, $11::jsonb, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb, $16::jsonb,
-              $17, $18, $19, $20
-            )
+            VALUES ${batch.values}
             ON CONFLICT (launch_id, result_uuid) DO UPDATE SET
               project_id = EXCLUDED.project_id,
               history_id = EXCLUDED.history_id,
@@ -315,28 +360,7 @@ export function createLaunchResultRepository(
               deleted_at = EXCLUDED.deleted_at,
               version = EXCLUDED.version
           `,
-          [
-            normalizeUuid(result.id, `${result.launchId}:${result.resultUuid}`),
-            result.launchId,
-            result.projectId,
-            result.resultUuid,
-            result.historyId ?? null,
-            result.testCaseId ?? null,
-            result.fullName ?? null,
-            result.name,
-            result.status,
-            result.durationMs ?? null,
-            stringifyJson(result.labels),
-            stringifyJson(result.parameters),
-            stringifyJson(result.attachments),
-            stringifyJson(result.steps),
-            stringifyJson(result.raw),
-            stringifyJson(result.source),
-            result.createdAt,
-            result.updatedAt,
-            result.deletedAt ?? null,
-            result.version
-          ]
+          batch.params
         );
       }
     }

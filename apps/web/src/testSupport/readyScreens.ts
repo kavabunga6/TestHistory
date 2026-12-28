@@ -1,3 +1,4 @@
+import { OperationsScreen } from "../operations/OperationsScreen.js";
 // Synchronous server rendering requires resolved components. Use the same
 // component exports that the browser loads when a section first opens.
 import { JobsWorkspace } from "../JobsWorkspace.js";
@@ -13,6 +14,7 @@ import { AutomationReferenceScreen } from "../referenceScreens/AutomationReferen
 import type { workspaceScreens } from "../workspaceScreens.js";
 
 export const readyScreens: typeof workspaceScreens = {
+  OperationsScreen,
   JobsWorkspace,
   AnalyticsReferenceScreen,
   DashboardReferenceScreen,

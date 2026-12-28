@@ -13,3 +13,6 @@ export * from "./qualityGate.js";
 export * from "./auth.js";
 export * from "./mcp.js";
 export * from "./worker.js";
+export * from "./operations.js";
+export * from "./stability.js";
+export * from "./integrations.js";

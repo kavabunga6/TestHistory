@@ -1,3 +1,4 @@
+import { uiTerms } from "./i18n/interfaceTerms.js";
 import { commonText } from "./i18n/commonText.js";
 import type {
   TestCaseHistoryComparePage,
@@ -12,7 +13,7 @@ export function containsSensitiveHistoryCompareText(value: string) {
   );
 }
 
-export function safeHistoryText(value: string, fallback = "[redacted]") {
+export function safeHistoryText(value: string, fallback: string = uiTerms.redacted) {
   const text = value.trim();
   return !text || containsSensitiveHistoryCompareText(text) ? fallback : text;
 }
@@ -29,14 +30,14 @@ export function getCompareDisplayValue(
       text:
         typeof value !== "string" && value.state === "denied"
           ? commonText.hiddenByPermissions
-          : "[redacted]",
+          : uiTerms.redacted,
       className: "redacted"
     };
   }
   const text = safeHistoryText(
     typeof value === "string" ? value : (value.text ?? commonText.noValue)
   );
-  return text === "[redacted]" ? { text, className: "redacted" } : { text };
+  return text === uiTerms.redacted ? { text, className: "redacted" } : { text };
 }
 
 // A flattened field such as "labels" can also contain a restricted subfield.

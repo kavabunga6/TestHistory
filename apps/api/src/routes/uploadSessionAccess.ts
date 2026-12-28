@@ -4,7 +4,8 @@ import type { AppStore, Launch } from "../store.js";
 import { authorizeProjectMutation } from "./project-auth.js";
 import { authorizeArchiveStatusRead } from "./uploadArchiveAuth.js";
 import { runUploadSession } from "./uploadSessionLifecycle.js";
-import type { SessionCommand } from "./uploadSessionStore.js";
+import { refreshCommittedUpload } from "./uploadRefresh.js";
+import { findUploadJob, type SessionCommand } from "./uploadSessionStore.js";
 import { uploadWriteRoles } from "./uploadTypes.js";
 
 export function authorizeUploadWrite(request: FastifyRequest, project: Project) {
@@ -40,6 +41,13 @@ export async function runRequestedUploadSession(
   command?: SessionCommand,
   missingMessage = "Upload session not found"
 ) {
+  if (store.driver === "postgres") {
+    const id = request.params.uploadId;
+    const session =
+      store.uploadSessions.get(id) ?? (await store.repositories.uploadSessions.findById(id));
+    if (!session || !(await refreshCommittedUpload(store, session.launchId, false)))
+      return { code: 404, body: { message: missingMessage } };
+  }
   // Check the locked row, including a reservation retry. A missing or stale
   // session cache must never decide which project grants access.
   let denial: { code: number; body: Record<string, unknown> } | undefined;
@@ -49,5 +57,8 @@ export async function runRequestedUploadSession(
     denial = access;
     return false;
   });
+  if (!denial && store.driver === "postgres" && change?.session.completedJobId) {
+    await findUploadJob(store, change.session.completedJobId);
+  }
   return denial ?? change ?? { code: 404, body: { message: missingMessage } };
 }

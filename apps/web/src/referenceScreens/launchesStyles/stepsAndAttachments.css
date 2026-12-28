@@ -155,7 +155,7 @@
 
 .launches-reference-attachments.compact .launches-reference-attachment > summary {
   min-height: 44px;
-  padding: 6px 16px 6px calc(48px + var(--launches-step-indent, 0px));
+  padding: 6px 16px 6px min(30%, 48px + var(--launches-step-indent, 0px));
 }
 
 .launches-reference-attachments.compact .launches-reference-attachment > summary:hover {
@@ -219,6 +219,7 @@
 .launches-reference-attachment-name {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
@@ -233,6 +234,7 @@
 }
 
 .launches-reference-attachment-name small {
+  overflow-wrap: anywhere;
   color: #6b7585;
   font-size: 12px;
 }

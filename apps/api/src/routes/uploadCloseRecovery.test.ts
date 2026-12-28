@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { withBlockedSnapshot } from "../testSupport/snapshotWriteFailure.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestHistoryPersistence } from "@testhistory/domain";
@@ -373,7 +374,6 @@ describe("publication of upload jobs and launch history", () => {
     const directory = mkdtempSync(join(tmpdir(), "upload-close-"));
     const file = join(directory, "store.json"),
       probe = join(directory, "probe.json");
-    const blocked = file + "." + process.pid + ".tmp";
     const store = createFileBackedAppStore(file, { autosaveMs: 60_000 });
     const api = await uploadHarness(store);
     const send = (url: string, payload: Record<string, unknown> = {}) =>
@@ -385,14 +385,9 @@ describe("publication of upload jobs and launch history", () => {
       return restored;
     };
     const fail = async (url: string, payload?: Record<string, unknown>) => {
-      mkdirSync(blocked);
-      try {
-        const reply = await send(url, payload);
-        expect(reply.statusCode).toBe(500);
-        expect(reply.json().message).not.toContain(directory);
-      } finally {
-        rmdirSync(blocked);
-      }
+      const reply = await withBlockedSnapshot(file, () => send(url, payload));
+      expect(reply.statusCode).toBe(500);
+      expect(reply.json().message).not.toContain(directory);
     };
     try {
       store.flushPersistence!();

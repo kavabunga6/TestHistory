@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import {
   ChartColumn,
   ChevronRight,
@@ -62,7 +63,7 @@ export function LaunchHeader({
               title={launchText.launchOverview(selectedLaunch.name)}
               onClick={() => openLaunchSection("overview")}
             >
-              {selectedLaunch.name}
+              <span>{selectedLaunch.name}</span>
             </button>
             <ChevronRight aria-hidden="true" size={16} />
             <span className="launches-reference-crumbs-current" aria-current="page">
@@ -81,7 +82,7 @@ export function LaunchHeader({
             </span>
           </div>
           <div className="launches-reference-heading-meta">
-            <ResultIdCopy compact label="ID" resultId={selectedLaunch.id} />
+            <ResultIdCopy compact label={uiTerms.id} resultId={selectedLaunch.id} />
             {selectedLaunch.createdAt ? (
               <>
                 <span className="launches-reference-heading-separator" aria-hidden="true">

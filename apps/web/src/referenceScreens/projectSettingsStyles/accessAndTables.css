@@ -77,15 +77,6 @@
     minmax(120px, 0.8fr) 110px 72px;
 }
 
-.project-settings__table--retention .project-settings__table-head,
-.project-settings__table--retention .project-settings__table-row {
-  grid-template-columns: minmax(160px, 1.1fr) repeat(4, minmax(104px, 1fr));
-}
-
-.project-settings__table--retention input {
-  width: 112px;
-}
-
 .project-settings__table--fields .project-settings__table-head,
 .project-settings__table--fields .project-settings__table-row {
   grid-template-columns: minmax(140px, 1fr) minmax(190px, 1.2fr) minmax(120px, 1fr) 118px 72px;

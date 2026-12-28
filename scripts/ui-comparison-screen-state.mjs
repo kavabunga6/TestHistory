@@ -1,5 +1,7 @@
-export async function showComparisonMatrix(page) {
-  await page.getByRole("button", { name: "Матрица запусков" }).click();
+export async function showComparisonMatrix(page, language = "ru") {
+  await page
+    .getByRole("button", { name: language === "en" ? "Launch matrix" : "Матрица запусков" })
+    .click();
   for (const name of ["Checkout Regression · предыдущая неделя", "Main Checkout Regression"]) {
     await page
       .locator(".launches-reference-matrix-candidate")
@@ -7,7 +9,9 @@ export async function showComparisonMatrix(page) {
       .locator('input[type="checkbox"]')
       .check();
   }
-  await page.getByRole("button", { name: "Построить матрицу" }).click();
+  await page
+    .getByRole("button", { name: language === "en" ? "Build matrix" : "Построить матрицу" })
+    .click();
 }
 
 export async function verifyComparisonMatrix(page) {

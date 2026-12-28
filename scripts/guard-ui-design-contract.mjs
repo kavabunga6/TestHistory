@@ -96,7 +96,6 @@ const sources = new Map([
 ]);
 
 const requiredScreens = expectedScreenshotManifest.files.map((file) => file.name);
-const overflowGuardExclusions = new Set(["dialog-dashboard-widget-delete"]);
 const nonstandardFontWeight =
   /font-weight:\s*(?:430|520|550|620|650|680|720|740|750|760|780|800|820|850|900)\s*;/;
 const likelyMojibake = /(?:(?:Р|С)[^\u0000-\u007f]){3,}/u;
@@ -208,11 +207,16 @@ for (const route of [
 }
 
 expectSnippet("scripts/guard-button-overflow.mjs", "screens as screenshotScreens");
-expectSnippet("scripts/capture-ui-screenshots.mjs", 'screens } from "./ui-screenshot-screens.mjs"');
-
-for (const screen of overflowGuardExclusions) {
-  expectSnippet("scripts/guard-button-overflow.mjs", `"${screen}"`);
+expectSnippet(
+  "scripts/capture-ui-screenshots.mjs",
+  'screens, showScreenContent } from "./ui-screenshot-screens.mjs"'
+);
+for (const script of ["scripts/capture-ui-screenshots.mjs", "scripts/guard-button-overflow.mjs"]) {
+  expectSnippet(script, "await showScreenContent(page, screen");
 }
+
+expectSnippet("scripts/guard-button-overflow.mjs", "const allScreens = screenshotScreens;");
+expectSnippet("scripts/guard-button-overflow.mjs", "const expected = expectedManifest.files;");
 
 for (const file of [
   "DashboardReferenceScreen.tsx",
@@ -422,11 +426,14 @@ for (const snippet of [
 
 for (const snippet of [
   "npm run guard:ui-design",
-  "npm run guard:button-overflow",
+  "npm run guard:button-overflow -- --matrix",
   "npm run guard:tab-layout",
   "npm run guard:ui-controls",
-  "npm run guard:ui-interactions",
-  "npm run screenshots:capture",
+  "npm run guard:workspace-layout",
+  "npm run guard:operations-layout",
+  "npm run guard:ui-interactions:built",
+  "npm run smoke:video",
+  "npm run screenshots:capture:built",
   "path: docs/screenshots/final/*"
 ]) {
   expectSnippet(".github/workflows/ci.yml", snippet);

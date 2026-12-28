@@ -40,6 +40,50 @@ export function createIntegrationDeliveryRepository(
   queryable: PostgresQueryable,
   config: PostgresPersistenceConfig
 ): IntegrationDeliveryRepository {
+  async function write(delivery: PersistentIntegrationDelivery, insertOnly = false) {
+    const result = await queryable.query(
+      `INSERT INTO ${table(config, "integration_deliveries")} AS existing
+          (id, project_id, integration_id, kind, event, status, payload, attempts,
+           max_attempts, next_attempt_at, delivered_at, response_status,
+           external_reference, last_error, lease, created_at, updated_at, deleted_at, version)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19)
+         ON CONFLICT (id) DO ${
+           insertOnly
+             ? "NOTHING"
+             : `UPDATE SET
+           status=EXCLUDED.status, payload=EXCLUDED.payload, attempts=EXCLUDED.attempts,
+           max_attempts=EXCLUDED.max_attempts, next_attempt_at=EXCLUDED.next_attempt_at,
+           delivered_at=EXCLUDED.delivered_at, response_status=EXCLUDED.response_status,
+           external_reference=EXCLUDED.external_reference, last_error=EXCLUDED.last_error,
+           lease=EXCLUDED.lease, updated_at=EXCLUDED.updated_at,
+           deleted_at=EXCLUDED.deleted_at, version=EXCLUDED.version
+         WHERE existing.project_id = EXCLUDED.project_id
+           AND existing.integration_id = EXCLUDED.integration_id`
+         }`,
+      [
+        delivery.id,
+        delivery.projectId,
+        delivery.integrationId,
+        delivery.kind,
+        delivery.event,
+        delivery.status,
+        stringifyJson(delivery.payload),
+        delivery.attempts,
+        delivery.maxAttempts,
+        delivery.nextAttemptAt,
+        delivery.deliveredAt ?? null,
+        delivery.responseStatus ?? null,
+        delivery.externalReference ?? null,
+        delivery.lastError ?? null,
+        delivery.lease === undefined ? null : stringifyJson(delivery.lease),
+        delivery.createdAt,
+        delivery.updatedAt,
+        delivery.deletedAt ?? null,
+        delivery.version
+      ]
+    );
+    return result.rowCount === 1;
+  }
   return {
     async listByProject(projectId, query) {
       const params: unknown[] = [projectId];
@@ -61,9 +105,9 @@ export function createIntegrationDeliveryRepository(
       );
       return pageRows(result.rows.map(toPersistentIntegrationDelivery), query);
     },
-    async findById(projectId, id) {
+    async findById(projectId, id, options) {
       const result = await queryable.query<IntegrationDeliveryRow>(
-        `${selectDelivery(config)} WHERE project_id = $1 AND id = $2 AND deleted_at IS NULL`,
+        `${selectDelivery(config)} WHERE project_id = $1 AND id = $2 AND deleted_at IS NULL ${options?.forUpdate ? "FOR UPDATE" : ""}`,
         [projectId, id]
       );
       return mapOptional(result.rows[0], toPersistentIntegrationDelivery);
@@ -91,44 +135,9 @@ export function createIntegrationDeliveryRepository(
       );
       return { items: result.rows.map(toPersistentIntegrationDelivery) };
     },
+    insertOnce: (delivery) => write(delivery, true),
     async save(delivery) {
-      await queryable.query(
-        `INSERT INTO ${table(config, "integration_deliveries")} AS existing
-          (id, project_id, integration_id, kind, event, status, payload, attempts,
-           max_attempts, next_attempt_at, delivered_at, response_status,
-           external_reference, last_error, lease, created_at, updated_at, deleted_at, version)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19)
-         ON CONFLICT (id) DO UPDATE SET
-           status=EXCLUDED.status, payload=EXCLUDED.payload, attempts=EXCLUDED.attempts,
-           max_attempts=EXCLUDED.max_attempts, next_attempt_at=EXCLUDED.next_attempt_at,
-           delivered_at=EXCLUDED.delivered_at, response_status=EXCLUDED.response_status,
-           external_reference=EXCLUDED.external_reference, last_error=EXCLUDED.last_error,
-           lease=EXCLUDED.lease, updated_at=EXCLUDED.updated_at,
-           deleted_at=EXCLUDED.deleted_at, version=EXCLUDED.version
-         WHERE existing.project_id = EXCLUDED.project_id
-           AND existing.integration_id = EXCLUDED.integration_id`,
-        [
-          delivery.id,
-          delivery.projectId,
-          delivery.integrationId,
-          delivery.kind,
-          delivery.event,
-          delivery.status,
-          stringifyJson(delivery.payload),
-          delivery.attempts,
-          delivery.maxAttempts,
-          delivery.nextAttemptAt,
-          delivery.deliveredAt ?? null,
-          delivery.responseStatus ?? null,
-          delivery.externalReference ?? null,
-          delivery.lastError ?? null,
-          delivery.lease === undefined ? null : stringifyJson(delivery.lease),
-          delivery.createdAt,
-          delivery.updatedAt,
-          delivery.deletedAt ?? null,
-          delivery.version
-        ]
-      );
+      await write(delivery);
     }
   };
 }

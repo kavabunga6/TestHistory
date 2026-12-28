@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { catalogText } from "../i18n/catalogText.js";
 import { commonText } from "../i18n/commonText.js";
 import { ArrowLeft } from "lucide-react";
@@ -246,12 +247,12 @@ export function TestCaseDetailReferenceScreen({
         <div className="tc-detail-reference-identifiers">
           {result?.allureId && result.allureId !== result.id ? (
             <span className="tc-detail-reference-id" title={result.allureId}>
-              Allure ID: {result.allureId}
+              {uiTerms.allureId}: {result.allureId}
             </span>
           ) : null}
           <ResultIdCopy
             compact
-            label={shortId ? "ID" : commonText.testCaseId}
+            label={shortId ? uiTerms.id : commonText.testCaseId}
             resultId={selectedId}
           />
         </div>

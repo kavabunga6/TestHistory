@@ -1,19 +1,22 @@
-import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
-  createSecurityAuditEvent,
-  evaluateQualityGate,
+  deliveryAudit,
+  newDelivery,
+  planNotifications,
+  saveNotificationQueue,
+  type NotificationRequest
+} from "./notificationPlan.js";
+import { createHmac, randomUUID } from "node:crypto";
+import {
   nextIntegrationRetryAt,
   redactSensitiveText,
   type AutomationJob,
-  type IntegrationDelivery,
-  type Launch as DomainLaunch,
   type OutboundIntegrationEvent,
   type PersistentIntegrationDelivery,
   type ProjectIssueTrackerIntegration,
   type ProjectNotificationIntegration,
   type SecurityAuditActor
 } from "@testhistory/domain";
-import type { AppStore, Launch } from "./store.js";
+import type { AppStore } from "./store.js";
 import { assertSafeOutboundDestination, parseSafeOutboundUrl } from "./outboundHttpSecurity.js";
 import {
   appendStoreSecurityAuditEvents,
@@ -49,89 +52,17 @@ export async function enqueueAutomationNotificationDeliveries(
   });
 }
 
-export async function enqueueNotificationDeliveries(input: {
-  store: AppStore;
-  projectId: string;
-  event: OutboundIntegrationEvent;
-  sourceId: string;
-  payload: Record<string, unknown>;
-  actor: SecurityAuditActor;
-}): Promise<PersistentIntegrationDelivery[]> {
-  const { store } = input;
-  const project = store.projects.get(input.projectId);
-  if (project === undefined) return [];
-  const integrations =
-    getProjectAccessSettings(project, project.createdAt).notificationIntegrations ?? [];
-  const deliveries: PersistentIntegrationDelivery[] = [];
-  for (const integration of integrations) {
-    if (!integration.enabled || !integration.events.includes(input.event)) continue;
-    const delivery = newDelivery({
-      id: deterministicDeliveryId(integration.id, input.event, input.sourceId),
-      projectId: input.projectId,
-      integrationId: integration.id,
-      kind: "notification",
-      event: input.event,
-      payload: input.payload
-    });
-    const existing = await store.repositories.integrationDeliveries.findById(
-      input.projectId,
-      delivery.id
-    );
-    if (existing !== undefined) continue;
-    await store.repositories.integrationDeliveries.save(delivery);
-    deliveries.push(delivery);
-  }
-  if (deliveries.length > 0) {
-    await auditDeliveries(store, deliveries, "integration-delivery.queued", "allowed", input.actor);
-  }
-  return deliveries;
-}
-
-export async function enqueueLaunchNotifications(
-  store: AppStore,
-  launch: Launch,
-  actor: SecurityAuditActor
-): Promise<PersistentIntegrationDelivery[]> {
-  if (launch.status !== "closed" && launch.status !== "failed") return [];
-  const event = launch.status === "failed" ? "launch.failed" : "launch.closed";
-  const deliveries = await enqueueNotificationDeliveries({
-    store,
-    projectId: launch.projectId,
-    event,
-    sourceId: launch.id,
-    payload: {
-      event,
-      projectId: launch.projectId,
-      launch: {
-        id: launch.id,
-        name: launch.name,
-        status: launch.status,
-        resultCount: launch.results.length
-      }
-    },
-    actor
-  });
-  if (launch.status === "closed") {
-    const gate = evaluateQualityGate(launch as DomainLaunch);
-    if (gate.status === "failed") {
-      deliveries.push(
-        ...(await enqueueNotificationDeliveries({
-          store,
-          projectId: launch.projectId,
-          event: "quality-gate.failed",
-          sourceId: launch.id,
-          payload: {
-            event: "quality-gate.failed",
-            projectId: launch.projectId,
-            launch: { id: launch.id, name: launch.name },
-            qualityGate: { status: gate.status, score: gate.score, metrics: gate.metrics }
-          },
-          actor
-        }))
-      );
-    }
-  }
-  return deliveries;
+export async function enqueueNotificationDeliveries({
+  store,
+  actor,
+  ...input
+}: NotificationRequest & { store: AppStore; actor: SecurityAuditActor }): Promise<
+  PersistentIntegrationDelivery[]
+> {
+  const planned = planNotifications(store.projects.get(input.projectId), input);
+  const added = await saveNotificationQueue(store.repositories, planned, actor);
+  if (added.length) store.flushPersistence?.();
+  return added;
 }
 
 export async function enqueueIssueDelivery(input: {
@@ -367,25 +298,6 @@ async function failDelivery(
   return delivery;
 }
 
-function newDelivery(
-  input: Pick<
-    IntegrationDelivery,
-    "id" | "projectId" | "integrationId" | "kind" | "event" | "payload"
-  >
-): PersistentIntegrationDelivery {
-  const now = new Date().toISOString();
-  return {
-    ...input,
-    status: "pending",
-    attempts: 0,
-    maxAttempts: 5,
-    nextAttemptAt: now,
-    createdAt: now,
-    updatedAt: now,
-    version: 1
-  };
-}
-
 async function auditDeliveries(
   store: AppStore,
   deliveries: PersistentIntegrationDelivery[],
@@ -396,26 +308,7 @@ async function auditDeliveries(
   outcome: "allowed" | "failed",
   actor: SecurityAuditActor
 ) {
-  const occurredAt = new Date().toISOString();
-  await appendStoreSecurityAuditEvents(
-    store,
-    deliveries.map((delivery) =>
-      createSecurityAuditEvent({
-        projectId: delivery.projectId,
-        type,
-        outcome,
-        occurredAt,
-        actor,
-        resource: { type: "integration-delivery", id: delivery.id },
-        metadata: {
-          integrationId: delivery.integrationId,
-          kind: delivery.kind,
-          event: delivery.event,
-          attempts: delivery.attempts
-        }
-      })
-    )
-  );
+  await appendStoreSecurityAuditEvents(store, deliveryAudit(deliveries, type, outcome, actor));
 }
 
 function automationEvent(status: AutomationJob["status"]): OutboundIntegrationEvent | undefined {
@@ -423,10 +316,12 @@ function automationEvent(status: AutomationJob["status"]): OutboundIntegrationEv
     ? `automation-job.${status}`
     : undefined;
 }
-function deterministicDeliveryId(integrationId: string, event: string, sourceId: string) {
-  return `delivery:${createHash("sha256").update(`${integrationId}\0${event}\0${sourceId}`).digest("hex")}`;
-}
 function notificationText(delivery: PersistentIntegrationDelivery) {
+  if (delivery.event === "test-stability.regression") {
+    const metrics = delivery.payload.stability as { flaky: number; slow: number };
+    const launch = delivery.payload.launch as { id: string };
+    return "[TestHistory] " + metrics.flaky + " flaky, " + metrics.slow + " slower · " + launch.id;
+  }
   const job = delivery.payload.job as { name?: string; status?: string } | undefined;
   return `[TestHistory] ${job?.name ?? delivery.event}: ${job?.status ?? delivery.event}`;
 }

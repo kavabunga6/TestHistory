@@ -18,7 +18,7 @@ import {
   uploadChunkIntact,
   uploadChunkStorageKey
 } from "./uploadChunked.js";
-import { ensureLaunchAcceptsUploads } from "./uploadCore.js";
+import { ensureLaunchAcceptsUploads } from "./uploadAdmission.js";
 import { hasExpired, retireSession } from "./uploadSessionLifecycle.js";
 import {
   isAllureCtlSession,
@@ -26,6 +26,7 @@ import {
   type SessionCommand
 } from "./uploadSessionStore.js";
 import type { ChunkEncoding } from "./uploadTypes.js";
+import { compatibilityKindFromPath, metadataError, metadataUsage } from "./uploadMetadata.js";
 
 export type ChunkRequest = {
   content: string;
@@ -49,20 +50,36 @@ function chunkedUploadError(store: AppStore, session: UploadSession): SessionCha
   if (error) return { session, error: { code: 409, body: error } };
 }
 
-export function writeChunk(store: AppStore, index: number, body: ChunkRequest): SessionCommand {
+// Another API can win this index between reservation and the actual write.
+// Only release this command's own intent before its first object PUT. Other
+// pending keys may still represent writes with a lost acknowledgement.
+function unusedReservation(session: UploadSession, key?: ArtifactStorageKey): SessionChange {
+  if (!key || !session.pendingChunkKeys?.includes(key)) return { session };
+  const pendingChunkKeys = session.pendingChunkKeys.filter((item) => item !== key);
+  const updated: UploadSession = { ...session, pendingChunkKeys };
+  if (!pendingChunkKeys.length) delete updated.pendingChunkKeys;
+  return { session: updated, reservation: "released" };
+}
+
+export function writeChunk(
+  store: AppStore,
+  index: number,
+  body: ChunkRequest,
+  binary?: Buffer
+): SessionCommand {
   const policy = defaultArtifactPolicy();
   const path = normalizeOptionalChunkedPath(body.path);
-  const bytes = decodeChunk(body.content, body.contentEncoding ?? "utf8");
+  const bytes = binary ?? decodeChunk(body.content, body.contentEncoding ?? "utf8");
   const digest = sha256(bytes);
   let reservation: ArtifactStorageKey | undefined;
 
-  return async (session) => {
+  const command: SessionCommand = async (session) => {
     const reject = (code: 400 | 409 | 413 | 503, message: string): SessionChange => ({
-      session,
+      ...unusedReservation(session, reservation),
       error: { code, body: { message } }
     });
     const error = chunkedUploadError(store, session);
-    if (error) return error;
+    if (error) return { ...error, ...unusedReservation(session, reservation) };
     if (path === false) return reject(400, "Chunk path must be a safe relative path");
     const file = resolveSessionFile(session, path);
     if (!file) return reject(400, "Chunk path does not match this upload session");
@@ -88,11 +105,19 @@ export function writeChunk(store: AppStore, index: number, body: ChunkRequest): 
       } catch {
         return reject(503, "Upload chunk storage is unavailable");
       }
-      return { session: hasExpired(session) ? retireSession(session, "expired") : session };
+      return hasExpired(session)
+        ? { session: retireSession(session, "expired") }
+        : unusedReservation(session, reservation);
     }
 
     const fileBytes = file.receivedBytes + bytes.length;
     const totalBytes = session.receivedBytes + bytes.length;
+    if (
+      file.totalBytes === undefined &&
+      compatibilityKindFromPath(file.path) !== "unsupported" &&
+      metadataUsage(session.files.values(), { file, bytes: bytes.length }) === undefined
+    )
+      return reject(413, metadataError);
     if (file.totalBytes !== undefined && fileBytes > file.totalBytes) {
       return reject(413, `Received bytes exceed declared total for ${file.path}`);
     }
@@ -142,9 +167,13 @@ export function writeChunk(store: AppStore, index: number, body: ChunkRequest): 
         );
       }
       reservation = key;
-      return { session: { ...session, pendingChunkKeys: [...pending, key] }, reservation: true };
+      return {
+        session: { ...session, pendingChunkKeys: [...pending, key] },
+        reservation: "created"
+      };
     }
 
+    reservation = undefined;
     const payload =
       recovered ?? (await persistUploadChunk(store, session, file, index, bytes, digest, key));
     const updatedFile = { ...file, chunks: new Map(file.chunks).set(index, payload) };
@@ -159,8 +188,10 @@ export function writeChunk(store: AppStore, index: number, body: ChunkRequest): 
     next.receivedChunks++;
     next.receivedBytes = totalBytes;
     next.updatedAt = new Date().toISOString();
-    return { session: next };
+    return { session: next, accepted: { path: file.path, index } };
   };
+  command.chunkWrite = true;
+  return command;
 }
 
 export function completeUpload(store: AppStore): SessionCommand {

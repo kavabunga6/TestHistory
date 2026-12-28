@@ -10,6 +10,7 @@ import {
   isSafeTextPreviewContentType,
   maxBrowserTextPreviewBytes
 } from "./uploadAttachmentPreviews.js";
+import { playableType } from "./artifactPlayback.js";
 
 type Attachment = {
   source: string;
@@ -65,12 +66,12 @@ function addAttachmentPreviewReference(
   if (artifact === undefined) return withoutUntrustedPreview(attachment);
   if (isSvgPath(artifact.path)) return withoutUntrustedPreview(attachment);
 
-  const contentType = detectArtifactContentType(
-    artifact.path,
-    attachment.type ?? artifact.contentType
-  );
+  const video = playableType(artifact);
+  const contentType =
+    video ?? detectArtifactContentType(artifact.path, attachment.type ?? artifact.contentType);
   if (contentType === undefined) return withoutUntrustedPreview(attachment);
   if (
+    !video &&
     !isSafeTextPreviewContentType(contentType) &&
     !isSafeImagePreviewContentType(artifact.path, contentType, artifact.contentType)
   ) {

@@ -1,8 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArtifactStorageKey } from "@testhistory/artifacts";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { createAppStore } from "../store.js";
 import { createFileBackedAppStore } from "../storeFilePersistence.js";
 import { toPersistentUploadSession, toUploadSession } from "../storeMappers.js";
 import { clearSessionChunks } from "./uploadChunked.js";
@@ -11,6 +12,40 @@ import { objectStoreFixture, uploadHarness } from "./uploadSessionTestHelpers.js
 afterEach(() => vi.restoreAllMocks());
 
 describe("durable upload cleanup", () => {
+  it("drains failed spool deletions, retries missing files and only removes empty session directories", async () => {
+    const { open, put, state } = await uploadHarness(createAppStore());
+    for (const foreign of [false, true]) {
+      const count = 11;
+      const id = await open({ path: "data", totalChunks: count });
+      expect(id).toMatch(/^[a-z0-9-]+$/i);
+      const root = join(".tmp", "testhistory-upload-buffer", id);
+      onTestFinished(() => rm(root, { recursive: true, force: true }));
+      for (let index = 0; index < count; index++) {
+        expect((await put(id, index, "chunk" + index)).statusCode).toBe(200);
+      }
+      const session = state(id);
+      const chunks = session.files.get("data")!.chunks;
+      const blocked = join(
+        ".tmp",
+        "testhistory-upload-buffer",
+        chunks.get(2)!.storageKey! + ".chunk"
+      );
+      const sibling = join(dirname(blocked), "unrelated");
+      if (foreign) await writeFile(sibling, "leave in place");
+      await unlink(blocked);
+      await mkdir(blocked);
+      await expect(clearSessionChunks(session, "aborted")).rejects.toThrow();
+      expect(session.cleanup?.chunksClearedAt).toBeUndefined();
+      expect(chunks.size).toBe(count);
+      await rmdir(blocked);
+      await clearSessionChunks(session, "aborted");
+      expect(chunks.size).toBe(0);
+      expect(session.cleanup?.chunksClearedAt).toBeDefined();
+      if (foreign) expect(await readFile(sibling, "utf8")).toBe("leave in place");
+      else await expect(readdir(root)).rejects.toMatchObject({ code: "ENOENT" });
+    }
+  });
+
   it.each(["readiness", "status", "launch", "close", "allure"] as const)(
     "expires and deletes stored objects through %s",
     async (operation) => {

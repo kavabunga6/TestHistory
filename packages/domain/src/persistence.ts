@@ -323,6 +323,9 @@ export type LaunchRepository = {
   save(launch: PersistentLaunch): Promise<void>;
   deleteById(id: string): Promise<LaunchDeletionCounts | void>;
   artifactCleanup?: {
+    enqueue?(cleanupId: string, storageKeys: string[]): Promise<void>;
+    pendingForLaunch?(launchId: string): Promise<boolean>;
+    lock?(cleanupId: string): Promise<boolean>;
     listIds(after: string | undefined, limit: number): Promise<string[]>;
     unreferencedKeys(launchId: string): Promise<string[] | undefined>;
     acknowledge(launchId: string): Promise<void>;
@@ -342,6 +345,11 @@ export type LaunchResultRepository = {
 };
 
 export type UploadJobRepository = {
+  /** Lightweight status view. Excludes results, session files and chunks. */
+  recentByProject?(
+    projectId: string,
+    limit: number
+  ): Promise<{ jobs: PersistentUploadJob[]; sessions: PersistentUploadSession[] }>;
   listByLaunch(
     launchId: string,
     query?: RepositoryListQuery
@@ -358,6 +366,20 @@ export type UploadJobRepository = {
   save(job: PersistentUploadJob): Promise<void>;
 };
 
+export type AcceptedUploadChunk = {
+  sessionId: string;
+  path: string;
+  index: number;
+  bytes: number;
+  sha256: string;
+  objectKey: string;
+  receivedAt: IsoDateTimeString;
+  receivedChunks: number;
+  receivedBytes: number;
+  fileChunks: number;
+  fileBytes: number;
+};
+
 export type UploadSessionRepository = {
   listByLaunch(
     launchId: string,
@@ -368,12 +390,19 @@ export type UploadSessionRepository = {
     options?: { forUpdate?: boolean }
   ): Promise<PersistentUploadSession | undefined>;
   reserveChunkKeys?(id: string, pendingChunkKeys: string[]): Promise<void>;
+  lockOpenHeader?(id: string): Promise<Omit<PersistentUploadSession, "files"> | undefined>;
+  acceptChunk?(part: AcceptedUploadChunk): Promise<void>;
   save(session: PersistentUploadSession): Promise<void>;
 };
 
 export type ArtifactRepository = {
   list(
-    query?: RepositoryListQuery & { launchId?: string; projectId?: string; kind?: string }
+    query?: RepositoryListQuery & {
+      launchId?: string;
+      projectId?: string;
+      kind?: string;
+      ids?: string[];
+    }
   ): Promise<RepositoryPage<PersistentArtifact>>;
   findById(id: string): Promise<PersistentArtifact | undefined>;
   save(artifact: PersistentArtifact): Promise<void>;
@@ -388,6 +417,14 @@ export type TestCaseRepository = {
   ): Promise<RepositoryPage<PersistentTestCase>>;
   findById(projectId: string, id: string): Promise<PersistentTestCase | undefined>;
   save(testCase: PersistentTestCase, expectedUpdatedAt?: string | null): Promise<void>;
+  // The transactional launch importer can lock and update a set of cases.
+  // An ID missing at read time remains insert-only, even if another API races.
+  listForLaunch?(
+    projectId: string,
+    ids: string[],
+    forUpdate: boolean
+  ): Promise<{ records: PersistentTestCase[]; unavailable: string[] }>;
+  saveForLaunch?(cases: PersistentTestCase[], lockedIds: ReadonlySet<string>): Promise<boolean>;
   files?: {
     replace(
       projectId: string,
@@ -400,6 +437,7 @@ export type TestCaseRepository = {
 };
 
 export type TestCaseHistoryRepository = {
+  listByTestCases?(projectId: string, ids: string[]): Promise<PersistentTestCaseHistoryVersion[]>;
   listByTestCase(
     testCaseId: string,
     query?: RepositoryListQuery
@@ -576,7 +614,11 @@ export type IntegrationDeliveryRepository = {
       kind?: IntegrationDelivery["kind"];
     }
   ): Promise<RepositoryPage<PersistentIntegrationDelivery>>;
-  findById(projectId: string, id: string): Promise<PersistentIntegrationDelivery | undefined>;
+  findById(
+    projectId: string,
+    id: string,
+    options?: { forUpdate?: boolean }
+  ): Promise<PersistentIntegrationDelivery | undefined>;
   claimDispatchable(input: {
     limit: number;
     workerId: string;
@@ -584,6 +626,7 @@ export type IntegrationDeliveryRepository = {
     leaseExpiresAt: IsoDateTimeString;
     leaseToken: string;
   }): Promise<RepositoryPage<PersistentIntegrationDelivery>>;
+  insertOnce?(delivery: PersistentIntegrationDelivery): Promise<boolean>;
   save(delivery: PersistentIntegrationDelivery): Promise<void>;
 };
 

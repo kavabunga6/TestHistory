@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AttachmentPreviewRetentionPanel } from "./AttachmentPanels.js";
 import { demoProjectSettings } from "./testSupport/projectSettingsDemo.js";
 import { ProjectSettingsReferenceScreen } from "./referenceScreens/ProjectSettingsReferenceScreen.js";
+import { RetentionTab } from "./referenceScreens/ProjectSettingsRetentionTab.js";
 import {
   apiStates,
   onlineApiState,
@@ -69,17 +70,30 @@ describe("project settings interaction contracts", () => {
 
     expect(html).toContain("Общие правила очистки");
     expect(html).toContain("Сроки по типам артефактов");
-    expect(html).toContain("Срок и отсрочка ниже записываются для новых вложений");
-    expect(html).toContain("Сервер пока не применяет сохранённые значения сжатия");
-    expect(html).toContain("Сроки по типам и статусам и лимиты размера пока не применяются");
+    expect(html).toContain("больший из двух сроков хранения");
+    expect(html).toContain("Очистку отдельно подтверждает администратор");
+    expect(html).toContain("лимиты размера приведены для справки");
     expect(html).toContain("project-settings__settings-list");
     expect(html).toContain("Скриншоты");
     expect(html).toContain("90 дней");
     expect(html).toContain('id="artifact-retention-days"');
-    expect(html).not.toContain('id="artifact-compress-text"');
-    expect(html).not.toContain('id="artifact-delete-binary"');
-    expect(html).not.toContain('aria-label="Скриншоты: пройден, дней"');
+    expect(html.match(/role="switch"/g)).toHaveLength(2);
+    expect(html.match(/type="number"/g)).toHaveLength(5);
+    expect(html).toContain('aria-label="Скриншоты, дней для успешных тестов"');
     expect(html).not.toContain("project-settings__settings-form");
+  });
+
+  it("keeps all retention settings read-only without write access", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(RetentionTab, {
+        canEdit: false,
+        settings: demoProjectSettings,
+        onSave: vi.fn()
+      })
+    );
+    expect(html).toContain("Скриншоты");
+    expect(html).toContain("14 дней");
+    expect(html).not.toMatch(/<(input|button)\b/);
   });
 });
 
@@ -486,10 +500,10 @@ describe("settings table readability contracts", () => {
     }
     expect(screenDefinitions).toContain("#case/PAY-1042");
     expect(screenDefinitions).toContain("#defects/PAY-337");
-    expect(screenDefinitions).toContain('name: "defects-list", hash: "#defects"');
+    expect(screenDefinitions).toMatch(/name: "defects-list",[^{}]*hash: "#defects"/);
     expect(screenDefinitions).toContain("#launch/L-1289/result/PAY-1042/history");
     expect(screenDefinitions).toContain("#launch/L-1289/result/PAY-1042/defects");
-    expect(screenDefinitions).toMatch(/name: "test-cases",\s*hash: "#case(?:\?list=1)?"/);
+    expect(screenDefinitions).toMatch(/name: "test-cases",[^{}]*hash: "#case(?:\?list=1)?"/);
   });
 
   it("keeps settings dialogs visually aligned with global modal rules", () => {

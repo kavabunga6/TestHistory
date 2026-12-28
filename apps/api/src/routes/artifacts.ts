@@ -1,5 +1,6 @@
 import { defaultArtifactPolicy, type ArtifactKind } from "@testhistory/artifacts";
-import type { FastifyInstance } from "fastify";
+import { maxMetadataFileBytes, maxMetadataBytes } from "../uploadCapacity.js";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { serializeArtifactDescriptor } from "./artifact-responses.js";
 import { defaultUploadFieldPolicy, type AppStore } from "../store.js";
 import { registerArtifactContentRoute } from "./artifactContentRoute.js";
@@ -7,6 +8,9 @@ import { authorizeArtifactRetentionRequest } from "./artifactRetentionAuth.js";
 import { paginate, parseArtifactListPagination } from "./artifactPreviewRetentionResponses.js";
 import { registerArtifactPreviewRetentionRoutes } from "./artifactPreviewRetentionRoutes.js";
 import { registerArtifactRetentionRoutes } from "./artifactRetentionRoutes.js";
+import { authorizeProjectMutation, authorizeProjectScope } from "./project-auth.js";
+import { readProjectSettings } from "./projectSettingsWrite.js";
+import { uploadWriteRoles } from "./uploadTypes.js";
 
 type ArtifactListQuery = {
   launchId?: string;
@@ -29,6 +33,36 @@ const artifactKinds: ArtifactKind[] = [
 ];
 
 const maxArtifactListLimit = 500;
+
+type UploadPolicyQuery = { resumableProjectId?: string; verifyAttachments?: boolean };
+
+// Scope checks here keep an underprivileged CLI from opening an empty launch. Every
+// write and read still checks the current authorization independently of this response.
+async function canPublishReport(
+  request: FastifyRequest,
+  store: AppStore,
+  projectId: string,
+  verifyAttachments: boolean
+) {
+  const saved = await readProjectSettings(store, projectId);
+  if (!saved || saved.id !== projectId) return false;
+  // Scope checks record token use. A partial grant must not update the stored token.
+  const access = saved.accessSettings;
+  const project = access
+    ? {
+        ...saved,
+        accessSettings: { ...access, apiTokens: access.apiTokens.map((token) => ({ ...token })) }
+      }
+    : saved;
+  for (const scope of ["launches:write", "uploads:write"] as const) {
+    if (authorizeProjectMutation(request, project, scope, uploadWriteRoles, "Upload denied"))
+      return false;
+  }
+  for (const scope of ["launches:read", "uploads:read", "results:read"] as const) {
+    if (authorizeProjectScope(request, project, scope)) return false;
+  }
+  return !verifyAttachments || !authorizeProjectScope(request, project, "artifacts:read");
+}
 
 export async function registerArtifactRoutes(app: FastifyInstance, store: AppStore) {
   registerArtifactContentRoute(app, store);
@@ -122,19 +156,43 @@ export async function registerArtifactRoutes(app: FastifyInstance, store: AppSto
     }
   );
 
-  app.get(
+  app.get<{ Querystring: UploadPolicyQuery }>(
     "/api/v1/artifacts/upload-policy",
     {
+      attachValidation: true,
       schema: {
-        tags: ["artifacts"]
+        tags: ["artifacts"],
+        querystring: {
+          type: "object",
+          properties: {
+            resumableProjectId: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+            verifyAttachments: { type: "boolean" }
+          }
+        }
       }
     },
-    async () => {
+    async (request, reply) => {
+      const { resumableProjectId, verifyAttachments } = request.query;
+      if (request.validationError || (verifyAttachments !== undefined && !resumableProjectId)) {
+        return reply.code(400).send({ message: "Invalid upload policy query", redacted: true });
+      }
+      if (resumableProjectId !== undefined) {
+        reply.header("Cache-Control", "private, no-store");
+        if (
+          !(await canPublishReport(request, store, resumableProjectId, verifyAttachments ?? true))
+        )
+          return reply.code(403).send({ message: "Report upload access denied", redacted: true });
+      }
       const policy = defaultArtifactPolicy();
       return {
         ...policy,
         fieldSources: defaultUploadFieldPolicy(),
         chunkedUploads: true,
+        resumableUploads: true,
+        binaryChunks: true,
+        gzipUploads: true,
+        maxMetadataFileBytes,
+        maxMetadataBytes,
         acceptedKinds: artifactKinds,
         resultFilePattern: "*-result.json",
         containerFilePattern: "*-container.json"

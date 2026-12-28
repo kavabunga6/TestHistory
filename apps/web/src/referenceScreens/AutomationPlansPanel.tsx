@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { automationText } from "../i18n/automationText.js";
 import { commonText } from "../i18n/commonText.js";
 import { useState } from "react";
@@ -67,7 +68,7 @@ export function PlansPanel({ data, creating, setCreating, onChanged }: Automatio
             <dl>
               {plan.selector.thql ? (
                 <>
-                  <dt className="automation-plan-thql-label">THQL</dt>
+                  <dt className="automation-plan-thql-label">{uiTerms.queryLanguage}</dt>
                   <dd className="automation-plan-thql-value">
                     <code>{plan.selector.thql}</code>
                   </dd>

@@ -32,6 +32,8 @@ export {
   findDuplicateArtifactChecksums,
   normalizeArtifactSourcePath,
   prepareArtifact,
+  prepareArtifactForUpload,
+  describeStoredArtifact,
   restoreArtifactPayload,
   toArtifactDescriptor
 } from "./artifactPreparation.js";
@@ -55,6 +57,7 @@ export {
 } from "./artifactKeys.js";
 export {
   chooseArtifactCompressionStrategy,
+  createCompressionMetadata,
   classifyArtifactRetentionClass,
   detectArtifactContentType,
   evaluateArtifactPreviewEligibility

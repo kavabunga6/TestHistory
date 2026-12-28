@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { statusText } from "../i18n/statusText.js";
 import { commonText } from "../i18n/commonText.js";
 import { resultText } from "../i18n/resultText.js";
@@ -132,7 +133,7 @@ export function ResultReport({
             ) : null}
             {result.allureId && result.allureId !== result.id && result.allureId !== testCaseId ? (
               <span className="launches-reference-result-allure-id" title={result.allureId}>
-                {result.allureIdSource === "historyId" ? "History ID" : "Allure ID"}:{" "}
+                {result.allureIdSource === "historyId" ? uiTerms.historyId : uiTerms.allureId}:{" "}
                 {result.allureId}
               </span>
             ) : null}

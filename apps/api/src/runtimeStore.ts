@@ -34,12 +34,9 @@ export async function createRuntimeAppStore(
   if (plan.mode === "postgres") {
     return createPostgresAppStore(resolvePostgresPersistenceConfig(env)!, env);
   }
-  const store = plan.mode === "file" ? createFileBackedAppStore(plan.filePath) : createAppStore();
-  try {
-    const artifactObjects = createS3ArtifactObjectStoreFromEnv(env);
-    return artifactObjects === undefined ? store : { ...store, artifactObjects };
-  } catch (error) {
-    await store.closePersistence?.();
-    throw error;
-  }
+  const remoteObjects = createS3ArtifactObjectStoreFromEnv(env);
+  if (plan.mode === "file") return createFileBackedAppStore(plan.filePath, { remoteObjects });
+  const store = createAppStore();
+  if (remoteObjects) store.artifactObjects = remoteObjects;
+  return store;
 }

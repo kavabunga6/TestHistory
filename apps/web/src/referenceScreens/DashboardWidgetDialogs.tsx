@@ -1,3 +1,4 @@
+import { uiExamples, uiTerms } from "../i18n/interfaceTerms.js";
 import { commonText } from "../i18n/commonText.js";
 import { dashboardText } from "../i18n/dashboardText.js";
 import { locale } from "../i18n/language.js";
@@ -310,7 +311,7 @@ function WidgetThqlForm({
                 <input
                   onChange={(event) => updateDraft({ groupBy: event.target.value })}
                   maxLength={120}
-                  placeholder="status, tag, owner, custom.Priority"
+                  placeholder={uiExamples.dashboardFields}
                   list="dashboard-group-fields"
                   type="text"
                   value={draft.groupBy}
@@ -335,7 +336,7 @@ function WidgetThqlForm({
           </div>
 
           <label className="dashboard-reference-field dashboard-reference-field--thql">
-            <span>THQL</span>
+            <span>{uiTerms.queryLanguage}</span>
             <textarea
               maxLength={2000}
               onChange={(event) => updateDraft({ thql: event.target.value })}

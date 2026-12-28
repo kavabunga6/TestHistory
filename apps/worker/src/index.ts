@@ -11,7 +11,7 @@ import { runtimeDependencies, workerJobNames } from "./workerConstants.js";
 import { createInMemoryDispatcher as createWorkerInMemoryDispatcher } from "./workerDispatcher.js";
 import { logWorkerEvent } from "./workerLogging.js";
 import { createWorkerJobHandlers } from "./workerJobHandlers.js";
-import { processApiUploadQueue } from "./workerApiUploadQueue.js";
+import { drainApiUploadQueue } from "./workerApiUploadQueue.js";
 import { isConfigured } from "./workerHealthPipeline.js";
 export {
   buildHistoryComparePermissionAuditMaterializationPlan,
@@ -237,7 +237,7 @@ export function startWorker(
             return;
           }
           uploadQueuePolling = true;
-          void processApiUploadQueue({
+          void drainApiUploadQueue({
             baseUrl: uploadQueueApiUrl,
             limit: Number(env.WORKER_UPLOAD_QUEUE_LIMIT ?? "25"),
             maxJobs: Number(env.WORKER_UPLOAD_QUEUE_MAX_JOBS ?? "25"),

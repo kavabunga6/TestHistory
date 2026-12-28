@@ -1,3 +1,4 @@
+import { storedVideoId } from "./AttachmentVideo.js";
 import { useEffect, useRef, useState } from "react";
 
 import { getBinary } from "./apiHttp.js";
@@ -8,6 +9,7 @@ const safeImageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/
 
 export function canDownloadAttachment(attachment: ResultAttachment): boolean {
   return (
+    storedVideoId(attachment) !== undefined ||
     hasUsableInlineUrl(attachment) ||
     attachment.preview?.body.type === "redacted-text" ||
     (safeImageTypes.has(mediaTypeOf(attachment)) &&

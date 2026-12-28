@@ -1,3 +1,4 @@
+import type { IssueTrackerProvider, NotificationProvider } from "@testhistory/contracts";
 import { automationText } from "./i18n/automationText.js";
 import { getJson, requestJson } from "./apiHttp.js";
 import type { ApiProjectReadModel } from "./m1WorkspaceApiTypes.js";
@@ -50,16 +51,17 @@ export type AutomationWorkspaceData = {
 export type NotificationIntegrationReadModel = {
   id: string;
   name: string;
-  provider: "generic" | "slack" | "teams" | "pachca";
+  provider: NotificationProvider;
   enabled: boolean;
   endpointUrl: string;
   events: string[];
+  stabilityOwner?: string;
   signingSecretConfigured: boolean;
 };
 export type IssueTrackerIntegrationReadModel = {
   id: string;
   name: string;
-  provider: "jira" | "youtrack" | "github" | "generic";
+  provider: IssueTrackerProvider;
   enabled: boolean;
   baseUrl: string;
   projectKey: string;
@@ -112,6 +114,7 @@ export async function createNotificationIntegration(
     provider: string;
     endpointUrl: string;
     events: string[];
+    stabilityOwner?: string;
     secretEnvVar?: string;
   }
 ) {

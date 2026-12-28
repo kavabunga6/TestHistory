@@ -1,3 +1,4 @@
+import { stabilityPolicy } from "@testhistory/contracts";
 import type {
   AllureAttachment,
   AllureStatus,
@@ -7,8 +8,8 @@ import type {
   NormalizedTestResult
 } from "@testhistory/contracts";
 
-const DURATION_REGRESSION_THRESHOLD_RATIO = 1.5;
-const DURATION_REGRESSION_MIN_DELTA_MS = 100;
+export const DURATION_REGRESSION_THRESHOLD_RATIO = stabilityPolicy.durationRatio;
+export const DURATION_REGRESSION_MIN_DELTA_MS = stabilityPolicy.durationDeltaMs;
 const FAILURE_STATUSES = new Set<AllureStatus>(["failed", "broken"]);
 
 export type Launch = {

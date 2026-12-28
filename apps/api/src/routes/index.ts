@@ -1,3 +1,5 @@
+import { registerOperationJobs } from "./operationJobs.js";
+import { registerOperations } from "./operations.js";
 import type { FastifyInstance } from "fastify";
 import type { AppStore } from "../store.js";
 import { registerAnalyticsRoutes } from "./analytics.js";
@@ -36,6 +38,8 @@ export async function registerApiRoutes(app: FastifyInstance, store: AppStore) {
   await registerAuthRoutes(app, store);
   registerAccountRoutes(app, store);
   await registerMutationAuthGuard(app, store);
+  registerOperations(app, store);
+  registerOperationJobs(app, store);
   await registerProjectRoutes(app, store);
   await registerLaunchRoutes(app, store);
   registerLaunchDurationChartRoutes(app, store);

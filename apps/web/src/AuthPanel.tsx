@@ -1,3 +1,4 @@
+import { uiTerms } from "./i18n/interfaceTerms.js";
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
 import { Eye, EyeOff, KeyRound, LogIn, UserPlus } from "lucide-react";
@@ -83,10 +84,10 @@ export function AuthPanel() {
     <section className="auth-panel auth-login" aria-labelledby="auth-login-title">
       <header className="auth-login__header">
         <span className="auth-login__mark" aria-hidden="true">
-          TH
+          {uiTerms.monogram}
         </span>
         <div>
-          <h1 id="auth-login-title">TestHistory</h1>
+          <h1 id="auth-login-title">{uiTerms.product}</h1>
           <p>{mode === "register" ? accountText.createAnAccount : accountText.signWorkspace}</p>
         </div>
       </header>

@@ -3,19 +3,21 @@ import { showComparisonMatrix, verifyComparisonMatrix } from "./ui-comparison-sc
 import { verifyLaunchErrorsScreen } from "./ui-launch-error-screen-state.mjs";
 
 export const screens = [
-  { name: "auth-login", hash: "#launch", auth: false },
+  { name: "auth-login", ready: "#auth-email", hash: "#launch", auth: false },
   {
     name: "auth-register",
+    ready: "#auth-name",
     hash: "#launch",
     auth: false,
-    interact: async (page) => {
-      await page.getByRole("tab", { name: "Регистрация" }).click();
+    interact: async (page, language = "ru") => {
+      await page.getByRole("tab", { name: language === "en" ? "Sign up" : "Регистрация" }).click();
     }
   },
-  { name: "projects", hash: "#projects" },
-  { name: "dashboard", hash: "#dashboard" },
+  { name: "projects", ready: ".projects-reference__card", hash: "#projects" },
+  { name: "dashboard", ready: ".boards-cards .board-stat strong", hash: "#dashboard" },
   {
     name: "dashboard-trend",
+    ready: ".quality-change.loss",
     hash: "#dashboard",
     verify: async (page) => {
       const points = page.locator(".quality-hitboxes a");
@@ -34,6 +36,7 @@ export const screens = [
   },
   {
     name: "dashboard-automation",
+    ready: ".coverage-row",
     hash: "#dashboard/automation",
     verify: async (page) => {
       await page.locator(".coverage-plot input").waitFor({ state: "attached" });
@@ -46,14 +49,20 @@ export const screens = [
   {
     name: "dialog-dashboard-widget-settings",
     hash: "#dashboard/automation",
-    prepare: async (page) => {
+    prepare: async (page, language = "ru") => {
       await page.locator(".coverage-cases .board-widget-settings").click();
       const dialog = page.getByRole("dialog");
       await dialog.locator("textarea").fill('priority in ["critical", "high"] and linked = false');
       await dialog.locator("select").first().selectOption("priority");
       await dialog.locator("select").last().selectOption("desc");
-      await dialog.getByRole("button", { name: "Проверить запрос" }).click();
-      await dialog.getByText("Кейсов по запросу · 5").waitFor();
+      await dialog
+        .getByRole("button", { name: language === "en" ? "Check query" : "Проверить запрос" })
+        .click();
+      await dialog
+        .getByText(
+          language === "en" ? "Test cases matching the query · 5" : "Кейсов по запросу · 5"
+        )
+        .waitFor();
       await dialog.locator(".board-edit-body").evaluate((body) => {
         body.scrollTop = 0;
       });
@@ -62,14 +71,19 @@ export const screens = [
   {
     name: "dialog-dashboard-widget-conflict",
     hash: "#dashboard/automation",
-    prepare: async (page) => {
+    prepare: async (page, language = "ru") => {
       await page.locator(".coverage-current .board-widget-settings").click();
       const dialog = page.getByRole("dialog");
       const title = "Покрытие важных кейсов";
       await dialog.locator("[data-dialog-initial-focus]").fill(title);
       await dialog.locator("textarea").fill('priority in ["critical", "high"]');
-      await dialog.getByRole("button", { name: "Сохранить", exact: true }).click();
-      await dialog.getByRole("alert").filter({ hasText: "другом устройстве" }).waitFor();
+      await dialog
+        .getByRole("button", { name: language === "en" ? "Save" : "Сохранить", exact: true })
+        .click();
+      await dialog
+        .getByRole("alert")
+        .filter({ hasText: language === "en" ? "another device" : "другом устройстве" })
+        .waitFor();
       await page
         .locator(".coverage-current h2")
         .filter({ hasText: "Покрытие критичных кейсов" })
@@ -81,6 +95,7 @@ export const screens = [
   },
   {
     name: "dashboard-failures",
+    ready: ".triage-result",
     hash: "#dashboard/failures",
     verify: async (page) => {
       await page.locator(".triage-result").first().waitFor();
@@ -93,6 +108,7 @@ export const screens = [
   },
   {
     name: "dashboard-owner-groups",
+    ready: ".dashboard-reference-table-widget.is-grouped tbody tr",
     hash: "#dashboard/widgets",
     beforeNavigate: seedDashboardOwnerWidgets,
     verify: async (page) => {
@@ -107,6 +123,7 @@ export const screens = [
   },
   {
     name: "test-cases",
+    ready: "[data-case-id=TC-1042]",
     hash: "#case",
     verify: async (page) => {
       await page.locator('[data-case-id="TC-1042"]').waitFor();
@@ -116,9 +133,10 @@ export const screens = [
       }
     }
   },
-  { name: "launches", hash: "#launch" },
+  { name: "launches", ready: ".launches-reference-list-row", hash: "#launch" },
   {
     name: "launch-detail",
+    ready: ".launches-reference-overview-legend-item.is-passed strong",
     hash: "#launch/L-1289",
     verify: async (page) => {
       await page
@@ -144,6 +162,7 @@ export const screens = [
   },
   {
     name: "launch-results",
+    ready: ".launches-reference-result-table > button:nth-of-type(25)",
     hash: "#launch/L-1289/results",
     verify: async (page) => {
       await page.locator(".launches-reference-result-table > button").first().waitFor();
@@ -160,6 +179,7 @@ export const screens = [
   },
   {
     name: "launch-result-attachment",
+    ready: ".launches-reference-attachment-body img",
     hash: "#launch/L-1289/result/API-0002/overview",
     interact: async (page) => {
       await page
@@ -197,15 +217,25 @@ export const screens = [
       if (hasOverflow) throw new Error("Attachment preview overflows the viewport");
     }
   },
-  { name: "launch-result-history", hash: "#launch/L-1289/result/PAY-1042/history" },
-  { name: "launch-result-defects", hash: "#launch/L-1289/result/PAY-1042/defects" },
+  {
+    name: "launch-result-history",
+    ready: ".launches-reference-history-table",
+    hash: "#launch/L-1289/result/PAY-1042/history"
+  },
+  {
+    name: "launch-result-defects",
+    ready: ".launches-reference-defects article",
+    hash: "#launch/L-1289/result/PAY-1042/defects"
+  },
   {
     name: "launch-errors",
+    ready: ".launches-reference-error-group",
     hash: "#launch/L-1289/errors",
     verify: verifyLaunchErrorsScreen
   },
   {
     name: "launch-charts",
+    ready: ".launches-reference-chart-page .launches-reference-chart-card",
     hash: "#launch/L-1289/charts",
     verify: async (page) => {
       await page.getByLabel("Распределение по продолжительности").waitFor();
@@ -213,10 +243,17 @@ export const screens = [
   },
   {
     name: "launch-comparison",
+    ready: ".launches-reference-comparison-row",
     hash: "#launch/L-1289/comparison",
-    interact: async (page) => {
-      await page.getByLabel("Сравнить текущий запуск с").selectOption("L-1288");
-      await page.getByRole("button", { name: "Сравнить", exact: true }).click();
+    interact: async (page, language = "ru") => {
+      await page
+        .getByLabel(
+          language === "en" ? "Compare the current launch with" : "Сравнить текущий запуск с"
+        )
+        .selectOption("L-1288");
+      await page
+        .getByRole("button", { name: language === "en" ? "Compare" : "Сравнить", exact: true })
+        .click();
     },
     verify: async (page) => {
       await page.getByRole("table", { name: "Отличия тестов между запусками" }).waitFor();
@@ -225,12 +262,14 @@ export const screens = [
   },
   {
     name: "launch-comparison-matrix",
+    ready: ".launches-reference-matrix-table",
     hash: "#launch/L-1289/comparison",
     interact: showComparisonMatrix,
     verify: verifyComparisonMatrix
   },
   {
     name: "selected-test-case",
+    ready: ".case-linked-automations button:enabled",
     hash: "#case/TC-1042/overview",
     verify: async (page) => {
       await verifyVisibleCaseTab(page, "Обзор");
@@ -251,8 +290,11 @@ export const screens = [
   {
     name: "test-case-editor",
     hash: "#case/TC-1042/overview",
-    prepare: async (page) => {
-      await page.getByRole("button", { name: "Изменить", exact: true }).first().click();
+    prepare: async (page, language = "ru") => {
+      await page
+        .getByRole("button", { name: language === "en" ? "Edit" : "Изменить", exact: true })
+        .first()
+        .click();
       await page.locator('[name="stepAction"]').first().waitFor();
       await page.evaluate(() => document.activeElement?.blur());
     },
@@ -264,10 +306,13 @@ export const screens = [
   },
   {
     name: "selected-test-case-scenario",
+    ready: ".tc-detail-reference-step-failure",
     hash: "#case/PAY-1042/overview",
-    interact: async (page) => {
+    interact: async (page, language = "ru") => {
       await page
-        .getByRole("heading", { name: "Сценарий из тестового результата" })
+        .getByRole("heading", {
+          name: language === "en" ? "Scenario from test result" : "Сценарий из тестового результата"
+        })
         .evaluate((heading) => heading.scrollIntoView({ block: "start" }));
     },
     verify: async (page) => {
@@ -282,6 +327,7 @@ export const screens = [
   },
   {
     name: "selected-test-case-history",
+    ready: ".tc-detail-reference-history-table",
     hash: "#case/PAY-1042/history",
     verify: async (page) => {
       await verifyVisibleCaseTab(page, "История результатов");
@@ -290,6 +336,7 @@ export const screens = [
   },
   {
     name: "selected-test-case-changes",
+    ready: ".case-revisions__row mark:not(:empty)",
     hash: "#case/TC-1042/changelog",
     verify: async (page) => {
       await verifyVisibleCaseTab(page, "Изменения");
@@ -298,15 +345,24 @@ export const screens = [
   },
   {
     name: "selected-test-case-defects",
+    ready: ".tc-detail-reference-defects article",
     hash: "#case/PAY-1042/defects",
     verify: (page) => verifyVisibleCaseTab(page, "Дефекты")
   },
-  { name: "test-runs", hash: "#runs", verify: verifyRunList(7) },
+  {
+    name: "test-runs",
+    ready: ".runs-list > li:nth-child(7)",
+    hash: "#runs",
+    verify: verifyRunList(7)
+  },
   {
     name: "test-run",
+    ready: ".runs-case .runs-marks",
     hash: "#runs/run-48",
-    interact: async (page) => {
-      await page.getByRole("button", { name: "Комментарий", exact: true }).click();
+    interact: async (page, language = "ru") => {
+      await page
+        .getByRole("button", { name: language === "en" ? "Comment" : "Комментарий", exact: true })
+        .click();
     },
     verify: async (page) => {
       await page.locator(".runs-case .runs-marks").first().waitFor();
@@ -316,13 +372,24 @@ export const screens = [
         throw new Error("Run requires nine cases");
     }
   },
-  { name: "test-plans", hash: "#runs/plans", verify: verifyRunList(5) },
-  { name: "milestones", hash: "#runs/milestones", verify: verifyRunList(4) },
-  { name: "defects-list", hash: "#defects" },
-  { name: "defects", hash: "#defects/PAY-337" },
-  { name: "automation", hash: "#automation" },
+  {
+    name: "test-plans",
+    ready: ".runs-list > li:nth-child(5)",
+    hash: "#runs/plans",
+    verify: verifyRunList(5)
+  },
+  {
+    name: "milestones",
+    ready: ".runs-list > li:nth-child(4)",
+    hash: "#runs/milestones",
+    verify: verifyRunList(4)
+  },
+  { name: "defects-list", ready: ".defects-reference-result-row", hash: "#defects" },
+  { name: "defects", ready: ".defects-reference-description", hash: "#defects/PAY-337" },
+  { name: "automation", ready: ".automation-empty", hash: "#automation" },
   {
     name: "automation-plans",
+    ready: ".automation-plan-card",
     hash: "#automation",
     verify: async (page) => {
       await page.getByText("Регрессия оформления заказа").waitFor();
@@ -333,9 +400,10 @@ export const screens = [
   },
   {
     name: "automation-jobs",
+    ready: ".automation-table[data-kind=jobs] .automation-table-row:not(.automation-table-head)",
     hash: "#automation",
-    interact: async (page) => {
-      await page.getByRole("tab", { name: /CI-задачи/ }).click();
+    interact: async (page, language = "ru") => {
+      await page.getByRole("tab", { name: language === "en" ? /CI jobs/ : /CI-задачи/ }).click();
     },
     verify: async (page) => {
       await page.getByText("Checkout regression #7842").waitFor();
@@ -346,9 +414,12 @@ export const screens = [
   },
   {
     name: "automation-integrations",
+    ready: ".automation-integration-card",
     hash: "#automation",
-    interact: async (page) => {
-      await page.getByRole("tab", { name: /Интеграции/ }).click();
+    interact: async (page, language = "ru") => {
+      await page
+        .getByRole("tab", { name: language === "en" ? /Integrations/ : /Интеграции/ })
+        .click();
     },
     verify: async (page) => {
       await page.getByText("QA: результаты прогонов").waitFor();
@@ -359,7 +430,7 @@ export const screens = [
         .waitFor();
     }
   },
-  { name: "analytics", hash: "#analytics" },
+  { name: "analytics", ready: ".analytics-reference-table-panel", hash: "#analytics" },
   {
     name: "dialog-dashboard-widget-delete",
     hash: "#dashboard/widgets",
@@ -370,23 +441,34 @@ export const screens = [
       await page.locator(".dashboard-reference-widget-actions button").last().click();
     }
   },
-  { name: "settings-access", hash: "#settings/access" },
+  { name: "settings-access", ready: ".project-settings__member-card", hash: "#settings/access" },
   {
     name: "settings-visibility",
+    ready: ".project-settings__policy-list",
     hash: "#settings/visibility",
     verify: async (page) => {
       await page.locator(".project-settings__policy-list").waitFor();
     }
   },
-  { name: "settings-tokens", hash: "#settings/tokens" },
-  { name: "settings-integrations", hash: "#settings/integrations" },
-  { name: "settings-retention", hash: "#settings/retention" },
-  { name: "settings-fields", hash: "#settings/fields" },
+  { name: "settings-tokens", ready: ".project-settings__table--tokens", hash: "#settings/tokens" },
+  {
+    name: "settings-integrations",
+    ready: ".project-settings__provider-row-main",
+    hash: "#settings/integrations"
+  },
+  {
+    name: "settings-retention",
+    ready: ".project-settings__table--retention input",
+    hash: "#settings/retention"
+  },
+  { name: "settings-fields", ready: ".project-settings__table--fields", hash: "#settings/fields" },
   {
     name: "dialog-role-matrix",
     hash: "#settings/access",
-    prepare: async (page) => {
-      await page.getByTitle("Показать матрицу прав").click();
+    prepare: async (page, language = "ru") => {
+      await page
+        .getByTitle(language === "en" ? "Show permissions matrix" : "Показать матрицу прав")
+        .click();
     }
   },
   {
@@ -402,38 +484,49 @@ export const screens = [
   {
     name: "dialog-integration-edit",
     hash: "#settings/integrations",
-    prepare: async (page) => {
-      await page.getByRole("button", { name: "Редактировать интеграцию Jira" }).click();
+    prepare: async (page, language = "ru") => {
+      await page
+        .getByRole("button", {
+          name: language === "en" ? "Edit integration Jira" : "Редактировать интеграцию Jira"
+        })
+        .click();
     }
   },
   {
     name: "dialog-integration-add",
     hash: "#settings/integrations",
-    prepare: async (page) => {
+    prepare: async (page, language = "ru") => {
       await page
         .locator(".project-settings__panel")
-        .filter({ hasText: "Провайдеры ссылок" })
-        .getByRole("button", { name: "Добавить" })
+        .filter({ hasText: language === "en" ? "Link providers" : "Провайдеры ссылок" })
+        .getByRole("button", { name: language === "en" ? "Add" : "Добавить" })
         .click();
     }
   },
   {
     name: "dialog-api-token",
     hash: "#settings/tokens",
-    prepare: async (page) => {
+    prepare: async (page, language = "ru") => {
       await page
         .locator(".project-settings__panel")
-        .filter({ hasText: "API токены проекта" })
-        .getByRole("button", { name: "Создать", exact: true })
+        .filter({ hasText: language === "en" ? "Project API tokens" : "API токены проекта" })
+        .getByRole("button", { name: language === "en" ? "Create" : "Создать", exact: true })
         .click();
     }
   },
-  { name: "quarantine-empty", hash: "#launch/L-1289/results?query=muted+%3D+true" },
+  {
+    name: "quarantine-empty",
+    ready: ".launches-reference-list-empty",
+    hash: "#launch/L-1289/results?query=muted+%3D+true"
+  },
   {
     name: "dialog-delete-launch",
     hash: "#launch/L-1289",
-    prepare: async (page) => {
-      await page.getByRole("button", { name: "Удалить" }).first().click();
+    prepare: async (page, language = "ru") => {
+      await page
+        .getByRole("button", { name: language === "en" ? "Delete" : "Удалить" })
+        .first()
+        .click();
     }
   }
 ];
@@ -504,4 +597,20 @@ async function verifyVisibleCaseTab(page, label) {
   ) {
     throw new Error(`Case tab ${label} is not fully visible: ${actualLabel}`);
   }
+}
+
+/** Both CI layout checks and screenshot capture must reach the actual fixture.
+ * A stalled data request must fail the check, even when the loading shell fits. */
+export async function showScreenContent(page, screen, language = "ru") {
+  await screen.interact?.(page, language);
+  await screen.prepare?.(page, language);
+  if (!screen.prepare && !screen.ready)
+    throw new Error("Missing readiness check for " + screen.name);
+  const marker = screen.prepare ? page.getByRole("dialog") : page.locator(screen.ready).first();
+  await marker.waitFor({ state: "visible", timeout: 10000 });
+  if (screen.name === "launch-result-attachment") await marker.evaluate((image) => image.decode());
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
 }

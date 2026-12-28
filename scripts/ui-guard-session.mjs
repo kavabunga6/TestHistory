@@ -189,6 +189,22 @@ function createArtifactSettings() {
       maxSizeMb: 25,
       passedDays: 14,
       quarantinedDays: 120
+    },
+    {
+      artifact: "Видео и trace",
+      failedDays: 60,
+      id: "video-trace",
+      maxSizeMb: 250,
+      passedDays: 7,
+      quarantinedDays: 120
+    },
+    {
+      artifact: "Логи и JSON",
+      failedDays: 60,
+      id: "logs-json",
+      maxSizeMb: 50,
+      passedDays: 30,
+      quarantinedDays: 120
     }
   ];
 

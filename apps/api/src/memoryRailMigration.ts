@@ -12,7 +12,7 @@ import {
 } from "./railMigrationStorage.js";
 import type { AppStore } from "./store.js";
 
-function blobKey(item: TestRailAsset): ArtifactStorageKey {
+export function railAssetKey(item: TestRailAsset): ArtifactStorageKey {
   // A crash before flushing the new metadata must not invalidate the old snapshot.
   const scope = key(item.projectId, item.id, item.digest);
   return ("testrail-archive/" +
@@ -133,7 +133,7 @@ export function createMemoryRailMigration(
       checkIdentity(value);
       const item = structuredClone(value);
       await store.artifactObjects.putObject({
-        key: blobKey(item),
+        key: railAssetKey(item),
         body: Buffer.from(bytes),
         compression: "none",
         originalBytes: bytes.byteLength,
@@ -155,7 +155,7 @@ export function createMemoryRailMigration(
     async readBlob(projectId, id) {
       const item = assets.get(key(projectId, id));
       if (item?.size === undefined) return undefined;
-      const stored = await store.artifactObjects.getObject(blobKey(item));
+      const stored = await store.artifactObjects.getObject(railAssetKey(item));
       return stored && matchesBlob(item, stored.body) ? stored.body : undefined;
     },
     async upsertSuite(item) {

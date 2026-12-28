@@ -2,8 +2,14 @@ import {
   getTestCaseIdentity,
   type Launch as DomainLaunch,
   type PersistentLaunch,
+  type SecurityAuditActor,
   type TestHistoryRepositories
 } from "@testhistory/domain";
+import {
+  planLaunchNotifications,
+  saveNotificationQueue,
+  stageLocalNotifications
+} from "../notificationPlan.js";
 import { serializeWrites } from "../serializeWrites.js";
 import {
   syncTestCasesFromLaunch,
@@ -13,14 +19,14 @@ import {
   type UploadSession
 } from "../store.js";
 import { hydrateLaunch, hydrateTestCase, toUploadJob, toUploadSession } from "../storeMappers.js";
-import { persistClosedLaunch } from "../storeTestCaseSync.js";
+import { persistClosedLaunch, readLaunchCases } from "../storeTestCaseSync.js";
 import { currentCaseForWrite } from "../testManagement/caseRecovery.js";
 import {
   buildProcessingSummary,
   collectUploadErrors,
   reconcilePendingUploads
 } from "./launchHelpers.js";
-import { loadCommittedData } from "./uploadImportCommit.js";
+import { loadCommittedData } from "./uploadRefresh.js";
 import { hasExpired, sweepUploadSessions } from "./uploadSessionLifecycle.js";
 import { isAllureCtlSession, rememberPendingJob } from "./uploadSessionStore.js";
 
@@ -39,7 +45,12 @@ function missingLaunch() {
   return Object.assign(new Error("Launch not found"), { statusCode: 404 });
 }
 
-function prepareClose(store: AppStore, current: Launch, sessionId?: string): CloseDraft {
+function prepareClose(
+  store: AppStore,
+  current: Launch,
+  sessionId?: string,
+  unavailable?: ReadonlySet<string>
+): CloseDraft {
   const launch = { ...current };
   const cases = new Map<string, TestCaseRecord>();
   const draft: CloseDraft = { launch, cases, changed: false };
@@ -91,7 +102,12 @@ function prepareClose(store: AppStore, current: Launch, sessionId?: string): Clo
   }
   launch.closePipeline.startedAt = now;
   try {
-    const count = syncTestCasesFromLaunch({ ...store, testCases: cases }, launch);
+    const count = syncTestCasesFromLaunch(
+      { ...store, testCases: cases },
+      launch,
+      undefined,
+      unavailable
+    );
     for (const [id, record] of cases) {
       if (record === store.testCases.get(id)) cases.delete(id);
     }
@@ -114,7 +130,7 @@ function prepareClose(store: AppStore, current: Launch, sessionId?: string): Clo
   return draft;
 }
 
-function publish(store: AppStore, original: Launch, draft: CloseDraft) {
+function publish(store: AppStore, original: Launch, draft: CloseDraft, actor?: SecurityAuditActor) {
   const { launch, session, cases } = draft;
   const previous = session && store.uploadSessions.get(session.id);
   const oldCases = store.flushPersistence
@@ -123,9 +139,20 @@ function publish(store: AppStore, original: Launch, draft: CloseDraft) {
   store.launches.set(launch.id, launch as DomainLaunch);
   if (session) store.uploadSessions.set(session.id, session);
   for (const [id, record] of cases) store.testCases.set(id, record);
+  let undo: (() => void) | undefined;
   try {
+    if (actor && draft.changed && store.driver !== "postgres") {
+      const planned = planLaunchNotifications(
+        store,
+        launch,
+        cases,
+        store.projects.get(launch.projectId)
+      );
+      undo = stageLocalNotifications(store, planned, actor);
+    }
     store.flushPersistence?.();
   } catch (error) {
+    undo?.();
     store.launches.set(original.id, original as DomainLaunch);
     if (previous) store.uploadSessions.set(previous.id, previous);
     for (const [id, record] of oldCases) {
@@ -156,6 +183,11 @@ async function recoverClose(
     );
   }
   if (saved.status === "closed") {
+    const currentCases = await readLaunchCases(repositories, store, launch, false);
+    if (currentCases) {
+      for (const [id, record] of currentCases.cases) if (!record.manual) cases.set(id, record);
+      return { launch, cases, changed: false } satisfies CloseDraft;
+    }
     for (const id of new Set(launch.results.map(getTestCaseIdentity))) {
       const record = await repositories.testCases.findById(launch.projectId, id);
       if (!record || record.manual) continue;
@@ -181,9 +213,15 @@ async function confirmClose(store: AppStore, draft: CloseDraft) {
   return true;
 }
 
-async function closeInPostgres(store: AppStore, launch: Launch, sessionId?: string) {
+async function closeInPostgres(
+  store: AppStore,
+  launch: Launch,
+  actor: SecurityAuditActor,
+  sessionId?: string
+) {
   let written: CloseDraft | undefined;
   let snapshot: AppStore | undefined;
+  let concurrentInsert = false;
   const before = new Map(
     [...store.uploadSessions].filter(([, session]) => session.launchId === launch.id)
   );
@@ -207,17 +245,45 @@ async function closeInPostgres(store: AppStore, launch: Launch, sessionId?: stri
       if (saved.status === "closed" || saved.status === "failed" || saved.status === "archived") {
         return { draft: await recoverClose(repositories, snapshot, launch, saved) };
       }
-      const draft = prepareClose(snapshot, launch, sessionId);
+      const locked = await readLaunchCases(repositories, snapshot, launch, true);
+      const draft = prepareClose(
+        locked ? { ...snapshot, testCases: locked.cases } : snapshot,
+        launch,
+        sessionId,
+        locked?.unavailable
+      );
       if (draft.changed || draft.session) {
-        await persistClosedLaunch(repositories, draft.launch, draft.cases, draft.session);
+        const savedCases = await persistClosedLaunch(
+          repositories,
+          draft.launch,
+          draft.cases,
+          draft.session,
+          locked?.cases
+        );
+        if (!savedCases) {
+          // The database boundary redacts transaction errors. Keep the retry
+          // decision local and roll back every earlier statement in this attempt.
+          concurrentInsert = true;
+          throw new Error("Case created during launch close");
+        }
+        if (
+          draft.changed &&
+          (draft.launch.status === "closed" || draft.launch.status === "failed")
+        ) {
+          const project = await repositories.projects.findById(launch.projectId);
+          const planned = planLaunchNotifications(snapshot, draft.launch, draft.cases, project);
+          await saveNotificationQueue(repositories, planned, actor);
+        }
         written = draft;
       }
       return { draft };
     })
     .catch(async (error: unknown) => {
+      if (concurrentInsert) return { retryCases: true };
       if (written && (await confirmClose(store, written))) return { draft: written };
       throw error;
     });
+  if ("retryCases" in outcome) return outcome;
   if (snapshot) {
     // Reconcile missing queue entries without overwriting a concurrent PUT,
     // expiration or claim that published after the database snapshot.
@@ -232,7 +298,12 @@ async function closeInPostgres(store: AppStore, launch: Launch, sessionId?: stri
   return outcome;
 }
 
-export async function closeLaunch(store: AppStore, launch: Launch, session?: UploadSession) {
+export async function closeLaunch(
+  store: AppStore,
+  launch: Launch,
+  actor: SecurityAuditActor,
+  session?: UploadSession
+) {
   return serializeWrites<CloseResult>(store.launches, [launch.id], async () => {
     if (store.launches.get(launch.id) !== launch) throw missingLaunch();
     await sweepUploadSessions(store, launch.id);
@@ -268,8 +339,9 @@ export async function closeLaunch(store: AppStore, launch: Launch, session?: Upl
             }
             const outcome =
               store.driver === "postgres"
-                ? await closeInPostgres(store, launch, session?.id)
+                ? await closeInPostgres(store, launch, actor, session?.id)
                 : { draft: prepareClose(store, launch, session?.id) };
+            if ("retryCases" in outcome) return;
             if ("refresh" in outcome && outcome.refresh) {
               launch.results = outcome.refresh.results;
               for (const artifact of outcome.refresh.artifacts)
@@ -278,7 +350,7 @@ export async function closeLaunch(store: AppStore, launch: Launch, session?: Upl
             }
             const draft: CloseDraft = outcome.draft!;
             if (draft.changed || draft.session || launch.status !== draft.launch.status) {
-              publish(store, launch, draft);
+              publish(store, launch, draft, actor);
             }
             if (draft.launch.status === "closed" || draft.launch.status === "failed") {
               return { closed: true, changed: draft.changed };

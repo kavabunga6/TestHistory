@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { automationText } from "../i18n/automationText.js";
 import { commonText } from "../i18n/commonText.js";
 import type { AutomationCoverageReadModel } from "@testhistory/contracts";
@@ -254,7 +255,7 @@ export function AutomationCoverage({ projectId, scope }: { projectId: string; sc
         </div>
         {list.thql && (
           <p className="coverage-query">
-            <b>THQL</b> <code>{list.thql}</code> {automationText.found}{" "}
+            <b>{uiTerms.queryLanguage}</b> <code>{list.thql}</code> {automationText.found}{" "}
             {loading ? "…" : formatCount(page.total)}
           </p>
         )}

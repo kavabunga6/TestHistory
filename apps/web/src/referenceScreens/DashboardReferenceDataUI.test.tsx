@@ -316,6 +316,9 @@ describe("dashboard aggregate states", () => {
     );
 
     const trend = container.querySelector(".quality-chart");
+    expect(container.querySelector(".boards-range strong")?.textContent).toBe(
+      "Запуски с результатами (2)"
+    );
     expect(trend?.textContent).toContain("Динамика проекта");
     expect(trend?.textContent).toContain("+25 п.п. к предыдущему");
     expect(trend?.querySelectorAll(".quality-hitboxes a")).toHaveLength(2);

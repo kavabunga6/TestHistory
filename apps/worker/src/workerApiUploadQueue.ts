@@ -5,6 +5,42 @@ import type {
 } from "./workerTypes.js";
 import { isRecord } from "./workerValueUtils.js";
 
+// The runtime processes sequentially. Do not start the lease of a later item
+// while an earlier job can still be writing hundreds of megabytes to storage.
+export async function drainApiUploadQueue(
+  options: ApiUploadQueueWorkerOptions
+): Promise<ApiUploadQueueWorkerResult> {
+  const count = Math.min(
+    normalizeApiUploadQueueLimit(options.limit ?? 25),
+    normalizeApiUploadQueueLimit(options.maxJobs ?? 25)
+  );
+  const result: ApiUploadQueueWorkerResult = {
+    status: "idle",
+    polledJobs: 0,
+    processedJobs: 0,
+    failedJobs: 0,
+    errors: [],
+    jobIds: []
+  };
+  for (let n = 0; n < count; n++) {
+    const item = await processApiUploadQueue({ ...options, limit: 1, maxJobs: 1 });
+    result.polledJobs += item.polledJobs;
+    result.processedJobs += item.processedJobs;
+    result.failedJobs += item.failedJobs;
+    result.jobIds.push(...item.jobIds);
+    result.errors.push(...item.errors);
+    if (item.status !== "processed") break;
+  }
+  result.status = result.failedJobs
+    ? result.processedJobs
+      ? "partial_failure"
+      : "failed"
+    : result.processedJobs
+      ? "processed"
+      : "idle";
+  return result;
+}
+
 export async function processApiUploadQueue(
   options: ApiUploadQueueWorkerOptions
 ): Promise<ApiUploadQueueWorkerResult> {
@@ -18,6 +54,7 @@ export async function processApiUploadQueue(
   try {
     const claimUrl = new URL("/api/v1/uploads/jobs/claim", baseUrl);
     const claimResponse = await fetchImpl(claimUrl, {
+      signal: AbortSignal.timeout(30000),
       method: "POST",
       headers: {
         ...headers,
@@ -30,10 +67,11 @@ export async function processApiUploadQueue(
         ...(options.leaseMs !== undefined ? { leaseMs: options.leaseMs } : {})
       })
     });
-    const queueResponse =
-      claimResponse.ok || claimResponse.status !== 404
-        ? claimResponse
-        : await fetchLegacyApiUploadQueue(fetchImpl, baseUrl, headers, requestedLimit);
+    let queueResponse = claimResponse;
+    if (!claimResponse.ok && claimResponse.status === 404) {
+      await discardResponse(claimResponse);
+      queueResponse = await fetchLegacyApiUploadQueue(fetchImpl, baseUrl, headers, requestedLimit);
+    }
     if (!queueResponse.ok) {
       const body = await safeReadText(queueResponse);
       return {
@@ -73,6 +111,7 @@ export async function processApiUploadQueue(
       const processUrl = new URL(item.processPath, baseUrl);
       try {
         const processResponse = await fetchImpl(processUrl, {
+          signal: AbortSignal.timeout(3600000),
           method: "POST",
           headers: {
             ...headers,
@@ -83,6 +122,7 @@ export async function processApiUploadQueue(
             : {})
         });
         if (processResponse.ok) {
+          await discardResponse(processResponse);
           processedJobs += 1;
           continue;
         }
@@ -148,10 +188,7 @@ function fetchLegacyApiUploadQueue(
   queueUrl.searchParams.set("source", "chunked-session");
   queueUrl.searchParams.set("limit", String(limit));
 
-  return fetchImpl(queueUrl, {
-    method: "GET",
-    headers
-  });
+  return fetchImpl(queueUrl, { signal: AbortSignal.timeout(30000), method: "GET", headers });
 }
 
 function parseApiUploadQueueItems(
@@ -186,6 +223,12 @@ function parseApiUploadQueueItems(
 
     return [{ jobId, processPath, ...(claimToken !== undefined ? { claimToken } : {}) }];
   });
+}
+
+// A successful process response may contain a large result list. Only the status is
+// needed here, and a transport error during cleanup must not replay a committed job.
+async function discardResponse(response: Partial<Pick<Response, "body">>) {
+  await response.body?.cancel().catch(() => undefined);
 }
 
 async function safeReadText(response: Pick<Response, "text">): Promise<string> {

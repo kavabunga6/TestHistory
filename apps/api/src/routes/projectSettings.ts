@@ -1,5 +1,5 @@
 import { defaultArtifactPolicy, normalizeArtifactPolicy } from "@testhistory/artifacts";
-import type { AuthTokenScope } from "@testhistory/contracts";
+import { retentionLimits, type AuthTokenScope } from "@testhistory/contracts";
 import type {
   SecurityAuditEvent,
   Project,
@@ -94,22 +94,26 @@ export function defaultProjectArtifactRetentionSettings(
   };
 }
 
+export function projectArtifactPolicy(retention?: ProjectArtifactRetentionSettings) {
+  if (!retention) return defaultArtifactPolicy();
+  return normalizeArtifactPolicy({
+    ...defaultArtifactPolicy(),
+    retentionDays: retention.attachmentRetentionDays,
+    cleanupGraceDays: retention.cleanupGraceDays,
+    compressText: retention.compressRetainedTextArtifacts
+  });
+}
+
 export function serializeProjectArtifactSettings(project: Project) {
   const effective =
     project.artifactRetention ?? defaultProjectArtifactRetentionSettings(project.createdAt);
-  const normalizedPolicy = normalizeArtifactPolicy({
-    ...defaultArtifactPolicy(),
-    retentionDays: effective.attachmentRetentionDays,
-    cleanupGraceDays: effective.cleanupGraceDays
-  });
-
   return {
     kind: "project-artifact-settings",
     projectId: project.id,
     source: project.artifactRetention === undefined ? "default" : "project",
     retention: { ...effective, version: effective.version ?? 0 },
     retentionPolicies: effective.retentionPolicies ?? defaultRetentionPolicies(),
-    effectivePolicy: normalizedPolicy,
+    effectivePolicy: projectArtifactPolicy(effective),
     cleanup: {
       dryRunEndpoint: "/api/v1/artifacts/retention/preview",
       defaultRetentionDays: 14,
@@ -446,17 +450,17 @@ export function validateArtifactSettingsPatch(body: ArtifactSettingsPatch): stri
     body.attachmentRetentionDays !== undefined &&
     (!Number.isInteger(body.attachmentRetentionDays) ||
       body.attachmentRetentionDays < 1 ||
-      body.attachmentRetentionDays > 3650)
+      body.attachmentRetentionDays > retentionLimits.maxDays)
   ) {
-    return "attachmentRetentionDays must be an integer between 1 and 3650";
+    return `attachmentRetentionDays must be an integer between 1 and ${retentionLimits.maxDays}`;
   }
   if (
     body.cleanupGraceDays !== undefined &&
     (!Number.isInteger(body.cleanupGraceDays) ||
       body.cleanupGraceDays < 0 ||
-      body.cleanupGraceDays > 365)
+      body.cleanupGraceDays > retentionLimits.maxGraceDays)
   ) {
-    return "cleanupGraceDays must be an integer between 0 and 365";
+    return `cleanupGraceDays must be an integer between 0 and ${retentionLimits.maxGraceDays}`;
   }
   if (body.retentionPolicies !== undefined) {
     if (!Array.isArray(body.retentionPolicies)) {
@@ -471,8 +475,8 @@ export function validateArtifactSettingsPatch(body: ArtifactSettingsPatch): stri
         ["failedDays", policy.failedDays],
         ["quarantinedDays", policy.quarantinedDays]
       ] as const) {
-        if (!Number.isInteger(value) || value < 0 || value > 3650) {
-          return `retention policy ${field} must be an integer between 0 and 3650`;
+        if (!Number.isInteger(value) || value < 0 || value > retentionLimits.maxDays) {
+          return `retention policy ${field} must be an integer between 0 and ${retentionLimits.maxDays}`;
         }
       }
       if (

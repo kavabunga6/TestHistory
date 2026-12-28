@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { readBinaryPart } from "./uploadTransport.js";
+import { replaySession, uploadIdentity } from "./uploadReplay.js";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
 import type { FastifyInstance } from "fastify";
 import type { AppStore, UploadSession, UploadSessionFile } from "../store.js";
 
-import { ensureLaunchAcceptsUploads } from "./uploadCore.js";
+import { ensureLaunchAcceptsUploads } from "./uploadAdmission.js";
 import {
   buildJobIngestionStatus,
   buildSessionIngestionStatus,
@@ -12,6 +13,7 @@ import {
 } from "./uploadSerialization.js";
 import { completeUpload, writeChunk, type ChunkRequest } from "./uploadChunkCommands.js";
 import { resolveUploadAccess, runRequestedUploadSession } from "./uploadSessionAccess.js";
+import { refreshCommittedUpload } from "./uploadRefresh.js";
 import { findUploadJob, insertUploadSession } from "./uploadSessionStore.js";
 import {
   normalizeChunkedUploadFiles,
@@ -102,6 +104,12 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
       }
     },
     async (request, reply) => {
+      if (
+        store.driver === "postgres" &&
+        (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(request.params.launchId) ||
+          !(await refreshCommittedUpload(store, request.params.launchId, false)))
+      )
+        return reply.code(404).send({ message: "Launch not found" });
       const access = resolveUploadAccess(store, request, request.params.launchId, "write");
       if (!access.launch) return reply.code(access.code).send(access.body);
       const { launch } = access;
@@ -131,8 +139,11 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
           }
         ])
       );
+      const key = request.headers["idempotency-key"];
+      const id = uploadIdentity("session", launch.id, key);
+      if (!id) return reply.code(400).send({ message: "Invalid idempotency key" });
       const session: UploadSession = {
-        id: randomUUID(),
+        id,
         launchId: launch.id,
         path: files.length === 1 ? files[0]!.path : "__parallel__",
         status: "open",
@@ -149,7 +160,12 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
           Date.parse(now) + policy.uploadSessionTtlMinutes * 60 * 1000
         ).toISOString()
       };
-      if (!(await insertUploadSession(store, session))) {
+      if (!(await insertUploadSession(store, session, key !== undefined))) {
+        if (key !== undefined) {
+          const previous = await replaySession(store, session);
+          if (previous) return reply.send(serializeUploadSession(previous));
+          return reply.code(409).send({ message: "Conflicting session request" });
+        }
         return reply.code(409).send({ message: "Launch no longer accepts uploads" });
       }
 
@@ -160,6 +176,7 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
   app.put<{
     Params: { uploadId: string; index: string };
     Body: ChunkRequest;
+    Querystring: { compact?: string };
   }>(
     "/api/v1/uploads/:uploadId/chunks/:index",
     {
@@ -189,7 +206,7 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
       const change = await runRequestedUploadSession(
         store,
         request,
-        writeChunk(store, Number(request.params.index), request.body)
+        writeChunk(store, Number(request.params.index), request.body, readBinaryPart(request))
       );
       if ("code" in change) return reply.code(change.code).send(change.body);
       const { session, error } = change;
@@ -200,11 +217,17 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
           session: serializeUploadSession(session)
         });
       }
+      if (request.query.compact === "true")
+        return {
+          id: session.id,
+          receivedBytes: session.receivedBytes,
+          receivedChunks: session.receivedChunks
+        };
       return serializeUploadSession(session);
     }
   );
 
-  app.get<{ Params: { uploadId: string } }>(
+  app.get<{ Params: { uploadId: string }; Querystring: { includeParts?: string } }>(
     "/api/v1/uploads/:uploadId/session",
     {
       schema: {
@@ -219,7 +242,19 @@ export async function registerUploadChunkedRoutes(app: FastifyInstance, store: A
     async (request, reply) => {
       const change = await runRequestedUploadSession(store, request);
       if ("code" in change) return reply.code(change.code).send(change.body);
-      return serializeUploadSession(change.session);
+      const response = serializeUploadSession(change.session);
+      if (request.query.includeParts !== "true") return response;
+      return {
+        ...response,
+        parts: [...change.session.files.values()].flatMap((file) =>
+          [...file.chunks].map(([index, chunk]) => ({
+            path: file.path,
+            index,
+            bytes: chunk.bytes,
+            sha256: chunk.sha256
+          }))
+        )
+      };
     }
   );
 

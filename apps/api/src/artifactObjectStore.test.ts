@@ -16,6 +16,34 @@ afterEach(async () => {
 });
 
 describe("file artifact object store", () => {
+  it("reports deleted and missing keys in input order across retries and repeated keys", async () => {
+    const root = await mkdtemp(join(tmpdir(), "testhistory-delete-"));
+    temporaryRoots.push(root);
+    const store = createFileArtifactObjectStore(root);
+    const keys = Array.from(
+      { length: 24 },
+      (_, n) => ("launch/attachment/file-" + n) as ArtifactStorageKey
+    );
+    const present = keys.filter((_, n) => n % 3 !== 0);
+    for (const key of present) {
+      const body = Buffer.from(key);
+      await store.putObject({
+        key,
+        body,
+        sha256: createHash("sha256").update(body).digest("hex"),
+        originalBytes: body.length,
+        storedBytes: body.length,
+        compression: "none"
+      });
+    }
+    const input = [...keys, ...present];
+    expect(await store.deleteObjects(input)).toEqual({
+      deleted: present,
+      missing: [...keys.filter((_, n) => n % 3 === 0), ...present]
+    });
+    expect(await store.deleteObjects(input)).toEqual({ deleted: [], missing: input });
+  });
+
   it("persists, reads and deletes artifact bytes by opaque storage key", async () => {
     const temporaryRoot = await mkdtemp(join(tmpdir(), "testhistory-artifacts-"));
     temporaryRoots.push(temporaryRoot);

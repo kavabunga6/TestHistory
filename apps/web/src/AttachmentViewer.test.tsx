@@ -166,6 +166,37 @@ describe("AttachmentViewer", () => {
     expect(dialog?.querySelector("video")?.getAttribute("src")).toContain("data:video/mp4");
   });
 
+  it("plays stored video with a scoped grant and never loads the entire movie as a blob", async () => {
+    const id = "a".repeat(64);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ expiresInSeconds: 900 })));
+    vi.stubGlobal("fetch", fetchMock);
+    renderViewerButton({
+      mediaType: "video/mp4",
+      name: "Recording",
+      preview: {
+        ...storedImage().preview!,
+        artifactId: id,
+        contentType: "video/mp4",
+        body: { type: "metadata-only" },
+        support: "unsupported",
+        status: "metadata-only",
+        reason: "unsupported-binary",
+        kind: "none",
+        flavor: "unsupported-binary",
+        previewBytes: 0
+      }
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    await openAttachment();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const path = "/api/v1/artifacts/" + id + "/playback";
+    expect(fetchMock).toHaveBeenCalledWith(
+      path,
+      expect.objectContaining({ method: "POST", credentials: "same-origin" })
+    );
+    expect(document.querySelector("video")?.getAttribute("src")).toBe(path);
+  });
+
   it("opens redacted text attachments in a modal text viewer", async () => {
     renderViewerButton({
       mediaType: "text/plain",

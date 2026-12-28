@@ -152,6 +152,15 @@ export function registerArtifactRetentionRoutes(app: FastifyInstance, store: App
       }
 
       const dryRun = request.body?.dryRun ?? true;
+      // Durable deployments must confirm the reviewed list and recover its bytes before removal.
+      // Keep dry-run API compatibility and the self-contained in-memory simulation.
+      if (!dryRun && store.driver !== "memory") {
+        return reply.code(409).send({
+          error: "RetentionConfirmationRequired",
+          preview: "/api/v1/operations/retention/preview",
+          redacted: true
+        });
+      }
       const artifacts = Array.from(store.artifacts.values()).filter((artifact) => {
         if (projectId === undefined) {
           return true;

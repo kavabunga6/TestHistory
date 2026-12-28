@@ -151,6 +151,11 @@ export function createInMemoryRepositories(
       }
       return { items: deliveries };
     },
+    async insertOnce(delivery) {
+      if (store.integrationDeliveries.has(delivery.id)) return false;
+      store.integrationDeliveries.set(delivery.id, delivery);
+      return true;
+    },
     async save(delivery) {
       store.integrationDeliveries.set(delivery.id, delivery);
     }

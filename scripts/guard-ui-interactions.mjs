@@ -115,6 +115,28 @@ try {
   await page.getByRole("button", { name: "Отмена" }).click();
 
   await page.getByRole("button", { name: "Хранение" }).click();
+  const grace = page.getByLabel("Отсрочка очистки, дней");
+  const screenshots = page.getByLabel("Скриншоты, дней для успешных тестов");
+  for (const [field, invalid] of [
+    [grace, "366"],
+    [grace, ""],
+    [screenshots, "1.5"],
+    [screenshots, "-1"],
+    [screenshots, "3651"]
+  ]) {
+    await field.fill(invalid);
+    assert(
+      await field.evaluate((input) => !input.validity.valid),
+      "Out-of-range retention accepted"
+    );
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    assert(savedArtifactPayloads.length === 0, "Invalid values must never reach the API");
+  }
+  await grace.fill("0");
+  await screenshots.fill("90");
+  const flags = page.locator(".project-settings__retention [role=switch]");
+  await flags.nth(0).click();
+  await flags.nth(1).click();
   await page.getByLabel("Хранить вложения, дней").fill("21");
   await Promise.all([
     page.waitForResponse(
@@ -124,9 +146,17 @@ try {
   ]);
   assert(
     savedArtifactPayloads.at(-1)?.attachmentRetentionDays === 21 &&
+      savedArtifactPayloads.at(-1)?.cleanupGraceDays === 0 &&
+      savedArtifactPayloads.at(-1)?.compressRetainedTextArtifacts === false &&
+      savedArtifactPayloads.at(-1)?.deleteBinaryArtifactsAfterRetention === false &&
+      savedArtifactPayloads.at(-1)?.retentionPolicies?.[0]?.passedDays === 90 &&
+      savedArtifactPayloads.at(-1)?.retentionPolicies?.[0]?.quarantinedDays === 120 &&
+      savedArtifactPayloads.at(-1)?.retentionPolicies?.[1]?.passedDays === 180 &&
       savedArtifactPayloads.at(-1)?.expectedVersion === 4,
-    "Artifact retention form should persist numeric edits"
+    "Artifact retention should persist all edits and preserve reference and custom values"
   );
+  await page.locator(".project-settings__retention button[type=submit]:disabled").waitFor();
+  assert((await screenshots.inputValue()) === "90", "Saved project settings did not persist");
 
   const inaccessibleControls = await page.evaluate(() =>
     Array.from(document.querySelectorAll("button, [role='button'], [role='switch']")).flatMap(

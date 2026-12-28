@@ -345,6 +345,14 @@ export function findActiveDefectMuteForResult(
 
 async function appendDefectMuteEvents(store: AppStore, events: DefectMuteAuditEvent[]) {
   await store.transaction(async (repositories) => {
+    // Serialize quarantine changes with the final retention recheck.
+    if (store.driver === "postgres") {
+      const ids = new Set(events.map((event) => event.projectId));
+      for (const id of [...ids].sort()) {
+        if (!id || !(await repositories.projects.findById(id, true)))
+          throw new Error("Missing quarantine project");
+      }
+    }
     for (const event of events) {
       await repositories.defectMuteAudit.append({
         ...event,

@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { commonText } from "../i18n/commonText.js";
 import { qualityText } from "../i18n/qualityText.js";
 import { useEffect, useState } from "react";
@@ -43,9 +44,7 @@ export function ProjectQuality({ projectId }: { projectId: string }) {
           <Layers aria-hidden size={17} />
           {last && first ? (
             <>
-              <strong>
-                {qualityText.launchesWithResultsCount} {launches.length}
-              </strong>
+              <strong>{qualityText.launchesWithResultsCount(formatCount(launches.length))}</strong>
               <span>
                 {formatTrendDate(first.createdAt)}
                 {last.id !== first.id ? " – " + formatTrendDate(last.createdAt) : ""}
@@ -379,7 +378,7 @@ function LaunchQueue({ config, notice, slice: { launches } }: QualityView) {
             )}
             {showDuration && (
               <span className="quality-duration">
-                p95 · {formatted(pointValue(point, "duration"), "duration")}
+                {uiTerms.p95} · {formatted(pointValue(point, "duration"), "duration")}
               </span>
             )}
             {issues ? (
@@ -388,7 +387,7 @@ function LaunchQueue({ config, notice, slice: { launches } }: QualityView) {
                 href={qualityLaunchHref(point.id, config.thql, true)}
                 aria-label={qualityText.viewFailures + " " + point.name}
               >
-                {qualityText.failureCount} {issues}
+                {qualityText.failureCount(formatCount(issues))}
                 <ArrowUpRight size={14} aria-hidden />
               </a>
             ) : (

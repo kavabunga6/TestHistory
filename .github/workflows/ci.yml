@@ -66,6 +66,19 @@ jobs:
   check:
     name: Build and test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: testhistory_recovery_test
+          POSTGRES_PASSWORD: local_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -93,6 +106,33 @@ jobs:
 
       - name: Check
         run: npm run check
+
+      - name: Verify PostgreSQL recovery and upload query counts
+        timeout-minutes: 5
+        env:
+          TESTHISTORY_TEST_POSTGRES_URL: postgresql://postgres:local_fixture@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/testhistory_recovery_test
+        run: |
+          npm run test:recovery:postgres
+          npm run perf:postgres
+
+      - name: Check S3 multipart, byte ranges and isolated recovery
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MINIO_ROOT_USER="drill-$(openssl rand -hex 6)"
+          export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          image=$(docker compose -f docker-compose.yml config --images minio)
+          storage=$(docker run --rm -d -p 127.0.0.1::9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD "$image" server /data)
+          trap 'docker stop "$storage" >/dev/null' EXIT
+          export TESTHISTORY_TEST_S3_ENDPOINT="http://$(docker port "$storage" 9000/tcp)"
+          export TESTHISTORY_TEST_S3_ACCESS="$MINIO_ROOT_USER"
+          export TESTHISTORY_TEST_S3_SECRET="$MINIO_ROOT_PASSWORD"
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 "$TESTHISTORY_TEST_S3_ENDPOINT/minio/health/ready"
+          npm run test:recovery:s3
+
+      - name: Verify streamed uploads and download checksums over HTTP
+        run: npm run perf:attachments -- --cycles=1
 
   security-audit:
     name: Security audit
@@ -263,7 +303,7 @@ jobs:
         run: npm run guard:ui-design
 
       - name: Button overflow guard
-        run: npm run guard:button-overflow
+        run: npm run guard:button-overflow -- --matrix
 
       - name: Tab layout across viewport and font sizes
         run: npm run guard:tab-layout
@@ -271,11 +311,41 @@ jobs:
       - name: Copy buttons, dialogs and pagination across viewport and font sizes
         run: npm run guard:ui-controls
 
+      - name: Workspace tables, controls and cards across desktop sizes
+        run: npm run guard:workspace-layout
+
+      - name: Operations, access and edge states at desktop widths in RU and EN
+        id: desktop_states
+        env:
+          TESTHISTORY_UI_STATE_OUTPUT: ui-state-evidence
+        run: npm run guard:operations-layout
+
+      - name: Upload additional UI states (best effort)
+        if: ${{ !cancelled() && steps.desktop_states.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-state-evidence
+          path: ui-state-evidence/*.png
+          if-no-files-found: error
+          retention-days: 1
+
       - name: UI interaction guard
-        run: npm run guard:ui-interactions
+        run: npm run guard:ui-interactions:built
+
+      - name: Build API for native video smoke
+        run: npm run build -w @testhistory/artifacts && npm run build -w @testhistory/allure-parser && npm run build -w @testhistory/domain && npm run build -w @testhistory/api
+
+      - name: Video playback, seeking and access revocation
+        timeout-minutes: 3
+        run: npm run smoke:video
+
+      - name: Check backup, restore and selective cleanup from the web app
+        timeout-minutes: 3
+        run: npm run smoke:operations
 
       - name: Capture UI screenshots
-        run: npm run screenshots:capture
+        run: npm run screenshots:capture:built
 
       - name: Upload screenshot artifact (best effort)
         continue-on-error: true
@@ -349,13 +419,33 @@ jobs:
         run: npm ci
 
       - name: Capture load soak evidence
-        run: npm run load:soak -- --results="${{ inputs.load_soak_results }}" --uploaders="${{ inputs.load_soak_uploaders }}" --batch-size="${{ inputs.load_soak_batch_size }}"
+        env:
+          RESULTS: ${{ inputs.load_soak_results }}
+          UPLOADERS: ${{ inputs.load_soak_uploaders }}
+          BATCH: ${{ inputs.load_soak_batch_size }}
+        run: npm run load:soak -- --results="$RESULTS" --uploaders="$UPLOADERS" --batch-size="$BATCH" --chunks-in-flight=8
+
+      - name: Profile large attachments in an isolated container
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build -w @testhistory/worker
+          scratch=$(mktemp -d)
+          docker run --rm --network none --read-only --memory=2g --cpus=2 \
+            --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,size=128m \
+            -v "$PWD:/workspace:ro" -v "$scratch:/workspace/.tmp:rw" -w /workspace \
+            node:24-bookworm-slim node --expose-gc scripts/profile-attachments.mjs --matrix --cycles=2 \
+            | tee .tmp/performance/attachments.ndjson
 
       - name: Upload load soak artifact
         uses: actions/upload-artifact@v4
         with:
           name: load-soak-evidence
-          path: .tmp/performance/load-soak-evidence.json
+          path: |
+            .tmp/performance/load-soak-evidence.json
+            .tmp/performance/attachments.ndjson
+          include-hidden-files: true
           if-no-files-found: error
 
   quality-gate-smoke:

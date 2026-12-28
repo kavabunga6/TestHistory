@@ -1,5 +1,5 @@
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { AppStore } from "../store.js";
 import { mcpTools } from "./mcp.js";
 
@@ -20,7 +20,21 @@ const healthResponseSchema = {
   }
 } as const;
 
+export function persistenceUnavailable(reply: FastifyReply) {
+  return reply.code(503).send({
+    error: "PersistenceUnavailable",
+    message: "Persistent storage is temporarily unavailable",
+    redacted: true
+  });
+}
+
 export async function registerSystemRoutes(app: FastifyInstance, store: AppStore) {
+  if (store.driver === "file") {
+    app.addHook("onRequest", async (request, reply) => {
+      if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return;
+      if (!(await store.health()).writable) return persistenceUnavailable(reply);
+    });
+  }
   app.get(
     "/health",
     {

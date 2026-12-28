@@ -9,7 +9,8 @@ export function expectScreenshotEvidence(docs, workflows, screenshotScript, scre
     "bytes: stats.size",
     'dialog: typeof screen.prepare === "function"',
     "launchChromiumWithFallback",
-    'import { screens } from "./ui-screenshot-screens.mjs"'
+    'import { screens, showScreenContent } from "./ui-screenshot-screens.mjs"',
+    "await showScreenContent(page, screen)"
   ]) {
     if (!screenshotScript.includes(snippet)) {
       throw new Error(`scripts/capture-ui-screenshots.mjs is missing evidence snippet: ${snippet}`);

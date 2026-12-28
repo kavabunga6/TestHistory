@@ -1,6 +1,7 @@
 import { message, text } from "./language.js";
 
 export const attachmentsText = {
+  playVideo: text("Воспроизвести видео", "Play video"),
   sizeUnknown: text("размер неизвестен", "size unknown"),
   gb: message("{0} ГБ", "{0} GB"),
   accessDryRunScheduleDenied: text(

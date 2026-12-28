@@ -192,6 +192,11 @@ docs
 - [API documentation](docs/api.md): Swagger/OpenAPI entry points, auth, scopes, and route groups.
 - [Integration guide](docs/integrations.md): Jira/external links, issue creation, notifications, CI webhooks, OIDC, SCIM, and provider extension examples.
 - [Kubernetes deployment](docs/kubernetes-deployment.md): validate, deploy, status, migration, and undeploy commands.
+- [Development plan and measured bottlenecks (RU)](docs/development-roadmap.md)
+- [Encrypted backups and recovery drills](docs/backup-recovery.md)
+- [Resumable CLI uploads and Jenkins step](docs/cli.md#recovery-and-read-checks)
+- [Background jobs, server metrics and storage](docs/operations.md#operations-in-the-application)
+- [Offline file backup and recovery](docs/operations.md#offline-backup-of-a-single-file-store)
 - [Operations runbook](docs/operations.md): persistence boundaries, migrations, backup/restore,
   production evidence, canary, and rollback rules.
 - [Release evidence](docs/release-evidence.md): PR-ready links for CI, screenshots, local stack, K8s, API docs, and load/soak.

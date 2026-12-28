@@ -25,41 +25,6 @@ const visibleAttrs = new Set([
   "body",
   "text"
 ]);
-// Product names, protocol terms, examples and units that have no translation.
-const invariants = new Set([
-  "Aa",
-  "SHA-256",
-  "TH",
-  "TestHistory",
-  "px",
-  "com.testhistory.CheckoutFlowTest",
-  "E2E",
-  "THQL",
-  "Webhook",
-  "Slack",
-  "Teams",
-  "Jira",
-  "YouTrack",
-  "GitHub",
-  "HTTP API",
-  "TestRail",
-  "UTC",
-  "ID",
-  "Allure ID",
-  "p95",
-  "OIDC",
-  "SCIM 2.0",
-  "Cloud",
-  "Server",
-  "qa-lead",
-  "PAY-337",
-  "QA-1289",
-  "TESTHISTORY_WEBHOOK_SECRET",
-  "TESTHISTORY_JIRA_TOKEN",
-  "gitlab",
-  "status, tag, owner, custom.Priority",
-  'status in ["failed", "broken"]'
-]);
 
 function tokens(value) {
   return (value.match(/\{\w+\}/g) ?? []).sort().join(" ");
@@ -92,6 +57,34 @@ function checkCatalogEntry(node, report) {
   }
 }
 
+// Follow values rendered by JSX, leaving condition operands and protocol identifiers alone.
+function isDisplayedValue(node) {
+  let value = node;
+  for (;;) {
+    const parent = value.parent;
+    if (
+      ts.isParenthesizedExpression(parent) ||
+      (ts.isConditionalExpression(parent) && parent.condition !== value) ||
+      (ts.isBinaryExpression(parent) &&
+        parent.right === value &&
+        [
+          ts.SyntaxKind.AmpersandAmpersandToken,
+          ts.SyntaxKind.BarBarToken,
+          ts.SyntaxKind.QuestionQuestionToken
+        ].includes(parent.operatorToken.kind))
+    ) {
+      value = parent;
+      continue;
+    }
+    const container = ts.isJsxExpression(parent) ? parent.parent : parent;
+    return (
+      ts.isJsxElement(container) ||
+      ts.isJsxFragment(container) ||
+      (ts.isJsxAttribute(container) && visibleAttrs.has(container.name.getText()))
+    );
+  }
+}
+
 function inspectSource(file, source, report, record) {
   const asCatalog = catalog.exec(file)?.[1];
   function visit(node) {
@@ -114,15 +107,7 @@ function inspectSource(file, source, report, record) {
         ts.isTemplateTail(node)
       ) {
         const label = node.text.trim();
-        const attr =
-          ts.isJsxAttribute(node.parent) && visibleAttrs.has(node.parent.name.getText(source));
-        if (
-          /[а-яё]/i.test(label) ||
-          ((jsx || attr) &&
-            /\p{L}/u.test(label) &&
-            !invariants.has(label.replace(/^[· ]+|[·: ]+$/g, "")) &&
-            !/^https:\/\/\S+\.example\//.test(label))
-        ) {
+        if (/[а-яё]/i.test(label) || (/\p{L}/u.test(label) && isDisplayedValue(node))) {
           report(node, "move UI text to a translation catalog");
         }
         if (label === "ru-RU" || label === "en-US") report(node, "use the document locale");

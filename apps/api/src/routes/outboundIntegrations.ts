@@ -1,5 +1,12 @@
 import crypto from "node:crypto";
 import {
+  integrationEnvNamePattern,
+  issueTrackerProviders,
+  notificationEvents,
+  notificationProviders,
+  stabilityOwnerMaxLength
+} from "@testhistory/contracts";
+import {
   createSecurityAuditEvent,
   type OutboundIntegrationEvent,
   type ProjectIssueTrackerIntegration,
@@ -27,6 +34,7 @@ type NotificationBody = {
   provider: ProjectNotificationIntegration["provider"];
   endpointUrl: string;
   events: OutboundIntegrationEvent[];
+  stabilityOwner?: string;
   secretEnvVar?: string;
 };
 type IssueTrackerBody = {
@@ -78,7 +86,13 @@ export async function registerOutboundIntegrationRoutes(app: FastifyInstance, st
           };
         }
         const now = new Date().toISOString();
+        const stabilityOwner = request.body.stabilityOwner?.trim();
+        if (request.body.events.includes("test-stability.regression") && !stabilityOwner)
+          return { status: 400, body: { error: "owner_required" } };
         const integration: ProjectNotificationIntegration = {
+          ...(stabilityOwner && request.body.events.includes("test-stability.regression")
+            ? { stabilityOwner }
+            : {}),
           id: crypto.randomUUID(),
           name: request.body.name.trim(),
           provider: request.body.provider,
@@ -447,7 +461,7 @@ function validateIssueTrackerProjectKey(input: IssueTrackerBody): string | undef
   return undefined;
 }
 
-const envName = { type: "string", pattern: "^[A-Z][A-Z0-9_]{2,127}$" } as const;
+const envName = { type: "string", pattern: "^" + integrationEnvNamePattern + "$" } as const;
 const projectParams = {
   type: "object",
   required: ["projectId"],
@@ -462,27 +476,25 @@ const integrationItemParams = {
     integrationId: { type: "string", minLength: 1 }
   }
 } as const;
-const eventValues = [
-  "automation-job.succeeded",
-  "automation-job.failed",
-  "automation-job.canceled",
-  "launch.closed",
-  "launch.failed",
-  "quality-gate.failed"
-] as const;
 const notificationBodySchema = {
   type: "object",
   additionalProperties: false,
   required: ["name", "provider", "endpointUrl", "events"],
   properties: {
     name: { type: "string", minLength: 1, maxLength: 200 },
-    provider: { type: "string", enum: ["generic", "slack", "teams", "pachca"] },
+    provider: { type: "string", enum: notificationProviders },
     endpointUrl: { type: "string", minLength: 1, maxLength: 2000 },
     events: {
       type: "array",
       minItems: 1,
       uniqueItems: true,
-      items: { type: "string", enum: eventValues }
+      items: { type: "string", enum: notificationEvents }
+    },
+    stabilityOwner: {
+      type: "string",
+      minLength: 1,
+      maxLength: stabilityOwnerMaxLength,
+      pattern: "^[^\\u0000-\\u001f\\u007f]+$"
     },
     secretEnvVar: envName
   }
@@ -493,7 +505,7 @@ const issueTrackerBodySchema = {
   required: ["name", "provider", "baseUrl", "projectKey", "credentialEnvVar"],
   properties: {
     name: { type: "string", minLength: 1, maxLength: 200 },
-    provider: { type: "string", enum: ["jira", "youtrack", "github", "generic"] },
+    provider: { type: "string", enum: issueTrackerProviders },
     baseUrl: { type: "string", minLength: 1, maxLength: 2000 },
     projectKey: { type: "string", minLength: 1, maxLength: 300 },
     credentialEnvVar: envName

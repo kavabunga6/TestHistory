@@ -14,32 +14,42 @@ export function cleanupLaunchArtifacts(store: AppStore, id: string) {
       if (store.launches.has(id) && (!queue || !(await reconcileDeletedLaunch(store, id)))) {
         return false;
       }
-      const saved = queue
-        ? ((await queue.unreferencedKeys(id)) as ArtifactStorageKey[] | undefined)
-        : pending.get(id);
-      if (!saved) return true;
-      const keys = new Set(saved);
-      if (!queue) {
-        for (const artifact of store.artifacts.values()) keys.delete(artifact.storageKey);
-      }
-      if (keys.size) {
-        const { deleted, missing } = await store.artifactObjects.deleteObjects([...keys]);
-        for (const key of deleted) keys.delete(key);
-        for (const key of missing) keys.delete(key);
-        if (keys.size) return false;
-      }
-      if (queue) {
-        await queue.acknowledge(id);
-      } else {
-        pending.delete(id);
-        try {
-          store.flushPersistence?.();
-        } catch {
-          pending.set(id, saved);
-          return false;
+      async function drain(current: typeof queue) {
+        const saved = current
+          ? ((await current.unreferencedKeys(id)) as ArtifactStorageKey[] | undefined)
+          : pending.get(id);
+        if (!saved) return true;
+        const keys = new Set(saved);
+        if (!current) {
+          for (const artifact of store.artifacts.values()) keys.delete(artifact.storageKey);
         }
+        if (keys.size) {
+          const { deleted, missing } = await store.artifactObjects.deleteObjects([...keys]);
+          for (const key of deleted) keys.delete(key);
+          for (const key of missing) keys.delete(key);
+          if (keys.size) return false;
+        }
+        if (current) {
+          await current.acknowledge(id);
+        } else {
+          pending.delete(id);
+          try {
+            store.flushPersistence?.();
+          } catch {
+            pending.set(id, saved);
+            return false;
+          }
+        }
+        return true;
       }
-      return true;
+      if (!queue?.lock) return await drain(queue);
+      // Only one API may delete a batch. Keep it visible to launch replays until
+      // the provider acknowledges all keys and this transaction commits.
+      return await store.transaction(async (repositories) => {
+        const held = repositories.launches.artifactCleanup;
+        if (!held?.lock) return false;
+        return (await held.lock(id)) ? drain(held) : true;
+      });
     } catch {
       return false;
     }

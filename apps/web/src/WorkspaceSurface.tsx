@@ -38,10 +38,13 @@ type WorkspaceSurfaceProps = {
   launchRouteTab?: string | undefined;
   launchRouteResultId?: string | undefined;
   launchRouteResultTab?: string | undefined;
-  currentUser?: Pick<CurrentUser, "id" | "name" | "email"> | undefined;
+  currentUser?:
+    (Pick<CurrentUser, "id" | "name" | "email"> & Partial<Pick<CurrentUser, "role">>) | undefined;
   mode: WorkspaceMode;
   projectSelection?: ProjectSelection | undefined;
   settingsRouteTab?: string | undefined;
+  operationsTab?: "server" | "storage" | undefined;
+  analyticsTab?: "stability" | undefined;
   selectedId: string;
   listPageIndex?: number | undefined;
   listPageSize?: number | undefined;
@@ -105,6 +108,8 @@ export function WorkspaceSurface({
   mode,
   projectSelection,
   settingsRouteTab,
+  operationsTab,
+  analyticsTab,
   selectedId,
   listPageIndex,
   listPageSize,
@@ -156,6 +161,7 @@ export function WorkspaceSurface({
 }: WorkspaceSurfaceProps) {
   const {
     JobsWorkspace,
+    OperationsScreen,
     AnalyticsReferenceScreen,
     DashboardReferenceScreen,
     DefectsReferenceScreen,
@@ -411,8 +417,17 @@ export function WorkspaceSurface({
                 />
               ) : mode === "automation" ? (
                 <AutomationReferenceScreen projectId={projectSelection?.selectedProjectId} />
+              ) : mode === "operations" ? (
+                <OperationsScreen
+                  key={currentUserId}
+                  projectId={projectSelection?.selectedProjectId ?? workspace.projectId}
+                  projects={projectSelection?.projects}
+                  admin={currentUser?.role === "admin"}
+                  tab={operationsTab}
+                />
               ) : mode === "analytics" ? (
                 <AnalyticsReferenceScreen
+                  tab={analyticsTab}
                   projectId={
                     projectSelection?.selectedProjectId ??
                     workspace.projectId ??

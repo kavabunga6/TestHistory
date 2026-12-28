@@ -5,7 +5,7 @@ import { launchChromiumWithFallback } from "./playwright-browser.mjs";
 import { startPreviewServer, stopPreviewServer } from "./preview-server.mjs";
 import { createEmptyUiApiResponse, createUiFixtureSession } from "./ui-api-fixtures.mjs";
 import { storedScreenshotArtifactId, storedScreenshotImage } from "./ui-api-fixture-evidence.mjs";
-import { screens } from "./ui-screenshot-screens.mjs";
+import { screens, showScreenContent } from "./ui-screenshot-screens.mjs";
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const finalDir = path.join(workspace, "docs/screenshots/final");
@@ -93,15 +93,7 @@ try {
     await page.goto(`${baseUrl}/?screen=${encodeURIComponent(screen.name)}${screen.hash}`, {
       waitUntil: "domcontentloaded"
     });
-    await page.waitForTimeout(750);
-    if (typeof screen.interact === "function") {
-      await screen.interact(page);
-      await page.waitForTimeout(350);
-    }
-    if (typeof screen.prepare === "function") {
-      await screen.prepare(page);
-      await page.waitForTimeout(350);
-    }
+    await showScreenContent(page, screen);
     if (typeof screen.verify === "function") {
       await screen.verify(page);
     }

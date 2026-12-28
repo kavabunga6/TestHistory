@@ -466,3 +466,68 @@ describe("committing upload imports", () => {
     }
   });
 });
+
+it("renews slow imports and rejects a late writer after the claim passed to a new worker", async () => {
+  for (const reassign of [false, true]) {
+    const { app, queue, store, db, id } = await fixture();
+    const { jobId } = await queue(batch("long"));
+    const claim = async (workerId: string) =>
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/v1/uploads/jobs/claim",
+          payload: { workerId, leaseMs: 1000 }
+        })
+      ).json().items;
+    const run = (claimToken: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/v1/uploads/" + jobId + "/process",
+        payload: { claimToken }
+      });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const token = (await claim("first"))[0].claim.token as string;
+      const read = store.artifactObjects.getObject;
+      const entered = gate(),
+        resume = gate();
+      vi.spyOn(store.artifactObjects, "getObject").mockImplementationOnce(async (...args) => {
+        entered.open();
+        await resume.wait;
+        return read(...args);
+      });
+      const inFlight = run(token).then((reply) => reply.statusCode);
+      await entered.wait;
+      let other: string | undefined;
+      try {
+        for (let i = 0; i < 5; i++) {
+          await vi.advanceTimersByTimeAsync(500);
+          expect(await claim("competing")).toHaveLength(0);
+          expect(Date.parse(db.uploadJobs.get(jobId)!.lease!.expiresAt)).toBeGreaterThan(
+            Date.now()
+          );
+        }
+        if (reassign) {
+          vi.setSystemTime(Date.now() + 2000);
+          other = (await claim("second"))[0].claim.token;
+          await vi.advanceTimersByTimeAsync(400);
+          expect(db.uploadJobs.get(jobId)!.lease!.claimToken).toBe(other);
+        }
+      } finally {
+        resume.open();
+      }
+      expect(await inFlight).toBe(reassign ? 409 : 200);
+      if (other) {
+        expect(db.launches.get(id)?.results).toHaveLength(0);
+        expect((await run(token)).statusCode).toBe(409);
+        expect((await run(other)).statusCode).toBe(200);
+      }
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(db.uploadJobs.get(jobId)?.status).toBe("completed");
+      expect(db.uploadJobs.get(jobId)?.lease).toBeUndefined();
+      expect(db.launches.get(id)?.results).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+});

@@ -1,3 +1,4 @@
+import { storedVideoId } from "../AttachmentVideo.js";
 import { attachmentsText } from "../i18n/attachmentsText.js";
 import { commonText } from "../i18n/commonText.js";
 import { LaunchAttachmentRetention } from "./LaunchAttachmentRetention.js";
@@ -159,6 +160,7 @@ function hasInlinePreview(attachment: ResultAttachment): boolean {
   const mediaType = attachment.mediaType.toLowerCase();
   return (
     canPreviewImage(attachment) ||
+    storedVideoId(attachment) !== undefined ||
     (mediaType.startsWith("video/") && attachment.previewUrl !== undefined) ||
     attachment.preview?.body.type === "redacted-text"
   );

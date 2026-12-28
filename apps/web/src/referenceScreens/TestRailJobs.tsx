@@ -75,7 +75,11 @@ export function useTestRailJobs(base: string) {
           if (signal.aborted) return;
           if (!Array.isArray(rows)) throw new Error("Missing jobs");
           setItems(rows);
-          const selected = rows.find((item) => item.status === "running") ?? rows[0];
+          const requested = new URLSearchParams(window.location.hash.split("?")[1]).get("railJob");
+          const selected =
+            requested && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requested)
+              ? { id: requested }
+              : (rows.find((item) => item.status === "running") ?? rows[0]);
           setJob(undefined);
           setError(false);
           if (!selected) return;

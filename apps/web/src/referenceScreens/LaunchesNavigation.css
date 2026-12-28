@@ -1,7 +1,12 @@
 .launches-reference-crumbs-nav .launches-reference-crumbs-launch,
 .launches-reference-crumbs-nav .launches-reference-crumbs-launch-link {
   min-width: 0;
-  max-width: min(420px, 42vw);
+  max-width: min(max(420px, 18em), 42vw);
+}
+
+.launches-reference-crumbs-nav .launches-reference-crumbs-launch,
+.launches-reference-crumbs-launch-link > span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -32,6 +37,8 @@
 }
 
 .launches-reference-crumbs-nav .launches-reference-crumbs-current {
+  flex: none;
+  max-width: 50%;
   min-width: 0;
   overflow: hidden;
   color: #334155;
@@ -41,20 +48,16 @@
 
 @media (min-width: 761px) and (max-width: 1150px) {
   .launches-reference-crumbs .launches-reference-heading-row {
-    display: contents;
-  }
-
-  .launches-reference-page .launches-reference-crumbs {
+    display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-
-  .launches-reference-crumbs .launches-reference-status-tools {
-    grid-column: 2;
-    grid-row: 1;
+    gap: 6px 12px;
   }
 
   .launches-reference-crumbs .launches-reference-heading {
+    display: contents;
+  }
+
+  .launches-reference-crumbs .launches-reference-heading-title {
     grid-column: 1 / -1;
   }
 }

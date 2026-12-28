@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { commonText } from "../i18n/commonText.js";
 import { launchCommonText } from "../i18n/launchCommonText.js";
 import { launchText } from "../i18n/launchText.js";
@@ -210,7 +211,9 @@ export function LaunchListView({
                         </span>
                       </span>
                     ) : null}
-                    <small className="launches-reference-list-id">ID {launch.id}</small>
+                    <small className="launches-reference-list-id">
+                      {uiTerms.id} {launch.id}
+                    </small>
                   </span>
                 </button>
 

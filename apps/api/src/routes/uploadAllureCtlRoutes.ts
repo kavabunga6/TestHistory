@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { type AppStore, type Launch } from "../store.js";
-import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
 import { openUpload } from "./uploadOpen.js";
 import { closeLaunch } from "./launchClose.js";
 
-import { importFiles, ensureLaunchAcceptsUploads } from "./uploadCore.js";
+import { importFiles } from "./uploadCore.js";
+import { ensureLaunchAcceptsUploads } from "./uploadAdmission.js";
 import { serializeUploadJob } from "./uploadSerialization.js";
 import { isAllureCtlSession } from "./uploadSessionStore.js";
 import {
@@ -62,7 +62,10 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
 
       const access = resolveAllureCtlAccess(store, request, launch, "launch");
       if (!access.project) return reply.code(access.code).send(access.body);
-      const closeResult = await closeLaunch(store, launch);
+      const closeResult = await closeLaunch(store, launch, {
+        type: "service",
+        serviceId: "allurectl"
+      });
       if (closeResult.closed === false) {
         return reply.code(409).send({
           message: closeResult.message,
@@ -70,11 +73,6 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
           closePipeline: launch.closePipeline
         });
       }
-      if (closeResult.changed)
-        await enqueueLaunchNotifications(store, launch, {
-          type: "service",
-          serviceId: "allurectl"
-        });
       return allureCtlLaunchResponse(launch, request.headers.host);
     }
   );
@@ -169,7 +167,12 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
       if (session.status !== "open" && session.status !== "completed") {
         return reply.code(409).send({ message: `Upload session is ${session.status}` });
       }
-      const closeResult = await closeLaunch(store, launch, session);
+      const closeResult = await closeLaunch(
+        store,
+        launch,
+        { type: "service", serviceId: "allurectl" },
+        session
+      );
       const current = store.uploadSessions.get(session.id);
       const closed =
         current?.launchId === launch.id && isAllureCtlSession(current) ? current : session;
@@ -180,11 +183,6 @@ export async function registerUploadAllureCtlRoutes(app: FastifyInstance, store:
           closePipeline: launch.closePipeline
         });
       }
-      if (closeResult.changed)
-        await enqueueLaunchNotifications(store, launch, {
-          type: "service",
-          serviceId: "allurectl"
-        });
       return allureCtlSessionResponse(closed, launch, request.headers.host);
     }
   );

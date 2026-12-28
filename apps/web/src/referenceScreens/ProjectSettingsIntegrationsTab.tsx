@@ -1,3 +1,4 @@
+import { uiExamples } from "../i18n/interfaceTerms.js";
 import { commonText } from "../i18n/commonText.js";
 import { integrationsText } from "../i18n/integrationsText.js";
 import { Link2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -316,12 +317,13 @@ function ProviderDialog({
           <input
             required
             {...fieldProps("template")}
-            placeholder="https://tracker.example/browse/{value}"
+            placeholder={uiExamples.issueUrl}
             value={getProviderLinkTemplate(provider)}
             onChange={(event) => onChange(patchProviderLinkTemplate(event.target.value))}
           />
           <small>
-            {integrationsText.enterFullUrl} {"{value}"} {integrationsText.placeIssueId}
+            {integrationsText.enterFullUrl} {uiExamples.issuePlaceholder}{" "}
+            {integrationsText.placeIssueId}
           </small>
           {fieldError("template")}
         </label>

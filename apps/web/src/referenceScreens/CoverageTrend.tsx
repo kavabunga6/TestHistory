@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { commonText } from "../i18n/commonText.js";
 import { locale } from "../i18n/language.js";
 import { qualityText } from "../i18n/qualityText.js";
@@ -192,7 +193,9 @@ export function CoverageTrend({
         </div>
       )}
       <footer className="quality-focus">
-        <span>{day(point, true)} · UTC</span>
+        <span>
+          {day(point, true)} · {uiTerms.utc}
+        </span>
         <span>{describe(point)}</span>
         <strong>{formatted(pointRate, "rate")}</strong>
       </footer>

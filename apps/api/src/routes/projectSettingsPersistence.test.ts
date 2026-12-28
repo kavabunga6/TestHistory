@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { withBlockedSnapshot } from "../testSupport/snapshotWriteFailure.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSecurityAuditEvent } from "@testhistory/domain";
@@ -32,7 +33,6 @@ it("keeps acknowledged sections and audit entries together on disk after each ge
   const directory = mkdtempSync(join(tmpdir(), "settings-durability-"));
   const file = join(directory, "settings.json");
   const probe = join(directory, "restart.json");
-  const tempFile = `${file}.${process.pid}.tmp`;
   const store = createFileBackedAppStore(file, { autosaveMs: 60_000 });
   const app = Fastify();
   try {
@@ -58,14 +58,14 @@ it("keeps acknowledged sections and audit entries together on disk after each ge
           : { cleanupGraceDays };
       const previous = store.projects.get(project.id);
       // Force a real snapshot write error without changing the last good file.
-      if (mode === "fail") mkdirSync(tempFile);
-      const response = await app.inject({
-        method: "PATCH",
-        url: base + section,
-        headers,
-        payload: { expectedVersion, ...patch }
-      });
-      if (mode === "fail") rmdirSync(tempFile);
+      const send = () =>
+        app.inject({
+          method: "PATCH",
+          url: base + section,
+          headers,
+          payload: { expectedVersion, ...patch }
+        });
+      const response = mode === "fail" ? await withBlockedSnapshot(file, send) : await send();
       expect(response.statusCode, "step " + step).toBe(
         mode === "save" ? 200 : mode === "stale" ? 409 : 500
       );

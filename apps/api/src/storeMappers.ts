@@ -1,4 +1,8 @@
-import type { ArtifactDescriptor } from "@testhistory/artifacts";
+import {
+  createCompressionMetadata,
+  toArtifactDescriptor,
+  type ArtifactDescriptor
+} from "@testhistory/artifacts";
 import { emptyJobSummary } from "./launchSummary.js";
 import type {
   Launch as DomainLaunch,
@@ -287,6 +291,16 @@ function toUploadSessionCleanup(
   };
 }
 
+export function hydrateArtifact(row: PersistentArtifact): ArtifactDescriptor {
+  const descriptor = toArtifactDescriptor(row as unknown as ArtifactDescriptor);
+  descriptor.compressionMetadata = createCompressionMetadata(
+    descriptor.compression,
+    descriptor.originalBytes,
+    descriptor.storedBytes
+  );
+  return descriptor;
+}
+
 export function toPersistentArtifact(artifact: ArtifactDescriptor): PersistentArtifact {
   return {
     id: artifact.id,
@@ -408,6 +422,16 @@ export function hydrateLaunch(persistent: Omit<PersistentLaunch, "resultCount">)
   return launch;
 }
 
+export function hydrateCaseHistory(version: PersistentTestCaseHistoryVersion) {
+  return {
+    launchId: version.launchId,
+    resultUuid: version.resultUuid,
+    status: version.status,
+    seenAt: version.seenAt,
+    ...(version.historyId !== undefined ? { historyId: version.historyId } : {})
+  };
+}
+
 export function hydrateTestCase(
   testCase: PersistentTestCase,
   history: PersistentTestCaseHistoryVersion[]
@@ -436,13 +460,7 @@ export function hydrateTestCase(
     issues: testCase.issues,
     testKeys: testCase.testKeys,
     relations: testCase.relations,
-    historyVersions: history.map((version) => ({
-      launchId: version.launchId,
-      resultUuid: version.resultUuid,
-      status: version.status,
-      seenAt: version.seenAt,
-      ...(version.historyId !== undefined ? { historyId: version.historyId } : {})
-    })),
+    historyVersions: history.map(hydrateCaseHistory),
     createdAt: testCase.createdAt,
     updatedAt: testCase.updatedAt,
     ...(testCase.allureId !== undefined ? { allureId: testCase.allureId } : {}),

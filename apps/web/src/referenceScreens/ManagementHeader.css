@@ -28,6 +28,18 @@
   align-content: start;
 }
 
+/* Keep the same reading width when switching tabs on a wide desktop. */
+.management-page:is(
+  .operations-screen,
+  .stability-screen,
+  .analytics-reference-screen,
+  .project-settings
+) {
+  width: 100%;
+  max-width: calc(max(1360px, 76em) + 2 * var(--management-gutter));
+  margin-inline: auto;
+}
+
 .management-header {
   min-width: 0;
   display: flex;

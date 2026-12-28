@@ -13,7 +13,13 @@ import { fileURLToPath } from "node:url";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const sourceDirectory = realpathSync(dirname(scriptPath));
-const sourceNames = ["testhistory-cli-input.mjs", "testhistory-cli.mjs"];
+export const sourceNames = [
+  "testhistory-cli-input.mjs",
+  "testhistory-cli-checkpoint.mjs",
+  "testhistory-cli-resume.mjs",
+  "testhistory-cli-verify.mjs",
+  "testhistory-cli.mjs"
+];
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 export function buildStandalone(outputDirectory = join(sourceDirectory, "dist")) {
   const imports = new Map();
@@ -21,7 +27,7 @@ export function buildStandalone(outputDirectory = join(sourceDirectory, "dist"))
     const bytes = readFileSync(join(sourceDirectory, name));
     let code = bytes.toString("utf8").replace(/^#![^\n]*\n/, "");
     code = code.replace(
-      /(?:import|export)\s*\{[^}]*\}\s*from\s*"\.\/testhistory-cli-input\.mjs";\s*/g,
+      /(?:import|export)\s*\{[^}]*\}\s*from\s*"\.\/testhistory-cli-(?:input|checkpoint|resume|verify)\.mjs";\s*/g,
       ""
     );
     code = code.replace(

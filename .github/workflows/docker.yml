@@ -55,6 +55,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
+          load: ${{ matrix.image == 'testhistory-web' && !startsWith(github.ref, 'refs/tags/v') }}
           push: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
           tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
           build-args: |
@@ -63,3 +64,16 @@ jobs:
             npm_token=${{ secrets.TESTHISTORY_NPM_TOKEN }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Verify the web proxy with a full upload chunk
+        if: matrix.image == 'testhistory-web' && !startsWith(github.ref, 'refs/tags/v')
+        timeout-minutes: 3
+        env:
+          WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/testhistory-web:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          web=$(docker run --rm -d --network none --read-only \
+            --tmpfs /etc/nginx/conf.d --tmpfs /var/cache/nginx --tmpfs /run \
+            -e TESTHISTORY_API_UPSTREAM=http://127.0.0.1:8080 "$WEB_IMAGE")
+          trap 'docker stop "$web" >/dev/null' EXIT
+          docker run --rm -i --network "container:$web" node:24-alpine node --input-type=module < scripts/smoke-web-proxy.mjs

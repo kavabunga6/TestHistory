@@ -196,8 +196,12 @@
 }
 .boards-controls label select {
   padding-inline-start: 36px;
-  max-width: 235px;
+  max-width: max(235px, 13em);
   min-width: 0;
+  text-overflow: ellipsis;
+}
+.boards-controls > select {
+  max-width: max(320px, 12em);
 }
 .dashboard-reference-frame .board-refresh {
   flex: none;
@@ -207,6 +211,16 @@
   padding: 0;
   border: 1px solid #d8e1ef;
   background: white;
+}
+.dashboard-reference-frame .boards-controls {
+  --filter-height: max(38px, 1.3em + 16px);
+}
+.boards-controls select,
+.boards-controls .board-refresh {
+  height: var(--filter-height);
+}
+.boards-controls .board-refresh {
+  width: var(--filter-height);
 }
 .board-refresh:hover,
 .dashboard-reference-launch-picker select:hover,
@@ -330,6 +344,14 @@
   min-height: 30px;
   font-size: 13px;
   padding: 5px 9px;
+}
+.quality-chart .boards-switch {
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.quality-chart .boards-switch button {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .quality-plot {
   flex: 1;
@@ -696,7 +718,7 @@
     grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
   }
 }
-@container (max-width: 900px) {
+@container (max-width: 900px) or (width < 55em) {
   .boards-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

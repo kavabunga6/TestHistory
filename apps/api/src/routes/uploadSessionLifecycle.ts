@@ -53,10 +53,12 @@ export async function runUploadSession(
       return command(session, job);
     };
 
+    if (command?.chunkWrite) apply.chunkWrite = true;
     let change = await changeUploadSession(store, id, apply, authorize);
     // The intent is durable before the object write. Check the latest state
     // again after reacquiring the row, including TTL, totals and duplicates.
-    if (change?.reservation) change = await changeUploadSession(store, id, apply, authorize);
+    if (change?.reservation === "created")
+      change = await changeUploadSession(store, id, apply, authorize);
     const session = change?.session;
     if (!session?.cleanup || session.cleanup.chunksClearedAt) return change;
 

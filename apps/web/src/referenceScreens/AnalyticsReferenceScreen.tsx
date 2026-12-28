@@ -1,3 +1,4 @@
+import { AnalyticsTabs, StabilityScreen } from "../operations/StabilityScreen.js";
 import { analyticsText } from "../i18n/analyticsText.js";
 import { commonText } from "../i18n/commonText.js";
 import { AlertTriangle, ArrowUpRight, BarChart3, Clock3, RefreshCw } from "lucide-react";
@@ -25,10 +26,17 @@ type AnalyticsReferenceScreenProps = {
 };
 
 export function AnalyticsReferenceScreen({
-  projectId,
-  results,
-  onOpenResult
-}: AnalyticsReferenceScreenProps) {
+  tab,
+  ...props
+}: AnalyticsReferenceScreenProps & { tab?: "stability" | undefined }) {
+  return tab === "stability" ? (
+    <StabilityScreen projectId={props.projectId} />
+  ) : (
+    <AnalyticsOverview {...props} />
+  );
+}
+
+function AnalyticsOverview({ projectId, results, onOpenResult }: AnalyticsReferenceScreenProps) {
   const [query, setQuery] = useState("");
   const localModel = useMemo(() => buildAnalyticsModel(results, query), [query, results]);
   const projectResults = useProjectAnalyticsResults(projectId, query);
@@ -127,6 +135,7 @@ export function AnalyticsReferenceScreen({
           <ArrowUpRight aria-hidden="true" size={16} />
         </a>
       </ManagementHeader>
+      <AnalyticsTabs active="overview" />
 
       {!serverReady ? (
         <div

@@ -1,0 +1,106 @@
+.project-settings__retention {
+  --retention-control: max(104px, calc(60px + 3em));
+  font-variant-numeric: tabular-nums;
+}
+.project-settings__retention-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding: var(--management-padding);
+}
+.project-settings__retention-group {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--project-line);
+  border-radius: 12px;
+  background: var(--project-surface-soft);
+  padding: 16px;
+}
+.project-settings__retention h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--project-ink);
+  line-height: 1.35;
+}
+.project-settings__retention h3 svg,
+.project-settings__table--retention strong svg {
+  flex: none;
+  color: var(--project-accent);
+}
+.project-settings__settings-list {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.project-settings__settings-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--retention-control);
+  align-items: center;
+  gap: 12px;
+  min-height: calc(36px + var(--th-font-body-delta));
+  color: #33445c;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.project-settings__settings-list-row > .project-settings__switch {
+  width: 100%;
+  min-height: calc(36px + var(--th-font-body-delta));
+}
+.project-settings__settings-list-row > .project-settings__badge {
+  justify-self: start;
+}
+.project-settings__retention input[type="number"] {
+  width: min(100%, var(--retention-control));
+  font-variant-numeric: tabular-nums;
+  background: var(--project-surface);
+}
+.project-settings__retention-note {
+  margin: 0;
+  color: var(--management-muted);
+  line-height: 1.5;
+}
+.project-settings__retention-group .project-settings__retention-note {
+  border-top: 1px solid var(--project-line);
+  padding-top: 10px;
+}
+.project-settings__retention-types {
+  display: grid;
+  gap: 6px;
+  padding: 4px var(--management-padding) 14px;
+}
+.project-settings__table--retention {
+  border-top: 1px solid var(--project-line);
+}
+.project-settings__table--retention .project-settings__table-row > strong[role="cell"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.project-settings__table--retention .project-settings__table-row > strong[role="cell"]::before {
+  content: none;
+}
+.project-settings__table--retention strong svg {
+  color: var(--management-muted);
+}
+@container settings-panel (width > max(940px, 68em)) {
+  .project-settings__table--retention
+    :is(.project-settings__table-head, .project-settings__table-row) {
+    grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) minmax(0, 0.75fr);
+    padding-inline: var(--management-padding);
+  }
+}
+@container settings-panel (width < max(900px, 64em)) {
+  .project-settings__retention-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-settings__settings-list-row {
+    grid-template-columns: minmax(0, 28em) var(--retention-control);
+  }
+}

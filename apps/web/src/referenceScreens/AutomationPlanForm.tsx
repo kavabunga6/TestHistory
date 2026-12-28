@@ -1,3 +1,4 @@
+import { uiExamples, uiTerms } from "../i18n/interfaceTerms.js";
 import { automationText } from "../i18n/automationText.js";
 import { commonText } from "../i18n/commonText.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -81,19 +82,19 @@ export function AutomationPlanForm({
       </label>
       <label>
         {commonText.status}
-        <select defaultValue={plan?.status ?? "active"} name="status">
+        <select className="th-select" defaultValue={plan?.status ?? "active"} name="status">
           <option value="active">{commonText.enabled}</option>
           <option value="disabled">{automationText.disabled}</option>
           {plan !== undefined ? <option value="archived">{commonText.archive}</option> : null}
         </select>
       </label>
       <label className="automation-form-wide">
-        THQL
+        {uiTerms.queryLanguage}
         <input
           defaultValue={plan?.selector.thql ?? ""}
           maxLength={4000}
           name="thql"
-          placeholder={'tag = "smoke"'}
+          placeholder={uiExamples.tagQuery}
         />
       </label>
       <label>

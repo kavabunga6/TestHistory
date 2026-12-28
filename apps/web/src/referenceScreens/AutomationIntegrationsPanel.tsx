@@ -1,3 +1,10 @@
+import { integrationEnvNamePattern, issueTrackerProviders } from "@testhistory/contracts";
+import {
+  deliveryEventLabels,
+  integrationExamples,
+  issueTrackerLabels,
+  notificationProviderLabels
+} from "../i18n/integrationLabels.js";
 import { automationText } from "../i18n/automationText.js";
 import { commonText } from "../i18n/commonText.js";
 import { locale } from "../i18n/language.js";
@@ -6,41 +13,13 @@ import { CopyButton } from "../CopyButton.js";
 import { BellRing, Bug, ExternalLink } from "lucide-react";
 import {
   createIssueTrackerIntegration,
-  createNotificationIntegration,
   setOutboundIntegrationEnabled,
   type AutomationWorkspaceData
 } from "../automationApi.js";
 import { toUserErrorMessage } from "../userFacingErrors.js";
 import { AutomationFormError, EmptyAutomation, StatusChip } from "./AutomationPanel.js";
 import { useAutomationFormSubmit } from "./useAutomationFormSubmit.js";
-
-const deliveryEventLabels: Record<string, string> = {
-  "automation-job.succeeded": automationText.ciJobSucceeded,
-  "automation-job.failed": automationText.ciJobFailed,
-  "automation-job.canceled": automationText.ciJobCanceled,
-  "issue.create": automationText.createIssueInTracker,
-  "launch.closed": automationText.launchClosed,
-  "launch.failed": automationText.launchFailed,
-  "quality-gate.failed": automationText.qualityGateFailed
-};
-const notificationEvents = [
-  "automation-job.failed",
-  "automation-job.succeeded",
-  "automation-job.canceled",
-  "launch.closed",
-  "launch.failed",
-  "quality-gate.failed"
-] as const;
-
-const notificationProviderLabels: Record<
-  AutomationWorkspaceData["notifications"][number]["provider"],
-  string
-> = {
-  generic: "Webhook",
-  slack: "Slack",
-  teams: "Teams",
-  pachca: automationText.pachca
-};
+import { NotificationIntegrationForm } from "./NotificationIntegrationForm.js";
 
 function integrationAddressLabel(value: string): string {
   try {
@@ -180,6 +159,11 @@ export function IntegrationsPanel({
                   ? automationText.configured
                   : automationText.notConfigured}
               </p>
+              {item.stabilityOwner && (
+                <p>
+                  {automationText.stabilityOwner} · {item.stabilityOwner}
+                </p>
+              )}
               <IntegrationActions
                 item={item}
                 address={item.endpointUrl}
@@ -208,7 +192,7 @@ export function IntegrationsPanel({
                 <StatusChip status={item.enabled ? "active" : "disabled"} />
               </div>
               <p>
-                {item.provider} · {item.projectKey} {automationText.token}{" "}
+                {issueTrackerLabels[item.provider]} · {item.projectKey} {automationText.token}{" "}
                 {item.credentialConfigured
                   ? automationText.configuredLowercase
                   : automationText.notConfiguredLowercase}
@@ -290,115 +274,6 @@ export function IntegrationsPanel({
   );
 }
 
-function NotificationIntegrationForm({
-  projectId,
-  onCancel,
-  onCreated
-}: {
-  projectId: string;
-  onCancel: () => void;
-  onCreated: () => Promise<void>;
-}) {
-  const { busy, error, submit } = useAutomationFormSubmit();
-  const [selectedEvents, setSelectedEvents] = useState<string[]>([
-    "automation-job.failed",
-    "automation-job.succeeded"
-  ]);
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (selectedEvents.length === 0) return;
-    const form = new FormData(event.currentTarget);
-    const secretEnvVar = String(form.get("secretEnvVar") ?? "").trim();
-    await submit(async () => {
-      await createNotificationIntegration(projectId, {
-        name: String(form.get("name")),
-        provider: String(form.get("provider")),
-        endpointUrl: String(form.get("endpointUrl")),
-        events: selectedEvents,
-        ...(secretEnvVar ? { secretEnvVar } : {})
-      });
-      await onCreated();
-      onCancel();
-    });
-  };
-  return (
-    <form
-      aria-busy={busy}
-      className="automation-form"
-      onSubmit={(event) => void handleSubmit(event)}
-    >
-      <label>
-        {commonText.title}
-        <input name="name" required />
-      </label>
-      <label>
-        {commonText.type}
-        <select name="provider">
-          <option value="generic">Webhook</option>
-          <option value="slack">Slack</option>
-          <option value="teams">Teams</option>
-          <option value="pachca">{automationText.pachca}</option>
-        </select>
-      </label>
-      <label className="automation-form-wide">
-        {automationText.httpsUrl}
-        <input name="endpointUrl" type="url" required />
-      </label>
-      <label>
-        {automationText.signingSecretEnvironmentVariable}
-        <input
-          name="secretEnvVar"
-          pattern="[A-Z][A-Z0-9_]{2,127}"
-          placeholder="TESTHISTORY_WEBHOOK_SECRET"
-        />
-      </label>
-      <fieldset
-        aria-describedby={selectedEvents.length === 0 ? "automation-events-hint" : undefined}
-        className="automation-events automation-form-wide"
-      >
-        <legend>{automationText.notificationEvents}</legend>
-        <div className="automation-events-options">
-          {notificationEvents.map((eventName) => (
-            <label key={eventName}>
-              <input
-                checked={selectedEvents.includes(eventName)}
-                type="checkbox"
-                value={eventName}
-                onChange={(event) =>
-                  setSelectedEvents((current) =>
-                    event.target.checked
-                      ? [...current, eventName]
-                      : current.filter((item) => item !== eventName)
-                  )
-                }
-              />
-              <span>{deliveryEventLabels[eventName]}</span>
-            </label>
-          ))}
-        </div>
-        {selectedEvents.length === 0 ? (
-          <p className="automation-events-hint" id="automation-events-hint" role="status">
-            {automationText.selectLeastOneEventSave}
-          </p>
-        ) : null}
-      </fieldset>
-      <AutomationFormError error={error} />
-      <div className="automation-form-actions">
-        <button disabled={busy} type="button" onClick={onCancel}>
-          {commonText.cancel}
-        </button>
-        <button
-          className="reference-primary-action"
-          disabled={busy || selectedEvents.length === 0}
-          type="submit"
-        >
-          {busy ? commonText.saving : commonText.save}
-        </button>
-      </div>
-    </form>
-  );
-}
-
 function IssueTrackerIntegrationForm({
   projectId,
   onCancel,
@@ -436,11 +311,12 @@ function IssueTrackerIntegrationForm({
       </label>
       <label>
         {automationText.provider}
-        <select name="provider">
-          <option value="jira">Jira</option>
-          <option value="youtrack">YouTrack</option>
-          <option value="github">GitHub</option>
-          <option value="generic">HTTP API</option>
+        <select className="th-select" name="provider">
+          {issueTrackerProviders.map((provider) => (
+            <option key={provider} value={provider}>
+              {issueTrackerLabels[provider]}
+            </option>
+          ))}
         </select>
       </label>
       <label>
@@ -456,8 +332,8 @@ function IssueTrackerIntegrationForm({
         <input
           name="credentialEnvVar"
           required
-          pattern="[A-Z][A-Z0-9_]{2,127}"
-          placeholder="TESTHISTORY_JIRA_TOKEN"
+          pattern={integrationEnvNamePattern}
+          placeholder={integrationExamples.credential}
         />
       </label>
       <AutomationFormError error={error} />

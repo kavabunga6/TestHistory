@@ -207,6 +207,8 @@ function App() {
           mode={route.mode}
           projectSelection={projectSelection}
           settingsRouteTab={route.settingsTab}
+          operationsTab={route.operationsTab}
+          analyticsTab={route.analyticsTab}
           dashboardTab={route.dashboardTab}
           caseFromCoverage={route.caseFromCoverage}
           caseView={route.caseView ?? "current"}

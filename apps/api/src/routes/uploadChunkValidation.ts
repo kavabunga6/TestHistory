@@ -1,6 +1,7 @@
 import { normalizeArtifactSourcePath, type ArtifactPolicy } from "@testhistory/artifacts";
 import type { UploadSession, UploadSessionFile } from "../store.js";
 import type { ChunkEncoding, ChunkedUploadFileInput } from "./uploadTypes.js";
+import { metadataUsage, metadataError } from "./uploadMetadata.js";
 
 export function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
@@ -76,6 +77,7 @@ export function validateChunkedUploadFiles(
   if (totalBytes > policy.maxUploadSessionBytes) {
     return `Upload session exceeds max size of ${policy.maxUploadSessionBytes} bytes`;
   }
+  if (metadataUsage(files) === undefined) return metadataError;
 
   return undefined;
 }

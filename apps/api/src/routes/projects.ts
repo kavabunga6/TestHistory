@@ -1,10 +1,11 @@
-import type { AuthTokenScope, ProjectRole } from "@testhistory/contracts";
+import { retentionLimits, type AuthTokenScope, type ProjectRole } from "@testhistory/contracts";
 import type { Project } from "@testhistory/domain";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { randomUUID } from "node:crypto";
 import type { AppStore } from "../store.js";
 import { toPersistentProject } from "../storeMappers.js";
 import { authenticateUser } from "./auth.js";
+import { persistenceUnavailable } from "./system.js";
 import {
   actorIdHeader,
   authorizeProjectScope,
@@ -93,7 +94,8 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
           201: { type: "object", additionalProperties: true },
           400: { type: "object", additionalProperties: true },
           403: { type: "object", additionalProperties: true },
-          409: { type: "object", additionalProperties: true }
+          409: { type: "object", additionalProperties: true },
+          503: { type: "object", additionalProperties: true }
         }
       }
     },
@@ -147,6 +149,14 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
         await store.repositories.projects.save(toPersistentProject(project));
       }
       store.projects.set(project.id, project);
+      if (store.driver === "file") {
+        try {
+          store.flushPersistence?.();
+        } catch {
+          store.projects.delete(project.id);
+          return persistenceUnavailable(reply);
+        }
+      }
       return reply.code(201).send(serializeProjectSummary(project));
     }
   );
@@ -197,8 +207,16 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
           additionalProperties: false,
           properties: {
             expectedVersion: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
-            attachmentRetentionDays: { type: "integer", minimum: 1, maximum: 3650 },
-            cleanupGraceDays: { type: "integer", minimum: 0, maximum: 365 },
+            attachmentRetentionDays: {
+              type: "integer",
+              minimum: 1,
+              maximum: retentionLimits.maxDays
+            },
+            cleanupGraceDays: {
+              type: "integer",
+              minimum: 0,
+              maximum: retentionLimits.maxGraceDays
+            },
             compressRetainedTextArtifacts: { type: "boolean" },
             deleteBinaryArtifactsAfterRetention: { type: "boolean" },
             retentionPolicies: {
@@ -217,9 +235,13 @@ export async function registerProjectRoutes(app: FastifyInstance, store: AppStor
                 properties: {
                   id: { type: "string", minLength: 1, maxLength: 80 },
                   artifact: { type: "string", minLength: 1, maxLength: 120 },
-                  passedDays: { type: "integer", minimum: 0, maximum: 3650 },
-                  failedDays: { type: "integer", minimum: 0, maximum: 3650 },
-                  quarantinedDays: { type: "integer", minimum: 0, maximum: 3650 },
+                  passedDays: { type: "integer", minimum: 0, maximum: retentionLimits.maxDays },
+                  failedDays: { type: "integer", minimum: 0, maximum: retentionLimits.maxDays },
+                  quarantinedDays: {
+                    type: "integer",
+                    minimum: 0,
+                    maximum: retentionLimits.maxDays
+                  },
                   maxSizeMb: { type: "integer", minimum: 1, maximum: 102400 }
                 }
               }

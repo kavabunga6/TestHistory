@@ -1,5 +1,73 @@
 # Performance Architecture
 
+## Reproducible local measurements
+
+Run `npm run build` first. Use an otherwise idle machine and the same Node version for comparisons.
+These commands generate synthetic inputs. They require no project token.
+
+- `npm run perf:postgres` requires `TESTHISTORY_TEST_POSTGRES_URL` pointing to an isolated
+  disposable PostgreSQL database. The script creates and drops its own schema, applies
+  migrations and runs the API via Fastify injection with a temporary file store. It sends
+  4 files to warm up, then 24, 96 and 512 result files, each as one sequential part. It
+  reuses case IDs across launches. The output shows wall time in milliseconds and driver
+  query counts including transactions for session creation, all PUTs, completion, processing
+  and closing. The driver counter runs only inside this measurement process. The script
+  checks the imported counts, retained history and per-phase query limits. This test
+  isolates database work and does not model network transfer from an agent.
+- `npm run perf:attachments -- --matrix --cycles=2` uses a temporary file store, loopback HTTP
+  and separate CLI processes. It compares JSON, text and mixed uploads with transport compression
+  on and off, then 32, 128 and 512 MiB video-sized binary uploads with one and two clients.
+  The binary fixture uses synthetic random bytes. The CLI checks the exact downloaded bytes.
+  Use `--kind=json|logs|video|mixed` to isolate a workload or omit `--matrix` for a quick pass.
+  The server process also hosts fixture setup and the worker driver. Peak samples, event-loop
+  delays and RSS depend on OS caching and sampling frequency.
+- `npm run perf:workspace -- --cycles=60` requires a built web app and Chromium. Each cycle
+  navigates a single mounted workspace through 16 views with synthetic API responses. The
+  script compares the same final page after garbage collection, checks the document was not
+  reloaded and verifies that operations polling stops after leaving that section. It reports
+  DOM nodes, event listeners, JS heap and backing storage. The default is 30 cycles (1–200).
+- `npm run perf:ingestion` measures CLI batch planning and encoding for 1,000 reports, assembly
+  of a 128 MiB file in 64 pieces and a snapshot of 10,000 test cases. It reports medians of
+  three fresh processes. Compare the wire digest and byte count as well as elapsed time and
+  process peak RSS. The synthetic object reader returns a separate buffer for each part.
+- `npm run perf:server` runs three cycles in the same API process. Each uses a fresh in-memory
+  store, temporary chunk files, a private loopback port and a separate client sending 10,000
+  results with 10 uploaders and up to eight simultaneous PUTs per uploader. It checks duplicate
+  counts, successful queue drain, launch closure and process listeners. The output includes
+  p95 acceptance time, CPU time, event loop delay,
+  process-wide peak RSS and memory after close and explicit garbage collection. The RSS peak
+  is cumulative across cycles. The script checks for leftover spool directories and counts
+  still reachable stores through weak references. A short run cannot establish the absence of
+  leaks. Use `npm run perf:server -- --cycles=10` for a longer run (1–25 cycles).
+- `npm run perf:file-store` keeps a single API and a private file store alive. Each cycle
+  imports 100 results against the same 100 test cases, a compressible log and a 1 MiB binary
+  attachment, closes the launch and deletes it. The script checks compression, catalog size,
+  cleanup of jobs and attachments, and process listeners. Samples after explicit garbage
+  collection report wall and CPU time, heap limit and physical size, external buffers,
+  C++ heap if available, V8 contexts and handles, RSS, active resources and reachable
+  launch and artifact records. These measurements overlap and should not be added together.
+  Directory names are hash buckets, so there can be up to 256 empty directories.
+  Binary and JSON request construction run in the same process as the API. The
+  default is 60 cycles. Use `npm run perf:file-store -- --cycles=1800` for a longer run
+  (1–3,000 cycles). The synthetic directory is removed at the end.
+
+### Comparing memory settings
+
+Use the same fixtures, runtime version and otherwise idle host. Run the default commands
+above first, then repeat with just the V8 semi-space size changed in the measured process.
+Keep the CLI subprocesses and the operating system limits unchanged.
+
+```bash
+node --expose-gc --max-semi-space-size=8 scripts/profile-file-store.mjs --cycles=3000
+node --expose-gc --max-semi-space-size=8 scripts/profile-attachments.mjs --matrix --cycles=2
+node --expose-gc --max-semi-space-size=8 scripts/profile-ingestion.mjs --cycles=3
+```
+
+Compare wall time, CPU, peak RSS, heap after collection, queue latency and completed work.
+The separate trial with both `--max-old-space-size=256` and `--max-semi-space-size=8`
+used a small fixed catalog. A 256 MiB old-space limit can exhaust memory on real catalogs.
+The service startup options are unchanged. See [measurements and limitations](development-roadmap.md).
+
 ## Executable Load/Soak Evidence
 
 Use `npm run load:soak` to collect runtime ingestion evidence instead of relying only on static
@@ -21,6 +89,10 @@ The command builds the API, starts a local API process unless `TESTHISTORY_API_U
 `LOAD_SOAK_API_URL` is set, creates a synthetic project and launch, uploads result files through
 chunked sessions, claims and processes queued upload jobs, closes the launch, and writes
 `.tmp/performance/load-soak-evidence.json`.
+
+The original load generator issues all files of a session concurrently by default.
+For long runs add `--chunks-in-flight=8` to limit outstanding PUTs **per uploader**.
+Keep this setting fixed when comparing timings. The evidence records `profile.chunksInFlight`.
 
 Evidence shape:
 
@@ -495,9 +567,9 @@ The first enterprise-load gate is now executable and intentionally lightweight:
 - Chunked upload payloads are spooled under `.tmp/testhistory-upload-buffer`
   with hashed storage keys. Upload/session read models expose only metadata
   and checksums, while the worker boundary reads chunk references and deletes
-  the buffered files after completion or abort. This keeps API memory bounded
-  during parallel enterprise uploads and gives us the same contract shape we
-  will later back with object storage.
+  the buffered files after completion or abort. The durable object path writes binary
+  attachments incrementally through staged files or S3 multipart uploads. See
+  [upload limits and transport](upload-modes.md) for decoded and metadata budgets.
 - `GET /api/v1/uploads/jobs?status=queued&source=chunked-session` is the
   bounded, metadata-only polling contract for external workers. It returns at
   most 100 queue entries with process/status links and never exposes buffered
@@ -518,11 +590,10 @@ The first enterprise-load gate is now executable and intentionally lightweight:
   project override when computing retention and cleanup eligibility; the default
   project policy keeps attachments for `14 days` with a staged cleanup grace
   window.
-- `POST /api/v1/artifacts/retention/execute` is the bounded cleanup execution
-  contract. It defaults to dry-run, scopes candidates to closed launches only,
-  caps work by record count and byte budget, removes descriptor rows only after
-  object-store deletion succeeds, and never returns raw storage keys or signed
-  URLs to callers.
+- Administrators preview retention in [Operations](operations.md). The API checks the plan,
+  session and verified backup before applying it to durable storage. The previous
+  `POST /api/v1/artifacts/retention/execute` route supports previews on durable stores.
+  Deletion of unreferenced objects uses the persistent cleanup queue.
 - `GET /api/v1/launches/:launchId` is now a bounded detail read model: embedded
   `results` and `artifacts` are capped at 100 records and expose `resultsPage`,
   `artifactsPage` and links to the paginated collection endpoints. It must never
@@ -540,14 +611,13 @@ P0:
   worker ownership.
 - Add UI loaders/skeleton states to `#launch`, `#case`, `#defects`, `#dashboard`.
 - Replace any all-results-in-memory list UI with paginated API contract.
-- Replace the in-memory cleanup executor with staged cleanup tables, retry
-  state and object-store-backed delete jobs.
+- Track age, throughput and failures of physical object deletion separately from logical cleanup.
 
 P1:
 
 - Add ClickHouse-backed analytics fact path or documented MVP fallback.
 - Add THQL cost estimator and async query jobs.
-- Add worker queue lag metrics and HPA guidance.
+- Aggregate per-process queue metrics across replicas and document HPA thresholds.
 - Add object storage compression/preview policy.
 - Add browser performance smoke for 10k visible-result scenario.
 
@@ -555,5 +625,4 @@ P2:
 
 - Add OpenSearch-backed result/test-case search.
 - Add partition drop/archival tooling.
-- Add project-specific retention UI with preview-before-delete.
 - Add dashboard cache invalidation by launch close/materialization version.

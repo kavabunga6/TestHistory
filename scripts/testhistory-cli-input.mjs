@@ -13,7 +13,15 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateSync } from "node:zlib";
 
 export const MAX_BATCH = 8 * 1024 * 1024;
+// The API accepts fewer files per JSON request than a local input directory.
+const MAX_BATCH_FILES = 5000;
 const MAX_INPUT = 256 * 1024 * 1024;
+const MAX_METADATA = 64 * 1024 * 1024;
+export function metadataInput(path) {
+  return /(?:^|\/)(?:[^/]*-(?:result|container)\.json|environment\.properties|executor\.json|categories\.json|history\/.*\.json)$/i.test(
+    path
+  );
+}
 export const MAX_FILES = 10000;
 export const STATUSES = ["passed", "failed", "broken", "skipped", "unknown"];
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -282,9 +290,58 @@ function parseResultJson(bytes) {
   }
   return parsed;
 }
+// Read through a checked descriptor, including the second pass when the transport is chunked.
+// Never hold an entire large attachment in memory during preflight or transmission.
+function inputFile(absolute, path, stat, defer) {
+  function check(current) {
+    requireTrue(
+      current.isFile() &&
+        current.dev === stat.dev &&
+        current.ino === stat.ino &&
+        current.size === stat.size &&
+        current.mtimeMs === stat.mtimeMs,
+      "INPUT_CHANGED"
+    );
+  }
+  function* readParts(chunkBytes) {
+    requireTrue(realpathSync(absolute) === absolute, "INPUT_CHANGED");
+    const fd = openSync(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      check(fstatSync(fd));
+      for (let offset = 0; offset < stat.size || offset === 0; offset += chunkBytes) {
+        const part = Buffer.alloc(Math.min(chunkBytes, stat.size - offset));
+        let filled = 0;
+        while (filled < part.length) {
+          const n = readSync(fd, part, filled, part.length - filled, offset + filled);
+          requireTrue(n > 0, "INPUT_CHANGED");
+          filled += n;
+        }
+        yield part;
+      }
+      check(fstatSync(fd));
+    } finally {
+      closeSync(fd);
+    }
+  }
+  if (!defer) {
+    const [bytes] = [...readParts(Math.max(1, stat.size))];
+    return { path, size: stat.size, bytes, sha256: sha256(bytes) };
+  }
+  const hash = createHash("sha256");
+  for (const part of readParts(1024 * 1024)) hash.update(part);
+  return { path, size: stat.size, readParts, sha256: hash.digest("hex") };
+}
+
 export function loadCatalog(
   directory,
-  { expectedResults, minScreenshots = 1, batchBytes = MAX_BATCH, allowIncomplete = false } = {}
+  {
+    expectedResults,
+    minScreenshots = 1,
+    batchBytes = MAX_BATCH,
+    allowIncomplete = false,
+    resumeFile,
+    transport = resumeFile ? "chunked" : "json"
+  } = {}
 ) {
   requireTrue(
     Number.isInteger(expectedResults) && expectedResults > 0 && expectedResults <= MAX_FILES,
@@ -305,7 +362,13 @@ export function loadCatalog(
     "UNSAFE_RESULTS_DIRECTORY"
   );
   const files = new Map();
-  let totalBytes = 0;
+  requireTrue(
+    ["json", "chunked", "auto"].includes(transport) && !(resumeFile && transport === "json"),
+    "INVALID_TRANSPORT"
+  );
+  const useParts = transport !== "json";
+  let totalBytes = 0,
+    buffered = 0;
   function walk(path) {
     for (const entry of readdirSync(path, { withFileTypes: true })) {
       const absolute = join(path, entry.name),
@@ -317,47 +380,35 @@ export function loadCatalog(
       if (stat.isDirectory()) walk(absolute);
       else {
         requireTrue(
-          stat.isFile() && stat.size <= MAX_BATCH && files.size < MAX_FILES,
+          stat.isFile() &&
+            stat.size <= (useParts ? 512 * 1024 * 1024 : MAX_BATCH) &&
+            files.size < MAX_FILES,
           "UNSAFE_OR_OVERSIZED_INPUT"
         );
         const path = safeRelativePath(relative(root, absolute).split(sep).join("/"));
-        const fd = openSync(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-        let bytes;
-        try {
-          const checked = fstatSync(fd);
-          requireTrue(
-            checked.isFile() &&
-              checked.dev === stat.dev &&
-              checked.ino === stat.ino &&
-              checked.size === stat.size,
-            "INPUT_CHANGED"
-          );
-          bytes = Buffer.alloc(stat.size);
-          let offset = 0;
-          while (offset < bytes.length) {
-            const length = readSync(fd, bytes, offset, bytes.length - offset, offset);
-            requireTrue(length > 0, "INPUT_CHANGED");
-            offset += length;
-          }
-          requireTrue(
-            readSync(fd, Buffer.alloc(1), 0, 1, offset) === 0 && fstatSync(fd).size === stat.size,
-            "INPUT_CHANGED"
-          );
-        } finally {
-          closeSync(fd);
-        }
-        totalBytes += bytes.length;
-        requireTrue(totalBytes <= MAX_INPUT, "INPUT_TOO_LARGE");
-        files.set(path, { path, bytes, sha256: sha256(bytes) });
+        totalBytes += stat.size;
+        requireTrue(totalBytes <= (useParts ? 1024 * 1024 * 1024 : MAX_INPUT), "INPUT_TOO_LARGE");
+        const result = path.toLowerCase().endsWith("-result.json");
+        requireTrue(!metadataInput(path) || stat.size <= MAX_BATCH, "UNSAFE_OR_OVERSIZED_INPUT");
+        const defer =
+          useParts &&
+          !result &&
+          (stat.size > MAX_BATCH ||
+            buffered + stat.size > 16 * 1024 * 1024 ||
+            ((transport === "chunked" || resumeFile) && stat.size > 1024 * 1024));
+        if (!defer) buffered += stat.size;
+        requireTrue(buffered <= MAX_INPUT, "INPUT_TOO_LARGE");
+        files.set(path, inputFile(absolute, path, stat, defer));
       }
     }
   }
   walk(root);
   const results = [],
     uuids = new Set(),
+    validatedPng = new Set(),
     referenced = new Map();
   for (const file of [...files.values()].sort((a, b) => a.path.localeCompare(b.path))) {
-    if (!file.path.endsWith("-result.json")) continue;
+    if (!file.path.toLowerCase().endsWith("-result.json")) continue;
     const result = parseResultJson(file.bytes);
     requireTrue(
       result &&
@@ -399,14 +450,18 @@ export function loadCatalog(
         artifact = files.get(source);
       requireTrue(
         artifact &&
-          artifact.bytes.length > 0 &&
-          !source.endsWith("-result.json") &&
-          !source.endsWith("-container.json"),
+          artifact.size > 0 &&
+          !source.toLowerCase().endsWith("-result.json") &&
+          !source.toLowerCase().endsWith("-container.json"),
         "MISSING_ATTACHMENT"
       );
       if (attachment.type === "image/png" || source.toLowerCase().endsWith(".png")) {
         requireTrue(attachment.type === "image/png", "INVALID_PNG_TYPE");
-        validatePng(artifact.bytes);
+        if (!validatedPng.has(source)) {
+          requireTrue(artifact.size <= 32 * 1024 * 1024, "INVALID_PNG");
+          validatePng(artifact.bytes ?? [...artifact.readParts(artifact.size)][0]);
+          validatedPng.add(source);
+        }
       }
       referenced.set(source, artifact);
       if (!groupPaths.has(source)) {
@@ -422,39 +477,94 @@ export function loadCatalog(
     file.path.toLowerCase().endsWith(".png")
   ).length;
   requireTrue(pngCount >= minScreenshots, "SCREENSHOT_COUNT_MISMATCH");
-  const wire = (file) => ({
+  const metadata = [...files.values()].filter(
+    (file) =>
+      !referenced.has(file.path) &&
+      !file.path.toLowerCase().endsWith("-result.json") &&
+      metadataInput(file.path)
+  );
+  const transferFiles = [
+    ...results.map((item) => item.file),
+    ...referenced.values(),
+    ...metadata
+  ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  let chunked =
+    transport === "chunked" || !!resumeFile || transferFiles.some((file) => !file.bytes);
+  let batches = [];
+  if (!chunked) {
+    try {
+      batches = planBatches(results, metadata, batchBytes);
+      if (transport === "auto" && batches.length > 1) {
+        chunked = true;
+        batches = [];
+      }
+    } catch (error) {
+      if (
+        transport !== "auto" ||
+        !["RESULT_GROUP_TOO_LARGE", "METADATA_FILE_TOO_LARGE"].includes(error.code)
+      )
+        throw error;
+      chunked = true;
+    }
+  }
+  if (chunked)
+    requireTrue(
+      transferFiles.reduce((sum, file) => sum + (metadataInput(file.path) ? file.size : 0), 0) <=
+        MAX_METADATA,
+      "METADATA_LIMIT"
+    );
+  return { results, referenced, batches, pngCount, totalBytes, chunked, transferFiles };
+}
+
+// Base64 uses four ASCII characters per three input bytes and needs no JSON escapes.
+// Count the UTF-8 envelope once per file, including any escapes in its path. Encoding
+// the contents is deferred until the request is serialized.
+function wireFile(file) {
+  return {
     path: file.path,
-    content: file.bytes.toString("base64"),
+    get content() {
+      return file.bytes.toString("base64");
+    },
     contentEncoding: "base64"
-  });
+  };
+}
+
+export function planBatches(results, metadata, batchBytes) {
+  const envelope = Buffer.byteLength(JSON.stringify({ files: [] }));
   const batches = [];
-  let batch = new Map();
-  const size = (group) =>
-    Buffer.byteLength(JSON.stringify({ files: [...group.values()].map(wire) }));
-  for (const { group } of results) {
-    const added = new Map([...batch, ...group.map((file) => [file.path, file])]);
-    if (size(added) > batchBytes && batch.size) {
-      batches.push([...batch.values()].map(wire));
-      batch = new Map();
+  const sizes = new Map();
+  const batch = new Map();
+  let bytes = envelope;
+  function size(file) {
+    if (!sizes.has(file.path)) {
+      const empty = { path: file.path, content: "", contentEncoding: "base64" };
+      sizes.set(
+        file.path,
+        Buffer.byteLength(JSON.stringify(empty)) + 4 * Math.ceil(file.bytes.length / 3)
+      );
     }
-    for (const file of group) batch.set(file.path, file);
-    requireTrue(size(batch) <= batchBytes, "RESULT_GROUP_TOO_LARGE");
+    return sizes.get(file.path);
   }
-  for (const file of files.values()) {
-    if (file.path.endsWith("-result.json") || referenced.has(file.path)) continue;
-    if (
-      !file.path.endsWith("-container.json") &&
-      !["environment.properties", "executor.json", "categories.json"].includes(file.path)
-    )
-      continue;
-    const added = new Map([...batch, [file.path, file]]);
-    if (size(added) > batchBytes && batch.size) {
-      batches.push([...batch.values()].map(wire));
-      batch = new Map();
+  function flush() {
+    if (batch.size) batches.push([...batch.values()].map(wireFile));
+    batch.clear();
+    bytes = envelope;
+  }
+  function add(group, error) {
+    // Each group already contains a single entry per path. Shared attachments
+    // count once in a batch and must be included again after a split.
+    const added = group.filter((file) => !batch.has(file.path));
+    const extra = added.reduce((sum, file) => sum + size(file) + 1, 0) - (batch.size ? 0 : 1);
+    if (bytes + extra > batchBytes || batch.size + added.length > MAX_BATCH_FILES) flush();
+    for (const file of group) {
+      if (batch.has(file.path)) continue;
+      bytes += size(file) + (batch.size ? 1 : 0);
+      batch.set(file.path, file);
     }
-    batch.set(file.path, file);
-    requireTrue(size(batch) <= batchBytes, "METADATA_FILE_TOO_LARGE");
+    requireTrue(bytes <= batchBytes && batch.size <= MAX_BATCH_FILES, error);
   }
-  if (batch.size) batches.push([...batch.values()].map(wire));
-  return { results, referenced, batches, pngCount, totalBytes };
+  for (const { group } of results) add(group, "RESULT_GROUP_TOO_LARGE");
+  for (const file of metadata) add([file], "METADATA_FILE_TOO_LARGE");
+  flush();
+  return batches;
 }

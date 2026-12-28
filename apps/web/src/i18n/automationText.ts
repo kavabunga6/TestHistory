@@ -1,6 +1,12 @@
 import { message, text } from "./language.js";
 
 export const automationText = {
+  stabilityRegression: text("Нестабильность или замедление теста", "Flaky or slower test"),
+  stabilityOwner: text("Владелец теста", "Test owner"),
+  stabilityOwnerHelp: text(
+    "Укажите владельца из отчёта или карточки теста. В сводку попадут отклонения только его тестов.",
+    "Use the owner from a report or test case. The summary will include signals for this owner only."
+  ),
   activeDraftTestCases: text("Активные и черновики", "Active and draft test cases"),
   addWebhookOrConnectSlack: text(
     "Добавьте webhook, Slack, Teams или Пачку.",

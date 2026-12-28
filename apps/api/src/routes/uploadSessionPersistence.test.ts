@@ -8,6 +8,7 @@ import {
 } from "../persistence/postgresTestUtils.js";
 import { toPersistentUploadSession, toUploadSession } from "../storeMappers.js";
 import { assembleFile } from "./uploadChunked.js";
+import { writeChunk } from "./uploadChunkCommands.js";
 import { uploadHarness } from "./uploadSessionTestHelpers.js";
 
 describe("session persistence boundaries", () => {
@@ -43,6 +44,40 @@ describe("session persistence boundaries", () => {
       JSON.stringify({ reason: "pending-write", pendingChunkKeys: ["key"] })
     ]);
     expect(client.queries).toHaveLength(3);
+    await expect(repo.reserveChunkKeys!(session.id, [])).rejects.toThrow("no longer open");
+    expect(client.queries[3]?.params).toEqual([session.id, null]);
+  });
+
+  it("releases only the unused reservation for every generated winner and conflicting retry", async () => {
+    const { store, open, state } = await uploadHarness();
+    for (let mask = 0; mask < 16; mask++) {
+      const id = await open({ path: "file", totalChunks: 2 });
+      const bytes = mask & 1 ? "" : "first";
+      const candidates = [
+        writeChunk(store, 0, { content: bytes }),
+        writeChunk(store, 0, { content: mask & 2 ? "another" : bytes })
+      ];
+      const unrelated = writeChunk(store, 1, { content: "pending" });
+      let session = state(id);
+      if (mask & 4) session = (await unrelated(session, undefined)).session;
+      const pending = session.pendingChunkKeys;
+      for (const command of candidates) {
+        const reserved = await command(session, undefined);
+        expect(reserved.reservation).toBe("created");
+        session = reserved.session;
+        expect(session.receivedChunks).toBe(0);
+      }
+      if (mask & 8) candidates.reverse();
+      const winner = await candidates[0]!(session, undefined);
+      expect(winner.session.receivedChunks).toBe(1);
+      const loser = await candidates[1]!(winner.session, undefined);
+      expect(loser.error?.code).toBe(mask & 2 ? 409 : undefined);
+      expect(loser.reservation).toBe("released");
+      expect(loser.session.pendingChunkKeys).toEqual(pending);
+      expect(loser.session.receivedChunks).toBe(1);
+      expect(loser.session.receivedBytes).toBe(winner.session.receivedBytes);
+      expect(loser.session.files).toEqual(winner.session.files);
+    }
   });
 
   it("does not overwrite or delete the winning bytes from a stale runtime snapshot", async () => {

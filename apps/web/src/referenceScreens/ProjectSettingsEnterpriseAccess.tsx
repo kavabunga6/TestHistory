@@ -1,3 +1,4 @@
+import { uiExamples, uiTerms } from "../i18n/interfaceTerms.js";
 import { commonText } from "../i18n/commonText.js";
 import { integrationsText } from "../i18n/integrationsText.js";
 import { KeyRound, Plus, RefreshCw, ShieldCheck } from "lucide-react";
@@ -156,7 +157,7 @@ function EnterpriseAccessProjectPanel({
             onClick={() => setFormOpen((value) => !value)}
           >
             <Plus aria-hidden="true" size={16} />
-            <span>OIDC</span>
+            <span>{uiTerms.oidc}</span>
           </button>
         ) : null}
       </div>
@@ -173,7 +174,7 @@ function EnterpriseAccessProjectPanel({
           <label>
             <span>{integrationsText.issuerHttps}</span>
             <input
-              placeholder="https://idp.example/tenant"
+              placeholder={uiExamples.identityProvider}
               value={draft.issuer}
               onChange={(event) => setDraft({ ...draft, issuer: event.target.value })}
             />
@@ -270,7 +271,7 @@ function EnterpriseAccessProjectPanel({
         </div>
 
         <div className="project-settings__enterprise-column">
-          <h3>SCIM 2.0</h3>
+          <h3>{uiTerms.scim}</h3>
           {read === undefined ? (
             <p className="project-settings__enterprise-empty">
               {loading

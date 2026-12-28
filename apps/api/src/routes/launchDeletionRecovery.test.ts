@@ -10,11 +10,40 @@ import { cleanupLaunchArtifacts } from "./launchDeletionCleanup.js";
 import { createAllureCtlLaunch } from "./uploadAllureCtl.js";
 import { importFiles } from "./uploadCore.js";
 import { gate, uploadHarness } from "./uploadSessionTestHelpers.js";
+import { openUpload } from "./uploadOpen.js";
 
 type Action = "close" | "archive" | "delete";
 type Fault = "ok" | "rollback" | "lost";
 
 afterEach(() => vi.restoreAllMocks());
+
+it("rejects a deterministic launch replay until its provider deletion has been acknowledged", async () => {
+  const { launch, store, send } = await setup();
+  const entered = gate(),
+    release = gate();
+  const remove = store.artifactObjects.deleteObjects.bind(store.artifactObjects);
+  vi.spyOn(store.artifactObjects, "deleteObjects").mockImplementation(async (keys) => {
+    entered.open();
+    await release.wait;
+    return remove(keys);
+  });
+  const replay = () =>
+    openUpload(store, {
+      newLaunch: true,
+      replayable: true,
+      launch: { ...launch, results: [], status: "open" }
+    });
+  const deleting = send("delete");
+  try {
+    await entered.wait;
+    expect(await replay()).toBe(false);
+    expect(store.launches.has(launch.id)).toBe(false);
+  } finally {
+    release.open();
+  }
+  expect((await deleting).statusCode).toBe(200);
+  expect(await replay()).toBe(true);
+});
 
 async function setup(store = createAppStore(), close = true) {
   const { app, launch, open, post } = await uploadHarness(store);

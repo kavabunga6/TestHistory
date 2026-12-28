@@ -1,8 +1,10 @@
+import { uiTerms } from "./i18n/interfaceTerms.js";
 import { commonText } from "./i18n/commonText.js";
 import { workspaceText } from "./i18n/workspaceText.js";
 import React from "react";
 import {
   Activity,
+  ListTree,
   BarChart3,
   BookOpen,
   Bug,
@@ -67,6 +69,7 @@ const testingNav: NavItem[] = [
 const projectNav: NavItem[] = [
   { mode: "projects", label: commonText.projects, icon: <BookOpen size={18} /> },
   { mode: "analytics", label: commonText.analytics, icon: <BarChart3 size={18} /> },
+  { mode: "operations", label: commonText.operations, icon: <ListTree size={18} /> },
   { mode: "settings", label: commonText.settings, icon: <Settings size={18} /> }
 ];
 
@@ -192,7 +195,7 @@ export function WorkspaceNavigation({
           <span className="mobile-shell-brand__mark" aria-hidden="true">
             <ProductMark />
           </span>
-          <strong>TestHistory</strong>
+          <strong>{uiTerms.product}</strong>
         </button>
         <div className="mobile-shell-current">
           <span title={selectedProjectName}>{selectedProjectName ?? commonText.section}</span>
@@ -236,6 +239,24 @@ function Sidebar({
 }) {
   const [compact, setCompact] = React.useState(compactPreference);
   const toggleLabel = compact ? workspaceText.expandMenu : workspaceText.collapseMenu;
+  React.useLayoutEffect(() => {
+    const navigation = sidebarRef.current?.querySelector<HTMLElement>(".sidebar-navigation");
+    const item = navigation?.querySelector<HTMLElement>(".nav-link.active");
+    if (!navigation || !item) return;
+    function reveal() {
+      const bounds = navigation!.getBoundingClientRect();
+      const selected = item!.getBoundingClientRect();
+      if (selected.bottom > bounds.bottom)
+        navigation!.scrollTop += selected.bottom - bounds.bottom + 8;
+      else if (selected.top < bounds.top) navigation!.scrollTop -= bounds.top - selected.top + 8;
+    }
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(navigation);
+    observer.observe(item);
+    return () => observer.disconnect();
+  }, [activeMode, compact, sidebarRef, selectedProjectName]);
   function toggleCompact() {
     setCompact(!compact);
     try {
@@ -262,7 +283,7 @@ function Sidebar({
           onClick={() => onModeChange("dashboard")}
         >
           <ProductMark />
-          <strong>TestHistory</strong>
+          <strong>{uiTerms.product}</strong>
         </button>
         <button
           type="button"

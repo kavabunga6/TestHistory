@@ -12,6 +12,7 @@ export type WorkspaceMode =
   | "defects"
   | "jobs"
   | "automation"
+  | "operations"
   | "analytics"
   | "settings";
 
@@ -31,6 +32,8 @@ export type WorkspaceRoute = {
   resultId?: string | undefined;
   resultTab?: string | undefined;
   settingsTab?: string | undefined;
+  operationsTab?: "server" | "storage" | undefined;
+  analyticsTab?: "stability" | undefined;
   testCaseId?: string | undefined;
   testCaseTab?: string | undefined;
 };
@@ -64,6 +67,7 @@ export const modeLabels: Record<WorkspaceMode, string> = {
   jobs: commonText.jobs,
   automation: commonText.automation,
   analytics: commonText.analytics,
+  operations: commonText.operations,
   settings: commonText.settings
 };
 
@@ -76,6 +80,7 @@ export const readyWorkspaceModes: WorkspaceMode[] = [
   "defects",
   "automation",
   "analytics",
+  "operations",
   "settings"
 ];
 
@@ -88,6 +93,7 @@ const referenceWorkspaceModes: WorkspaceMode[] = [
   "defects",
   "automation",
   "analytics",
+  "operations",
   "settings"
 ];
 
@@ -147,6 +153,10 @@ export function getRouteFromHash(hash: string): WorkspaceRoute {
     ) {
       return { mode, dashboardTab: firstSegment };
     }
+    if (mode === "operations" && (firstSegment === "server" || firstSegment === "storage"))
+      return { mode, operationsTab: firstSegment };
+    if (mode === "analytics" && firstSegment === "stability")
+      return { mode, analyticsTab: firstSegment };
     if (mode === "runs") return { mode, runsRoute: firstSegment || undefined };
     if (mode === "settings") {
       return { mode, settingsTab: firstSegment || undefined };
@@ -210,6 +220,9 @@ export function getRouteFromHash(hash: string): WorkspaceRoute {
 }
 
 export function getHashFromRoute(route: WorkspaceRoute): string {
+  if (route.mode === "operations" && route.operationsTab)
+    return "#operations/" + route.operationsTab;
+  if (route.mode === "analytics" && route.analyticsTab) return "#analytics/" + route.analyticsTab;
   if (route.mode === "dashboard" && route.dashboardTab && route.dashboardTab !== "quality") {
     return "#dashboard/" + route.dashboardTab;
   }

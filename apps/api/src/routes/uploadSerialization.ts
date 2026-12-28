@@ -1,8 +1,5 @@
-import {
-  defaultArtifactPolicy,
-  normalizeArtifactPolicy,
-  type ArtifactPolicy
-} from "@testhistory/artifacts";
+import { defaultArtifactPolicy, type ArtifactPolicy } from "@testhistory/artifacts";
+import { projectArtifactPolicy } from "./projectSettings.js";
 import type {
   EnterpriseIngestionReadinessReadModel,
   LaunchIngestionStatusReadModel,
@@ -240,17 +237,7 @@ export function buildEnterpriseIngestionReadiness(
 }
 
 export function artifactPolicyForProject(store: AppStore, projectId: string): ArtifactPolicy {
-  const basePolicy = defaultArtifactPolicy();
-  const retention = store.projects.get(projectId)?.artifactRetention;
-  if (retention === undefined) {
-    return basePolicy;
-  }
-
-  return normalizeArtifactPolicy({
-    ...basePolicy,
-    retentionDays: retention.attachmentRetentionDays,
-    cleanupGraceDays: retention.cleanupGraceDays
-  });
+  return projectArtifactPolicy(store.projects.get(projectId)?.artifactRetention);
 }
 
 export function serializeUploadJob(job: UploadJob): UploadJobReadModel {

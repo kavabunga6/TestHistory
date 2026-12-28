@@ -2,33 +2,29 @@ import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import { defaultArtifactPolicy } from "@testhistory/artifacts";
 import Fastify from "fastify";
-import { isAuthRoute } from "./requestAuthContext.js";
+import { registerUploadTransport } from "./routes/uploadTransport.js";
+import { registerUploadIngress } from "./uploadIngress.js";
 import { registerApiRoutes } from "./routes/index.js";
 import { createAppStore, type AppStore } from "./store.js";
 
 export async function createApiApp(store: AppStore = createAppStore()) {
   const artifactPolicy = defaultArtifactPolicy();
+  const bodyLimit = Math.max(1_048_576, artifactPolicy.chunkBytes * 2);
   const app = Fastify({
     logger: process.env.NODE_ENV !== "test",
     // Imported cases may use an entire qualified test name as their route ID.
     routerOptions: { maxParamLength: 2048 },
-    bodyLimit: Math.max(1_048_576, artifactPolicy.chunkBytes * 2)
+    bodyLimit
   });
 
-  app.removeContentTypeParser("application/json");
-  app.addContentTypeParser("application/json", { parseAs: "string" }, (request, body, done) => {
-    const source = String(body);
-    const auth = isAuthRoute(request);
-    if (!auth) (request as typeof request & { rawBody?: string }).rawBody = source;
-    try {
-      done(null, JSON.parse(source));
-    } catch (error) {
-      // JSON.parse can include part of the submitted password in its error message.
-      if (auth)
-        return done(Object.assign(new Error("Invalid JSON"), { statusCode: 400 }), undefined);
-      done(error as Error, undefined);
-    }
-  });
+  registerUploadIngress(
+    app,
+    store,
+    bodyLimit,
+    artifactPolicy.chunkBytes,
+    artifactPolicy.maxUploadConcurrency
+  );
+  registerUploadTransport(app, bodyLimit, artifactPolicy.chunkBytes);
 
   await app.register(swagger, {
     openapi: {
@@ -69,10 +65,10 @@ export async function createApiApp(store: AppStore = createAppStore()) {
     }
   });
 
-  await registerApiRoutes(app, store);
   app.addHook("onClose", async () => {
     await store.closePersistence?.();
   });
 
+  await registerApiRoutes(app, store);
   return app;
 }

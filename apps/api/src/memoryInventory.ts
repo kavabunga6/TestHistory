@@ -11,6 +11,8 @@ import type { AppStore } from "./store.js";
 
 export { railFileId } from "./railInventory.js";
 export const historyKey = (...parts: string[]) => JSON.stringify(parts);
+export const manualResultFileKey = (scope: string) =>
+  ("manual-results/" + createHash("sha256").update(scope).digest("hex")) as ArtifactStorageKey;
 
 // Keep the previous bytes readable until the snapshot referencing the new digest commits.
 export function railFileKey(file: RailFile): ArtifactStorageKey {
@@ -127,8 +129,6 @@ export function createMemoryInventory(
   store: Omit<AppStore, "repositories" | "health" | "transaction">
 ): TestInventoryRepository {
   const key = historyKey;
-  const fileKey = (scope: string) =>
-    ("manual-results/" + createHash("sha256").update(scope).digest("hex")) as ArtifactStorageKey;
   const list = <T extends { projectId: string }>(map: Map<string, T>, projectId: string) =>
     [...map.values()].filter((item) => item.projectId === projectId);
   const put = <T extends { projectId: string; id: string }>(map: Map<string, T>, item: T) => {
@@ -269,7 +269,7 @@ export function createMemoryInventory(
           const sha256 = createHash("sha256").update(body).digest("hex");
           written.set(scope, sha256);
           await store.artifactObjects.putObject({
-            key: fileKey(scope),
+            key: manualResultFileKey(scope),
             body,
             compression: "none",
             originalBytes: body.length,
@@ -278,7 +278,7 @@ export function createMemoryInventory(
           });
         }
       } catch (error) {
-        await store.artifactObjects.deleteObjects([...written.keys()].map(fileKey));
+        await store.artifactObjects.deleteObjects([...written.keys()].map(manualResultFileKey));
         throw error;
       }
       for (const item of items) {
@@ -306,7 +306,7 @@ export function createMemoryInventory(
       const scope = key(projectId, runId, id);
       const digest = store.manualResultFiles.get(scope);
       if (!digest) return undefined;
-      const object = await store.artifactObjects.getObject(fileKey(scope));
+      const object = await store.artifactObjects.getObject(manualResultFileKey(scope));
       if (!object || createHash("sha256").update(object.body).digest("hex") !== digest)
         return undefined;
       return Buffer.from(object.body).toString("base64");

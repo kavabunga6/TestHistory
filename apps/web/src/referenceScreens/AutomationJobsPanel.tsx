@@ -1,3 +1,4 @@
+import { uiExamples } from "../i18n/interfaceTerms.js";
 import { automationText } from "../i18n/automationText.js";
 import { commonText } from "../i18n/commonText.js";
 import { useState, type FormEvent } from "react";
@@ -186,11 +187,11 @@ function JobForm({
       </label>
       <label>
         {automationText.provider}
-        <input name="provider" required maxLength={100} placeholder="gitlab" />
+        <input name="provider" required maxLength={100} placeholder={uiExamples.provider} />
       </label>
       <label>
         {commonText.testPlan}
-        <select name="testPlanId">
+        <select className="th-select" name="testPlanId">
           <option value="">{automationText.noPlan}</option>
           {data.plans
             .filter((plan) => plan.status === "active")

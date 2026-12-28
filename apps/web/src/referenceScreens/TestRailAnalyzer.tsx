@@ -1,3 +1,4 @@
+import { uiExamples, uiTerms } from "../i18n/interfaceTerms.js";
 import { analyzerText } from "../i18n/analyzerText.js";
 import { commonText } from "../i18n/commonText.js";
 import { locale } from "../i18n/language.js";
@@ -387,8 +388,8 @@ function TestRailPanel({ projectId }: { projectId: string }) {
                   value={deployment}
                   onChange={(e) => setDeployment(e.target.value === "server" ? "server" : "cloud")}
                 >
-                  <option value="cloud">Cloud</option>
-                  <option value="server">Server</option>
+                  <option value="cloud">{uiTerms.cloud}</option>
+                  <option value="server">{uiTerms.server}</option>
                 </select>
                 <ChevronDown size={16} aria-hidden="true" />
               </span>
@@ -403,9 +404,7 @@ function TestRailPanel({ projectId }: { projectId: string }) {
                 maxLength={2048}
                 pattern="https://.+"
                 placeholder={
-                  deployment === "cloud"
-                    ? "https://team.testrail.io"
-                    : "https://qa.example.org/testrail"
+                  deployment === "cloud" ? uiExamples.testRailCloud : uiExamples.testRailServer
                 }
               />
             </label>

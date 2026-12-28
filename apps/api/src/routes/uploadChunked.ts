@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { interruptedWriteWindowMs } from "../artifactObjectStore.js";
+import { interruptedWriteWindowMs, readFileInto, unlinkIfPresent } from "../artifactObjectStore.js";
 import {
   createArtifactStorageKey,
+  defaultArtifactPolicy,
+  mapWithConcurrency,
   parseArtifactStorageKey,
   type ArtifactObject,
   type ArtifactObjectStorePort,
@@ -47,11 +49,15 @@ export async function persistUploadChunk(
     };
   }
   const fullPath = uploadChunkStoragePath(storageKey);
-  // Artifact storage keys are intentionally hierarchical (launch/kind/id).
-  // Keep the same opaque key shape for the local spool, but create its full
-  // parent tree before writing the chunk.
-  await mkdir(dirname(fullPath), { recursive: true });
-  await writeFile(fullPath, content);
+  // All chunks in this session share one spool directory. Only create it
+  // when missing, including after an interrupted first write.
+  try {
+    await writeFile(fullPath, content, { mode: 0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    await mkdir(dirname(fullPath), { recursive: true, mode: 0o700 });
+    await writeFile(fullPath, content, { mode: 0o600 });
+  }
   return {
     storage: "filesystem",
     bytes: content.byteLength,
@@ -62,9 +68,11 @@ export async function persistUploadChunk(
 
 export async function readUploadChunk(
   chunk: UploadChunkPayload,
-  objectStore?: ArtifactObjectStorePort
+  objectStore?: ArtifactObjectStorePort,
+  destination?: Buffer,
+  sessionId?: string
 ): Promise<Buffer> {
-  const body = await verifiedChunkBody(chunk, objectStore);
+  const body = await verifiedChunkBody(chunk, objectStore, sessionId, destination);
   if (!body) throw new Error("Upload chunk payload is missing or invalid");
   return body;
 }
@@ -88,7 +96,8 @@ function matchesChunk(
 async function verifiedChunkBody(
   chunk: UploadChunkPayload,
   objectStore?: ArtifactObjectStorePort,
-  sessionId?: string
+  sessionId?: string,
+  destination?: Buffer
 ): Promise<Buffer | undefined> {
   let body: Buffer | undefined;
   if (chunk.storage === "memory") {
@@ -100,11 +109,12 @@ async function verifiedChunkBody(
         ? parseArtifactStorageKey(chunk.storageKey).storageKey
         : sessionChunkKey(sessionId, chunk.storageKey);
     if (chunk.storage === "object") {
-      const object = await objectStore?.getObject(key);
+      const object = await objectStore?.getObject(key, destination);
       if (!object || !matchesChunk(object, key, chunk)) return;
       body = object.body;
     } else {
-      body = await readFile(uploadChunkStoragePath(key));
+      const path = uploadChunkStoragePath(key);
+      body = destination ? await readFileInto(path, destination) : await readFile(path);
     }
   }
   if (body && body.byteLength === chunk.bytes && sha256(body) === chunk.sha256) return body;
@@ -175,14 +185,71 @@ export async function assembleFile(
   file: UploadSessionFile,
   objectStore?: ArtifactObjectStorePort
 ): Promise<Buffer> {
-  const chunks = await Promise.all(
-    Array.from({ length: file.totalChunks }, async (_, index) => {
+  const [assembled] = await assembleSessionFiles([file], objectStore);
+  return assembled!.content;
+}
+
+export class UploadPolicyMismatch extends Error {}
+
+export async function assembleSessionFiles(
+  files: UploadSessionFile[],
+  objectStore?: ArtifactObjectStorePort,
+  policy = defaultArtifactPolicy()
+) {
+  return planSessionAssembly(files, policy).assemble(objectStore);
+}
+
+// Calculate the actual reservation from the chunks, never from a client-supplied total.
+export function planSessionAssembly(files: UploadSessionFile[], policy = defaultArtifactPolicy()) {
+  const reads: { fileIndex: number; chunk: UploadChunkPayload; offset: number }[] = [];
+  let total = 0;
+  for (const [fileIndex, file] of files.entries()) {
+    if (
+      !Number.isSafeInteger(file.totalChunks) ||
+      file.totalChunks < 1 ||
+      file.totalChunks !== file.chunks.size ||
+      file.totalChunks !== file.receivedChunks
+    )
+      throw new Error("Upload chunk is missing or invalid");
+    if (reads.length + file.totalChunks > policy.maxUploadChunks) throw new UploadPolicyMismatch();
+    let offset = 0;
+    for (let index = 0; index < file.totalChunks; index++) {
       const chunk = file.chunks.get(index);
-      if (chunk === undefined) throw new Error("Upload chunk is missing");
-      return readUploadChunk(chunk, objectStore);
-    })
-  );
-  return Buffer.concat(chunks);
+      if (!chunk || !Number.isSafeInteger(chunk.bytes) || chunk.bytes < 0) {
+        throw new Error("Upload chunk is missing or invalid");
+      }
+      if (chunk.bytes > policy.chunkBytes) throw new UploadPolicyMismatch();
+      reads.push({ fileIndex, chunk, offset });
+      offset += chunk.bytes;
+    }
+    total += offset;
+    if (
+      !Number.isSafeInteger(total) ||
+      offset !== file.receivedBytes ||
+      (file.totalBytes !== undefined && file.totalBytes !== offset)
+    )
+      throw new Error("Upload byte counts are inconsistent");
+    if (total > policy.maxUploadSessionBytes || offset > policy.maxArtifactBytes)
+      throw new UploadPolicyMismatch();
+  }
+  return { bytes: total, assemble };
+
+  async function assemble(objectStore?: ArtifactObjectStorePort, sessionId?: string) {
+    const output = files.map(({ path, receivedBytes }) => ({
+      path,
+      content: Buffer.alloc(receivedBytes)
+    }));
+    await mapWithConcurrency(
+      reads,
+      policy.maxUploadConcurrency,
+      async ({ fileIndex, chunk, offset }) => {
+        const target = output[fileIndex]!.content.subarray(offset, offset + chunk.bytes);
+        const body = await readUploadChunk(chunk, objectStore, target, sessionId);
+        if (body !== target) body.copy(target);
+      }
+    );
+    return output;
+  }
 }
 
 export async function clearSessionChunks(
@@ -192,6 +259,7 @@ export async function clearSessionChunks(
 ) {
   const pending = (session.pendingChunkKeys ?? []).map((key) => sessionChunkKey(session.id, key));
   const keys = new Set(pending);
+  const spoolFiles: string[] = [];
   for (const file of session.files.values()) {
     for (const chunk of file.chunks.values()) {
       if (chunk.storage === "memory") continue;
@@ -200,11 +268,31 @@ export async function clearSessionChunks(
       if (chunk.storage === "object") {
         keys.add(key);
       } else {
-        await rm(uploadChunkStoragePath(key), { force: true });
+        spoolFiles.push(uploadChunkStoragePath(key));
       }
     }
   }
 
+  if (spoolFiles.length) {
+    await mapWithConcurrency(
+      spoolFiles,
+      defaultArtifactPolicy().maxUploadConcurrency,
+      unlinkIfPresent
+    );
+    // Remove only empty, session-specific directories. A concurrent or
+    // untracked file must never be removed as a side effect of cleanup.
+    const directory = dirname(spoolFiles[0]!);
+    for (const dir of [directory, dirname(directory)]) {
+      try {
+        await rmdir(dir);
+      } catch (error) {
+        if (
+          !["ENOENT", "ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")
+        )
+          throw error;
+      }
+    }
+  }
   let unresolved: string[] = [];
   if (keys.size > 0) {
     if (!objectStore) throw new Error("Upload chunk storage is unavailable");

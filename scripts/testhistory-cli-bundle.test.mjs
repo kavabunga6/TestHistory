@@ -4,16 +4,14 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync } from "
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
-import { buildStandalone } from "./build-testhistory-cli.mjs";
+import { buildStandalone, sourceNames } from "./build-testhistory-cli.mjs";
 import { upload } from "./testhistory-cli.mjs";
 import { env, fakeApi, fixture, hash } from "./testhistory-cli-fixtures.mjs";
 
 test("deterministic standalone artifact has verified source hashes and the same upload contract", async (t) => {
   const f = fixture(t, { count: 2 });
   const output = join(f.root, "standalone");
-  const before = ["testhistory-cli-input.mjs", "testhistory-cli.mjs"].map((name) =>
-    hash(readFileSync(new URL(name, import.meta.url)))
-  );
+  const before = sourceNames.map((name) => hash(readFileSync(new URL(name, import.meta.url))));
   const built = buildStandalone(output);
   const bytes = readFileSync(built.path);
   assert.equal(hash(bytes), built.metadata.sha256);
@@ -35,9 +33,7 @@ test("deterministic standalone artifact has verified source hashes and the same 
   delete bundleReceipt.checkedAt;
   assert.deepEqual(bundleReceipt, sourceReceipt);
   assert.deepEqual(
-    ["testhistory-cli-input.mjs", "testhistory-cli.mjs"].map((name) =>
-      hash(readFileSync(new URL(name, import.meta.url)))
-    ),
+    sourceNames.map((name) => hash(readFileSync(new URL(name, import.meta.url)))),
     before
   );
 });
@@ -57,7 +53,7 @@ test("source and standalone CLI execute the actual help command through a symlin
     physical = join(f.root, "physical-cli"),
     alias = join(f.root, "logical-cli");
   mkdirSync(physical);
-  for (const name of ["testhistory-cli.mjs", "testhistory-cli-input.mjs"])
+  for (const name of sourceNames)
     copyFileSync(new URL(name, import.meta.url), join(physical, name));
   symlinkSync(physical, alias, "junction");
   const bundle = buildStandalone(join(physical, "dist"));
@@ -84,11 +80,7 @@ test("standalone builder executes through a symlinked parent and preserves its p
     physical = join(f.root, "physical-builder"),
     alias = join(f.root, "logical-builder");
   mkdirSync(physical);
-  for (const name of [
-    "testhistory-cli.mjs",
-    "testhistory-cli-input.mjs",
-    "build-testhistory-cli.mjs"
-  ])
+  for (const name of [...sourceNames, "build-testhistory-cli.mjs"])
     copyFileSync(new URL(name, import.meta.url), join(physical, name));
   symlinkSync(physical, alias, "junction");
   for (const flags of [[], ["--preserve-symlinks-main"]]) {

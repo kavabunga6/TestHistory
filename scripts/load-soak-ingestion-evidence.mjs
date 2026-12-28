@@ -13,6 +13,8 @@ const shouldSpawnServer = configuredBaseUrl === undefined;
 const resultCount = numberOption("results", Number(process.env.LOAD_SOAK_RESULTS ?? "1000"));
 const uploaders = numberOption("uploaders", Number(process.env.LOAD_SOAK_UPLOADERS ?? "4"));
 const batchSize = numberOption("batch-size", Number(process.env.LOAD_SOAK_BATCH_SIZE ?? "100"));
+// Preserve the original burst profile unless a per-uploader request window was requested.
+const chunksInFlight = Math.min(batchSize, numberOption("chunks-in-flight", batchSize));
 const claimLimit = numberOption("claim-limit", Number(process.env.LOAD_SOAK_CLAIM_LIMIT ?? "10"));
 const outputPath = option(
   "output",
@@ -28,12 +30,11 @@ const server = shouldSpawnServer
   : undefined;
 
 let serverOutput = "";
-server?.stdout.on("data", (chunk) => {
-  serverOutput += chunk.toString();
-});
-server?.stderr.on("data", (chunk) => {
-  serverOutput += chunk.toString();
-});
+function keepTail(chunk) {
+  serverOutput = (serverOutput + chunk.toString()).slice(-8192);
+}
+server?.stdout.on("data", keepTail);
+server?.stderr.on("data", keepTail);
 
 try {
   await waitForEndpoint(`${baseUrl}/health`);
@@ -88,14 +89,12 @@ async function runLoadSoakEvidence() {
     });
     acceptanceLatencies.push(performance.now() - sessionStart);
 
-    await Promise.all(
-      files.map((file) =>
-        putJson(`${baseUrl}/api/v1/uploads/${session.id}/chunks/0`, {
-          path: file.path,
-          content: file.content,
-          contentEncoding: "utf8"
-        })
-      )
+    await runPool(files, chunksInFlight, (file) =>
+      putJson(`${baseUrl}/api/v1/uploads/${session.id}/chunks/0`, {
+        path: file.path,
+        content: file.content,
+        contentEncoding: "utf8"
+      })
     );
 
     const completeStart = performance.now();
@@ -139,6 +138,7 @@ async function runLoadSoakEvidence() {
       results: resultCount,
       uploaders,
       batchSize,
+      chunksInFlight,
       claimLimit,
       uploadMode: "chunked-session",
       payloadStorage: "metadata-only-evidence-json"
@@ -280,13 +280,15 @@ async function waitForEndpoint(url) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < 15000) {
     try {
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      await response.body?.cancel();
       if (response.ok) {
         return;
       }
     } catch {
-      await sleep(300);
+      // The server might still be starting.
     }
+    await sleep(300);
   }
 
   throw new Error(`Timed out waiting for ${url}\n${serverOutput}`);

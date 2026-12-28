@@ -64,6 +64,7 @@ export type ArtifactPreviewDescriptorRetentionClassification = {
 };
 
 export type ArtifactCompressionDecisionReason =
+  | "disabled"
   | "below-threshold"
   | "unsupported-binary"
   | "compressible-cost-optimized"
@@ -161,6 +162,7 @@ export type ArtifactPreviewDescriptorReadModel = Omit<
 
 export type ArtifactPolicy = {
   compressionMinBytes: number;
+  compressText?: boolean;
   retentionDays: number;
   maxUploadConcurrency: number;
   chunkBytes: number;

@@ -32,6 +32,9 @@ export function detectArtifactContentType(
   if (normalizedPath.endsWith(".gif")) {
     return "image/gif";
   }
+  if (normalizedPath.endsWith(".mp4")) return "video/mp4";
+  if (normalizedPath.endsWith(".webm")) return "video/webm";
+  if (normalizedPath.endsWith(".mov")) return "video/quicktime";
   if (normalizedPath.endsWith(".xml")) {
     return "application/xml";
   }
@@ -63,11 +66,11 @@ export function chooseArtifactCompressionStrategy(input: {
   const retentionClass = classifyArtifactRetentionClass(resultStatus);
   const mimeClass = classifyCompressionMime(contentType);
 
-  if (input.originalBytes < policy.compressionMinBytes) {
+  if (policy.compressText === false || input.originalBytes < policy.compressionMinBytes) {
     return {
       algorithm: "none",
       shouldAttemptCompression: false,
-      reason: "below-threshold",
+      reason: policy.compressText === false ? "disabled" : "below-threshold",
       retentionClass,
       originalBytes: input.originalBytes,
       thresholdBytes: policy.compressionMinBytes,

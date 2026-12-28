@@ -1,3 +1,4 @@
+import { uiTerms } from "./i18n/interfaceTerms.js";
 import { accountText } from "./i18n/accountText.js";
 import { commonText } from "./i18n/commonText.js";
 import { createContext, useContext, useState, useCallback, useMemo, type ReactNode } from "react";
@@ -110,7 +111,7 @@ export function AccountMenu({
             title={accountText.font}
             onClick={onOpenTypographySettings}
           >
-            <span aria-hidden="true">Aa</span>
+            <span aria-hidden="true">{uiTerms.typeSample}</span>
             <span>{accountText.font}</span>
           </button>
         )}

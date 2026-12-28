@@ -1,0 +1,71 @@
+.operations-jobs .management-action {
+  white-space: nowrap;
+}
+@container management (width > 55em) {
+  .operations-jobs td:first-child {
+    width: 31%;
+    min-width: 12em;
+    max-width: 28rem;
+  }
+  .operations-jobs td:nth-child(2) {
+    width: 20%;
+  }
+  .operations-jobs td:nth-child(3) {
+    width: 21%;
+  }
+  .operations-jobs td:last-child {
+    width: 1%;
+    text-align: right;
+  }
+}
+
+@container management (width <= 55em) {
+  .operations-jobs,
+  .operations-jobs tbody {
+    display: block;
+  }
+  .operations-jobs thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .operations-jobs tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 12em) auto;
+    gap: 12px 16px;
+    padding: var(--management-padding);
+    border-top: 1px solid var(--management-line);
+    align-items: center;
+  }
+  .operations-jobs tbody tr td {
+    padding: 0;
+    border: none;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    overflow-wrap: anywhere;
+  }
+  .operations-jobs tbody td:nth-child(2) {
+    grid-column: span 2;
+    align-self: start;
+    text-align: end;
+  }
+  .operations-jobs tbody td:nth-child(4),
+  .operations-jobs tbody td:last-child {
+    text-align: end;
+  }
+}
+
+@container management (width < 38em) {
+  .operations-jobs tbody tr {
+    grid-template-columns: minmax(0, 1.2fr) minmax(9.2em, 1fr);
+  }
+  .operations-jobs tbody td:nth-child(2) {
+    grid-column: auto;
+  }
+  .operations-jobs tbody td:last-child {
+    grid-column: 1 / -1;
+  }
+}

@@ -11,6 +11,7 @@ const rows = [
   ["dashboard", ".boards-nav"],
   ["test-runs", ".runs-tabs"],
   ["launch-detail", ".launches-reference-tabs--top"],
+  ["launch-comparison", ".launches-reference-comparison-mode"],
   ["launch-result-history", ".launches-reference-result-tabs"],
   ["settings-access", ".account-nav", [["Мой профиль", "My profile"]]],
   [

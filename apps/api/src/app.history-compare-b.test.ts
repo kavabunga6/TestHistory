@@ -638,6 +638,17 @@ describe("api app history-compare-b", () => {
     app = await createApiApp();
     const launch = await createLaunch(app);
 
+    const truncated = await app.inject({
+      method: "POST",
+      url: `/api/v1/launches/${launch.id}/uploads/archive`,
+      payload: {
+        entries: [...Array.from({ length: 101 }, (_, i) => i + ".unsupported"), "../hidden.json"]
+      }
+    });
+    expect(truncated.statusCode).toBe(400);
+    expect(truncated.json().diagnostics[0].code).toBe("archive_entry.unsafe_path");
+    expect(truncated.body).not.toContain("hidden.json");
+
     const response = await app.inject({
       method: "POST",
       url: `/api/v1/launches/${launch.id}/uploads/archive`,

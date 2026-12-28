@@ -1,6 +1,13 @@
 node_modules
 dist
 coverage
+**/.tmp
+**/.testhistory
+**/.codex-local
+**/allure-results
+**/*.objects
+**/.testhistory-*.resume.json*
+**/.testhistory-*.receipt.json
 .git
 .github
 *.log

@@ -1,3 +1,4 @@
+import { uiTerms } from "../i18n/interfaceTerms.js";
 import { commonText } from "../i18n/commonText.js";
 import { launchCommonText } from "../i18n/launchCommonText.js";
 import { launchOverviewText } from "../i18n/launchOverviewText.js";
@@ -425,7 +426,7 @@ export function PagedDefectList({
       <div className="launches-reference-defect-overview-list">
         <div className="launches-reference-defect-overview-head" aria-hidden="true">
           <span>{commonText.description}</span>
-          <span>ID</span>
+          <span>{uiTerms.id}</span>
         </div>
         {pager.visibleItems.map((item) => (
           <button

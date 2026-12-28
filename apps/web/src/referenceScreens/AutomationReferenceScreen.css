@@ -1,5 +1,7 @@
 /* Automated test plans and external CI executions. */
 .automation-screen {
+  container: automation / inline-size;
+  font-size: var(--th-font-body);
   min-height: 100vh;
   min-height: 100dvh;
   min-width: 0;
@@ -20,6 +22,11 @@
   justify-content: space-between;
   gap: 24px;
   margin-bottom: 18px;
+}
+
+.automation-header > .reference-action {
+  flex: none;
+  white-space: nowrap;
 }
 
 .automation-header > div,
@@ -100,7 +107,8 @@
   outline-offset: 2px;
 }
 
-.automation-grid {
+.automation-grid,
+.automation-integration-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
@@ -117,6 +125,8 @@
 }
 
 .automation-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   min-height: 146px;
   padding: 16px;
 }
@@ -130,6 +140,7 @@
 
 .automation-plan-card-actions {
   display: inline-flex;
+  max-width: 100%;
   flex: 0 0 auto;
   align-items: center;
   flex-wrap: wrap;
@@ -171,7 +182,7 @@
 
 .automation-card dl {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   gap: 7px 12px;
   margin: 14px 0 0;
   font-size: 12px;
@@ -196,6 +207,8 @@
 
 .automation-status {
   display: inline-flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   width: fit-content;
   border-radius: 999px;
   padding: 4px 9px;
@@ -249,12 +262,13 @@
 }
 
 .automation-table {
+  min-width: 0;
   overflow: hidden;
 }
 
 .automation-table-row {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) minmax(120px, 1fr) minmax(140px, 1fr) 120px 40px;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) 40px;
   gap: 14px;
   min-height: 58px;
   border-bottom: 1px solid #e4eaf2;
@@ -268,6 +282,7 @@
 
 .automation-table-row > span {
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -279,11 +294,12 @@
   justify-content: center;
 }
 
-.automation-table[data-kind="jobs"] .automation-table-row > span:nth-child(3) {
-  display: block;
-  align-self: center;
-  padding-right: 14px;
-  overflow-wrap: anywhere;
+@container automation (width > 53em) {
+  .automation-table[data-kind="jobs"] .automation-table-row > span:nth-child(3) {
+    display: block;
+    align-self: center;
+    padding-right: 14px;
+  }
 }
 
 .automation-table-row small {
@@ -346,15 +362,34 @@
 
 .automation-form label {
   display: grid;
+  min-width: 0;
   gap: 6px;
   color: #52647c;
   font-size: 12px;
   font-weight: 600;
 }
 
+.automation-form > label {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  overflow-wrap: anywhere;
+}
+
+.automation-form > label:has(> small) {
+  grid-row: span 3;
+}
+
+.automation-form > label > small {
+  align-self: start;
+  line-height: 1.4;
+}
+
 .automation-form input,
 .automation-form select,
 .automation-form textarea {
+  min-width: 0;
   width: 100%;
   min-height: 38px;
   border: 1px solid #cbd5e1;
@@ -363,6 +398,10 @@
   color: #0f172a;
   background: #fff;
   font: inherit;
+}
+
+.automation-form > label :is(input, select) {
+  height: max(38px, 1.4em + 18px);
 }
 
 .automation-events {
@@ -437,6 +476,7 @@
 
 .automation-form-actions {
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -511,6 +551,7 @@
 
 .automation-toolbar > .automation-toolbar-actions {
   display: flex;
+  max-width: 100%;
   flex: 0 0 auto;
   flex-wrap: wrap;
   grid-auto-flow: initial;
@@ -547,13 +588,9 @@
   background: #1d4ed8;
 }
 
-.automation-integration-columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
 .automation-integration-section {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   align-content: start;
   gap: 10px;
@@ -585,6 +622,7 @@
 .automation-integration-actions {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 12px;
   margin-top: 10px;
@@ -593,7 +631,7 @@
 .automation-integration-actions > a {
   display: inline-flex;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 9em;
   align-items: center;
   gap: 5px;
   color: #1456d9;
@@ -627,6 +665,7 @@
 
 .automation-deliveries {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 20px;
 }
@@ -642,14 +681,6 @@
   .automation-form,
   .automation-integration-columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .automation-table {
-    overflow-x: auto;
-  }
-
-  .automation-table-row {
-    min-width: 760px;
   }
 }
 
@@ -711,10 +742,6 @@
     white-space: normal;
   }
 
-  .automation-form-actions {
-    flex-wrap: wrap;
-  }
-
   .automation-events-options {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -724,15 +751,21 @@
     min-height: 40px;
     white-space: normal;
   }
+}
 
-  .automation-table {
-    overflow: visible;
+@container automation (max-width: 53em) {
+  .automation-grid,
+  .automation-integration-columns {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .automation-table-head {
     position: absolute;
     width: 1px;
     height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
@@ -747,15 +780,12 @@
 
   .automation-table-row:not(.automation-table-head) > span {
     display: grid;
+    align-self: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
     align-content: start;
     gap: 4px;
     overflow-wrap: anywhere;
-  }
-
-  .automation-table[data-kind="jobs"]
-    .automation-table-row:not(.automation-table-head)
-    > span:nth-child(3) {
-    display: grid;
   }
 
   .automation-table-row:not(.automation-table-head) > span:first-child {
@@ -767,7 +797,7 @@
   .automation-table-row > [data-label]::before {
     content: attr(data-label);
     color: #64748b;
-    font-size: 11px;
+    font-size: var(--th-font-meta);
     font-weight: 700;
     text-transform: uppercase;
   }
@@ -775,7 +805,15 @@
   .automation-table-row > span:last-child:empty {
     display: none;
   }
+}
 
+@container automation (max-width: 40em) {
+  .automation-events-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
   .automation-empty {
     min-height: 150px;
   }

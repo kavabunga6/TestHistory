@@ -184,6 +184,25 @@ it("subscribes a new notification only to selected events", async () => {
   const checkboxes = Array.from(
     form?.querySelectorAll<HTMLInputElement>('.automation-events input[type="checkbox"]') ?? []
   );
+  const providers = Array.from(
+    form!.querySelectorAll<HTMLOptionElement>('select[name="provider"] option')
+  );
+  expect(providers.map((option) => [option.value, option.textContent])).toEqual([
+    ["generic", "Webhook"],
+    ["slack", "Slack"],
+    ["teams", "Teams"],
+    ["pachca", "Пачка"]
+  ]);
+  const regression = checkboxes.find((checkbox) => checkbox.value === "test-stability.regression")!;
+  for (const enabled of [true, false, true, false]) {
+    await act(async () => regression.click());
+    const owner = form?.querySelector<HTMLInputElement>('input[name="stabilityOwner"]');
+    expect(!!owner).toBe(enabled);
+    if (enabled) {
+      expect(owner?.required).toBe(true);
+      expect(owner?.maxLength).toBe(200);
+    }
+  }
   expect(
     checkboxes.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value)
   ).toEqual(["automation-job.failed", "automation-job.succeeded"]);

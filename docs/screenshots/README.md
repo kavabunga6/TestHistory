@@ -50,6 +50,28 @@ to reuse it instead of starting a second preview server.
 Set `WEB_SCREENSHOT_PORT` to a free port if the default preview port 5174 is unavailable.
 The browser uses Russian locale and Moscow time so the same fixture dates appear on each machine.
 
+### Operations and alternate states
+
+The `ui-state-evidence` CI artifact supplements the fixed manifest with synthetic views of
+job history, server resources, backup status, storage cleanup and stability analysis. It also
+covers restricted access, import errors, session expiry, OIDC, notification settings and case
+retries, attachments and quarantine. For local review, build the web app, then run these commands
+from the repository root in PowerShell.
+
+```powershell
+$env:TESTHISTORY_UI_STATE_OUTPUT = '.tmp/ui-states'
+try {
+  npm.cmd run guard:operations-layout
+} finally {
+  Remove-Item Env:TESTHISTORY_UI_STATE_OUTPUT
+}
+```
+
+The guard measures all six desktop profiles in Russian and English. It saves Russian screenshots
+at 1440 px with 14 px body text and 1024 px with 22 px body text, plus any failing layouts.
+The filename includes the scenario, viewport width and body text size. Review these examples
+alongside the main set. Use the same synthetic fixtures when adding a new state.
+
 ### Test management screenshots
 
 The [catalog](final/test-cases.png) contains manual and imported cases, including unlinked

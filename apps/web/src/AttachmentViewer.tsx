@@ -1,3 +1,5 @@
+import { uiTerms } from "./i18n/interfaceTerms.js";
+import { storedVideoId, StoredVideo, videoSource } from "./AttachmentVideo.js";
 import { formatFileSize } from "./unitFormatters.js";
 import { attachmentsText } from "./i18n/attachmentsText.js";
 import { commonText } from "./i18n/commonText.js";
@@ -135,7 +137,8 @@ export function AttachmentPreview({
   }
 
   const canOpenMedia =
-    (isImage && imageSource.url !== undefined) || (isVideo && attachment.previewUrl !== undefined);
+    (isImage && imageSource.url !== undefined) ||
+    (isVideo && (attachment.previewUrl !== undefined || storedVideoId(attachment) !== undefined));
 
   if (isImage && imageSource.url === undefined) {
     return (
@@ -167,7 +170,9 @@ export function AttachmentPreview({
         {isVideo && attachment.previewUrl !== undefined ? (
           <video muted preload="metadata" src={attachment.previewUrl} />
         ) : null}
-        {isVideo && attachment.previewUrl === undefined ? <span>{text.videoNoInline}</span> : null}
+        {isVideo && attachment.previewUrl === undefined ? (
+          <span>{canOpenMedia ? attachmentsText.playVideo : text.videoNoInline}</span>
+        ) : null}
         {attachment.preview?.body.type === "redacted-text" && !isImage && !isVideo ? (
           <pre>{attachment.preview.body.value}</pre>
         ) : null}
@@ -272,6 +277,8 @@ export function AttachmentViewerContent({
   }
 
   if (mediaType.startsWith("video/")) {
+    const video = storedVideoId(attachment);
+    if (video) return <StoredVideo key={video} id={video} />;
     return attachment.previewUrl !== undefined ? (
       <video
         className="attachment-viewer__media"
@@ -308,7 +315,7 @@ export function AttachmentViewerContent({
         </div>
         {attachment.preview !== undefined ? (
           <div>
-            <dt>SHA-256</dt>
+            <dt>{uiTerms.sha256}</dt>
             <dd>{attachment.preview.sha256}</dd>
           </div>
         ) : null}
@@ -444,6 +451,12 @@ function getAttachmentIcon(attachment: ResultAttachment) {
 
 async function downloadAttachment(attachment: ResultAttachment) {
   if (!canDownloadAttachment(attachment)) return;
+  const video = storedVideoId(attachment);
+  if (video) {
+    const { url } = await videoSource(video);
+    saveDownload(url, attachment.name);
+    return;
+  }
   const blob =
     attachment.preview?.body.type === "redacted-text"
       ? new Blob([attachment.preview.body.value], { type: "text/plain;charset=utf-8" })
@@ -453,13 +466,20 @@ async function downloadAttachment(attachment: ResultAttachment) {
             `/api/v1/artifacts/${encodeURIComponent(attachment.preview!.artifactId)}/content`
           );
   const url = URL.createObjectURL(blob);
+  try {
+    saveDownload(url, attachment.name);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function saveDownload(url: string, name: string) {
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = safeDownloadName(attachment.name);
+  anchor.download = safeDownloadName(name);
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 function dataUrlToArrayBuffer(dataUrl: string): ArrayBuffer {

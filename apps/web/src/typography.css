@@ -86,6 +86,14 @@ html[data-testhistory-typography="enabled"] body .analytics-reference-metric str
   font-size: calc(var(--th-font-body) + 8px) !important;
 }
 
+html[data-testhistory-typography="enabled"]
+  body
+  .operations-panel
+  .operations-facts
+  dd:not(.operations-note) {
+  font-size: var(--operations-value-size, var(--th-font-heading)) !important;
+}
+
 html[data-testhistory-typography="enabled"] body .project-settings__summary-item strong {
   font-size: calc(var(--th-font-body) + 2px) !important;
 }

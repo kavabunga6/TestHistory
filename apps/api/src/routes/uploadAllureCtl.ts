@@ -3,12 +3,12 @@ import { defaultArtifactPolicy } from "@testhistory/artifacts";
 import type { Launch as DomainLaunch, Project } from "@testhistory/domain";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { summarizeStoredLaunch, type AppStore, type Launch, type UploadSession } from "../store.js";
-import { enqueueLaunchNotifications } from "../integrationDeliveryService.js";
 import { projectStoreId } from "../projectAccess.js";
 import { toUploadSession } from "../storeMappers.js";
 import { hasExpired, runUploadSession } from "./uploadSessionLifecycle.js";
 
-import { importFiles, ensureLaunchAcceptsUploads } from "./uploadCore.js";
+import { importFiles } from "./uploadCore.js";
+import { ensureLaunchAcceptsUploads } from "./uploadAdmission.js";
 import { serializeUploadJob } from "./uploadSerialization.js";
 import { closeLaunch } from "./launchClose.js";
 import {
@@ -357,18 +357,15 @@ export async function handleAllureCtlBatchUpload(
     : { newLaunch: { launch, project: access.project } };
   const result = await importFiles(store, launch.id, files, undefined, context);
   if (closing) {
-    const closeResult = await closeLaunch(store, launch);
+    const closeResult = await closeLaunch(store, launch, {
+      type: "service",
+      serviceId: "allurectl"
+    });
     if (!closeResult.closed) {
       return reply.code(409).send({
         message: closeResult.message,
         ...allureCtlLaunchResponse(launch, host),
         closePipeline: launch.closePipeline
-      });
-    }
-    if (closeResult.changed) {
-      await enqueueLaunchNotifications(store, launch, {
-        type: "service",
-        serviceId: "allurectl"
       });
     }
   }

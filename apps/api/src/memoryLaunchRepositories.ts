@@ -1,4 +1,3 @@
-import type { ArtifactDescriptor } from "@testhistory/artifacts";
 import type {
   ArtifactRepository,
   Launch as DomainLaunch,
@@ -8,6 +7,7 @@ import type {
   UploadSessionRepository
 } from "@testhistory/domain";
 import {
+  hydrateArtifact,
   hydrateLaunch,
   page,
   toApiLaunch,
@@ -169,8 +169,14 @@ export function createMemoryLaunchRepositories(
 
   const artifacts: ArtifactRepository = {
     async list(query) {
+      const selected =
+        query?.ids === undefined
+          ? store.artifacts.values()
+          : [...new Set(query.ids)]
+              .map((id) => store.artifacts.get(id))
+              .filter((item) => item !== undefined);
       return page(
-        Array.from(store.artifacts.values())
+        Array.from(selected)
           .filter(
             (artifact) => query?.launchId === undefined || artifact.launchId === query.launchId
           )
@@ -187,11 +193,11 @@ export function createMemoryLaunchRepositories(
       return artifact === undefined ? undefined : toPersistentArtifact(artifact);
     },
     async save(artifact) {
-      store.artifacts.set(artifact.id, artifact as unknown as ArtifactDescriptor);
+      store.artifacts.set(artifact.id, hydrateArtifact(artifact));
     },
     async saveMany(artifactsToSave) {
       for (const artifact of artifactsToSave) {
-        store.artifacts.set(artifact.id, artifact as unknown as ArtifactDescriptor);
+        store.artifacts.set(artifact.id, hydrateArtifact(artifact));
       }
     },
     async deleteById(id) {

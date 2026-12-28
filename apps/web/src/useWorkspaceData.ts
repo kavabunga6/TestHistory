@@ -91,7 +91,8 @@ export function useWorkspaceData(
       // These screens load their own project data and never consume launch results.
       if (
         projectId === null ||
-        ["runs", "projects", "settings", "automation"].includes(route.mode)
+        ["runs", "projects", "settings", "automation", "operations"].includes(route.mode) ||
+        (route.mode === "analytics" && route.analyticsTab === "stability")
       ) {
         setLoadedCaseRoute(undefined);
         setWorkspace(emptyM1Workspace);
@@ -234,6 +235,7 @@ export function useWorkspaceData(
       route.defectId,
       route.launchId,
       route.mode,
+      route.analyticsTab,
       route.resultId,
       route.testCaseId,
       setListPageIndex,
@@ -276,6 +278,7 @@ export function useWorkspaceData(
     route.defectId,
     route.launchId,
     route.mode,
+    route.analyticsTab,
     route.testCaseId
   ]);
 

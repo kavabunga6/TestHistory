@@ -1,0 +1,19 @@
+# Optional override. The key must be stored outside the backup directory.
+# docker compose -f docker-compose.yml -f docker-compose.backup.example.yml up -d api
+services:
+  api:
+    environment:
+      TESTHISTORY_BACKUP_DIR: /var/lib/testhistory/backups
+      TESTHISTORY_BACKUP_KEY_FILE: /run/secrets/testhistory_backup
+      TESTHISTORY_BACKUP_INTERVAL_MINUTES: ${TESTHISTORY_BACKUP_INTERVAL_MINUTES:-0}
+    volumes:
+      - type: bind
+        source: ${TESTHISTORY_BACKUP_DIR:?Set the host backup directory}
+        target: /var/lib/testhistory/backups
+        bind:
+          create_host_path: false
+    secrets:
+      - testhistory_backup
+secrets:
+  testhistory_backup:
+    file: ${TESTHISTORY_BACKUP_KEY_FILE:?Set the host backup key path}

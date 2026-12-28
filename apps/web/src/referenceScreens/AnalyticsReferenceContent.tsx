@@ -9,7 +9,7 @@ import {
   Clock3,
   ShieldAlert
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { MetricTile } from "./AnalyticsMetric.js";
 
 import {
   buildAnalyticsModel,
@@ -259,31 +259,6 @@ function SignalPreviewList({
         </details>
       ) : null}
     </div>
-  );
-}
-
-function MetricTile({
-  icon,
-  label,
-  note,
-  tone,
-  value
-}: {
-  icon: ReactNode;
-  label: string;
-  note: string;
-  tone: "accent" | "broken" | "failed" | "passed";
-  value: string;
-}) {
-  return (
-    <article className={`analytics-reference-metric analytics-reference-metric--${tone}`}>
-      <span>{icon}</span>
-      <div>
-        <small>{label}</small>
-        <strong>{value}</strong>
-        <em>{note}</em>
-      </div>
-    </article>
   );
 }
 

@@ -283,6 +283,8 @@ export type AppStore = {
   driver: "file" | "memory" | "postgres";
   closePersistence?: (() => void | Promise<void>) | undefined;
   flushPersistence?: () => void;
+  persistenceFile?: string;
+  lastWriteFailureAt?: () => string | undefined;
   projects: Map<string, Project>;
   // Only for the lifetime of this process. A restart reloads the committed rows.
   unconfirmedProjectIds: Set<string>;

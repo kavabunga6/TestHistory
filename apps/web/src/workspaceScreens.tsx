@@ -28,6 +28,9 @@ function lazyScreen<Props extends object>(
 }
 
 export const workspaceScreens = {
+  OperationsScreen: lazyScreen(
+    async () => (await import("./operations/OperationsScreen.js")).OperationsScreen
+  ),
   JobsWorkspace: lazyScreen(async () => (await import("./JobsWorkspace.js")).JobsWorkspace),
   AnalyticsReferenceScreen: lazyScreen(
     async () =>

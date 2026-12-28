@@ -22,8 +22,8 @@ export const settingsText = {
   closeMemberEditor: text("Закрыть редактирование участника", "Close member editor"),
   closePermissionsMatrix: text("Закрыть матрицу прав", "Close permissions matrix"),
   compressStoredTextArtifacts: text(
-    "Сжимать сохранённые текстовые артефакты",
-    "Compress stored text artifacts"
+    "Сжимать новые текстовые файлы при хранении",
+    "Compress new text files in storage"
   ),
   couldntLoadProjectSettingsRefresh: text(
     "Не удалось получить настройки проекта. Обновите страницу и попробуйте снова.",
@@ -46,8 +46,8 @@ export const settingsText = {
   defectsRead: text("Дефекты: чтение", "Defects: read"),
   defectsWrite: text("Дефекты: запись", "Defects: write"),
   deleteBinaryArtifactsWhenRetention: text(
-    "Удалять бинарные артефакты после срока хранения",
-    "Delete binary artifacts when the retention period ends"
+    "Включать просроченные бинарные файлы в план очистки",
+    "Include expired binary files in cleanup plans"
   ),
   deleteMapping: text("Удалить маппинг", "Delete mapping"),
   deleteMappingFor: message("Удалить маппинг {0}", "Delete mapping for {0}"),
@@ -121,6 +121,7 @@ export const settingsText = {
   ),
   openDashboard: text("Открыть дашборд", "Open dashboard"),
   passedDays: text("Пройден, дней", "Passed, days"),
+  passedDaysFor: message("{0}, дней для успешных тестов", "{0}, days for passing tests"),
   passedDaysShort: text("Пройден, дн.", "Passed (days)"),
   passwordsTokensSignedUrlsStorage: text(
     "Пароли, токены, подписанные URL, ссылки на хранилище и локальные пути скрываются.",
@@ -164,8 +165,8 @@ export const settingsText = {
   resultsWrite: text("Результаты: запись", "Results: write"),
   retentionByArtifactType: text("Сроки по типам артефактов", "Retention by artifact type"),
   retentionGracePeriodsBelowApply: text(
-    "Срок и отсрочка ниже записываются для новых вложений. Уже загруженные вложения сохраняют сроки, заданные при загрузке.",
-    "The retention and grace periods below apply to new attachments. Existing attachments keep the periods set when they were uploaded."
+    "Для успешных тестов действует больший из двух сроков хранения — общий или по типу файла. К нему прибавляется отсрочка. Очистка учитывает и дату, установленную при загрузке, если она позже.",
+    "Passing tests use the longer of the general and file type retention periods, plus the grace period. A later cleanup date set at upload still applies."
   ),
   retentionPeriodsByArtifactType: text(
     "Сроки хранения по типам артефактов",
@@ -177,7 +178,6 @@ export const settingsText = {
     "Ваш аккаунт не входит в роли, которым разрешен доступ к настройкам проекта.",
     "Your role doesn’t allow you to access project settings."
   ),
-  saved: text("Сохранено:", "Saved:"),
   screenshots: searchable("Скриншоты", "Screenshots"),
   scrollRightSeeRemainingPermissions: text(
     "Прокрутите таблицу вправо, чтобы увидеть остальные права.",
@@ -195,9 +195,9 @@ export const settingsText = {
   ),
   selected: text("Выбран", "Selected"),
   sensitiveDataMasking: text("Маскирование чувствительных данных", "Sensitive data masking"),
-  serverDoesntYetApplySaved: text(
-    "Сервер пока не применяет сохранённые значения сжатия и удаления бинарных артефактов.",
-    "The server doesn’t yet apply the saved settings for text compression and binary artifact deletion."
+  retentionStorageHelp: text(
+    "Сжатие применяется, если оно уменьшает размер файла. Сохранение настроек не меняет загруженные файлы. Очистку отдельно подтверждает администратор в разделе «Операции».",
+    "Compression is used when it saves space. Saving settings leaves existing files intact. An administrator confirms cleanup separately in Operations."
   ),
   serverReturnedSettingsDifferentProject: text(
     "Сервер вернул настройки другого проекта. Обновите страницу.",
@@ -211,9 +211,9 @@ export const settingsText = {
   settingsUnavailable: text("Настройки недоступны", "Settings unavailable"),
   settingsWrite: text("Настройки: запись", "Settings: write"),
   showPermissionsMatrix: text("Показать матрицу прав", "Show permissions matrix"),
-  sizeLimitsRetentionPeriodsBy: text(
-    "Сроки по типам и статусам и лимиты размера пока не применяются. Для новых вложений действует общий срок выше.",
-    "Size limits and retention periods by artifact type and status aren’t enforced yet. The general retention period above applies to new attachments."
+  protectedRetentionHelp: text(
+    "Очистка пропускает вложения неуспешных и нестабильных тестов, а также тестов в карантине. Сроки для них и лимиты размера приведены для справки.",
+    "Cleanup skips attachments from failed, flaky and quarantined tests. Their retention periods and the size limits are for reference."
   ),
   tokenCreatedViaApi: text("Токен создан через API", "Token created via the API"),
   tokenRevokedViaApi: text("Токен отозван через API", "Token revoked via the API"),

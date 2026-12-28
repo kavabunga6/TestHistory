@@ -111,6 +111,7 @@ export const modeLabelsForTest: Record<(typeof readyWorkspaceModes)[number] | "j
   jobs: "Задачи",
   automation: "Автоматизация",
   analytics: "Аналитика",
+  operations: "Операции",
   settings: "Настройки"
 };
 

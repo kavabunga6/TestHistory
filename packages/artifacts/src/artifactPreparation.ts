@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { gzipSync, gunzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gzip, gzipSync, gunzipSync } from "node:zlib";
 import { classifyArtifact, createArtifactStorageKey } from "./artifactKeys.js";
 import {
   chooseArtifactCompressionStrategy,
@@ -20,7 +21,7 @@ const maxArtifactPathBytes = 512;
 const maxArtifactPathSegmentBytes = 255;
 const maxArtifactContentTypeBytes = 255;
 
-export function prepareArtifact(input: {
+type ArtifactInput = {
   launchId: string;
   projectId?: string;
   path: string;
@@ -29,7 +30,27 @@ export function prepareArtifact(input: {
   resultStatus?: ArtifactDescriptor["upload"]["resultStatus"];
   now?: Date;
   policy?: ArtifactPolicy;
-}): PreparedArtifact {
+};
+
+const gzipAsync = promisify(gzip);
+const asyncCompressionBytes = 64 * 1024;
+
+export function prepareArtifact(input: ArtifactInput): PreparedArtifact {
+  const source = prepareSource(input);
+  return finishArtifact(source, source.compress ? gzipSync(source.raw) : undefined);
+}
+
+// Keep the synchronous API for existing callers. The upload worker already
+// bounds concurrency and can yield while zlib processes larger text files.
+export async function prepareArtifactForUpload(input: ArtifactInput): Promise<PreparedArtifact> {
+  const source = prepareSource(input);
+  if (!source.compress) return finishArtifact(source);
+  const compressed =
+    source.raw.length >= asyncCompressionBytes ? await gzipAsync(source.raw) : gzipSync(source.raw);
+  return finishArtifact(source, compressed);
+}
+
+function prepareSource(input: ArtifactInput) {
   const now = input.now ?? new Date();
   const policy = normalizeArtifactPolicy(input.policy ?? defaultArtifactPolicy());
   const artifactPath = normalizeArtifactSourcePath(input.path);
@@ -44,10 +65,101 @@ export function prepareArtifact(input: {
     ...(input.resultStatus !== undefined ? { resultStatus: input.resultStatus } : {}),
     ...(contentType !== undefined ? { contentType } : {})
   });
-  const compressed = compressionStrategy.shouldAttemptCompression ? gzipSync(raw) : undefined;
+  return {
+    input,
+    raw,
+    now,
+    policy,
+    contentType,
+    artifactPath,
+    compress: compressionStrategy.shouldAttemptCompression
+  };
+}
+
+function finishArtifact(
+  { input, raw, now, policy, contentType, artifactPath }: ReturnType<typeof prepareSource>,
+  compressed?: Buffer
+): PreparedArtifact {
   const shouldCompress = compressed !== undefined && compressed.byteLength < raw.byteLength;
   const payload = shouldCompress ? compressed : raw;
   const sha256 = createHash("sha256").update(raw).digest("hex");
+  const artifact: PreparedArtifact = {
+    ...descriptor({
+      input,
+      now,
+      policy,
+      contentType,
+      artifactPath,
+      sha256,
+      originalBytes: raw.length,
+      storedBytes: payload.length,
+      compression: shouldCompress ? "gzip" : "none"
+    }),
+    payload
+  };
+  Object.defineProperty(artifact, "toJSON", {
+    value: () => toArtifactDescriptor(artifact),
+    enumerable: false
+  });
+  return artifact;
+}
+
+type ArtifactMetadataInput = Omit<ArtifactInput, "content">;
+type StoredStats = Pick<
+  ArtifactDescriptor,
+  "originalBytes" | "storedBytes" | "sha256" | "compression"
+>;
+
+// For verified, disk-backed content. Buffered and streamed uploads share the identity,
+// storage key and retention rules even when their transport encodings differ.
+export function describeStoredArtifact(
+  input: ArtifactMetadataInput & StoredStats
+): ArtifactDescriptor {
+  const { originalBytes, storedBytes, sha256, compression } = input;
+  const policy = normalizeArtifactPolicy(input.policy ?? defaultArtifactPolicy());
+  const artifactPath = normalizeArtifactSourcePath(input.path);
+  const contentType = detectArtifactContentType(artifactPath, input.contentType);
+  assertArtifactContentTypeWithinMetadataLimit(contentType);
+  assertArtifactWithinPolicy(originalBytes, policy);
+  if (
+    !Number.isSafeInteger(storedBytes) ||
+    storedBytes < 0 ||
+    (compression === "none"
+      ? storedBytes !== originalBytes
+      : compression !== "gzip" || storedBytes === 0 || storedBytes >= originalBytes) ||
+    !/^[a-f0-9]{64}$/.test(sha256)
+  )
+    throw new Error("Invalid stored artifact metadata");
+  return descriptor({
+    input,
+    now: input.now ?? new Date(),
+    policy,
+    contentType,
+    artifactPath,
+    sha256,
+    originalBytes,
+    storedBytes,
+    compression
+  });
+}
+
+function descriptor({
+  input,
+  now,
+  policy,
+  contentType,
+  artifactPath,
+  sha256,
+  originalBytes,
+  storedBytes,
+  compression
+}: StoredStats & {
+  input: ArtifactMetadataInput;
+  now: Date;
+  policy: ArtifactPolicy;
+  contentType: string | undefined;
+  artifactPath: string;
+}): ArtifactDescriptor {
   const id = createHash("sha256")
     .update(`${input.launchId}:${artifactPath}:${sha256}`)
     .digest("hex");
@@ -56,21 +168,20 @@ export function prepareArtifact(input: {
     expiresAt.getTime() + policy.cleanupGraceDays * 24 * 60 * 60 * 1000
   );
   const kind = classifyArtifact(artifactPath);
-  const compression = shouldCompress ? "gzip" : "none";
   const storageKey = createArtifactStorageKey({ launchId: input.launchId, kind, artifactId: id });
 
-  const artifact: PreparedArtifact = {
+  return {
     id,
     launchId: input.launchId,
     ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
     path: artifactPath,
     kind,
     ...(contentType !== undefined ? { contentType } : {}),
-    originalBytes: raw.byteLength,
-    storedBytes: payload.byteLength,
+    originalBytes,
+    storedBytes,
     sha256,
     compression,
-    compressionMetadata: createCompressionMetadata(compression, raw.byteLength, payload.byteLength),
+    compressionMetadata: createCompressionMetadata(compression, originalBytes, storedBytes),
     storage: {
       backend: "s3-compatible",
       accessTier: "frequent",
@@ -90,16 +201,8 @@ export function prepareArtifact(input: {
       source: policy.metadataSource,
       resultStatus: normalizeResultStatus(input.resultStatus)
     },
-    createdAt: now.toISOString(),
-    payload
+    createdAt: now.toISOString()
   };
-
-  Object.defineProperty(artifact, "toJSON", {
-    value: () => toArtifactDescriptor(artifact),
-    enumerable: false
-  });
-
-  return artifact;
 }
 
 export function normalizeArtifactSourcePath(path: string): string {
@@ -228,7 +331,9 @@ export function assertUniqueArtifactChecksums(artifacts: readonly ArtifactDescri
 }
 
 export function restoreArtifactPayload(artifact: PreparedArtifact): Buffer {
-  return artifact.compression === "gzip" ? gunzipSync(artifact.payload) : artifact.payload;
+  return artifact.compression === "gzip"
+    ? gunzipSync(artifact.payload, { maxOutputLength: Math.max(1, artifact.originalBytes) })
+    : artifact.payload;
 }
 
 export function evaluateArtifactCleanup(

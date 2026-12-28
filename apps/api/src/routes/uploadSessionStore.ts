@@ -1,4 +1,6 @@
+import type { UploadSessionRepository } from "@testhistory/domain";
 import type { AppStore, Launch, UploadJob, UploadSession } from "../store.js";
+import { refreshCommittedUpload } from "./uploadRefresh.js";
 import { openUpload } from "./uploadOpen.js";
 import {
   toPersistentUploadJob,
@@ -10,45 +12,44 @@ import {
 export type SessionChange = {
   session: UploadSession;
   job?: UploadJob;
-  reservation?: true;
+  reservation?: "created" | "released";
+  accepted?: { path: string; index: number };
   error?: {
     code: 400 | 404 | 409 | 413 | 503;
     body: Record<string, unknown>;
   };
 };
 
-export type SessionCommand = (
+export type SessionCommand = ((
   session: UploadSession,
   job: UploadJob | undefined
-) => Promise<SessionChange>;
+) => Promise<SessionChange>) & { chunkWrite?: true };
 
 export type SessionAccess = (session: UploadSession) => boolean;
 
-export function isAllureCtlSession(session: UploadSession): boolean {
-  // The marker is also a legal filename. A native upload starts with at
-  // least one declared chunk and must retain its payload until import.
-  return (
-    session.path === "__allurectl__" &&
-    !session.completedJobId &&
-    // A native upload named like the marker can also have no chunks after
-    // cleanup. Do not expose that ambiguous terminal record via /api/rs.
-    !(session.cleanup && session.files.size === 1 && session.files.has(session.path)) &&
-    Array.from(session.files.values()).every(
-      (file) => !file.chunks.size && file.receivedChunks === file.totalChunks
-    )
-  );
-}
+export { isAllureCtlSession } from "../uploadSessionKind.js";
 
-export async function insertUploadSession(store: AppStore, session: UploadSession) {
+export async function insertUploadSession(
+  store: AppStore,
+  session: UploadSession,
+  replayable = false
+) {
   const launch = store.launches.get(session.launchId) as Launch | undefined;
-  return launch ? openUpload(store, { launch, session }) : false;
+  return launch ? openUpload(store, { launch, session, replayable }) : false;
 }
 
 export async function findUploadJob(store: AppStore, id: string) {
-  const cached = store.uploadJobs.get(id);
-  if (cached || store.driver !== "postgres") return cached;
+  if (store.driver !== "postgres") return store.uploadJobs.get(id);
+  // A queued or leased row may have changed on a different API process.
   const saved = await store.repositories.uploadJobs.findById(id);
-  return saved && toUploadJob(saved);
+  if (!saved) return;
+  const job = toUploadJob(saved);
+  const terminal = job.status !== "queued" && job.status !== "processing";
+  const refresh = terminal && store.uploadJobs.get(id)?.status !== job.status;
+  if (!(await refreshCommittedUpload(store, job.launchId, refresh))) return;
+  if (terminal) store.uploadJobs.set(job.id, job);
+  else rememberPendingJob(store, job);
+  return store.uploadJobs.get(job.id) ?? job;
 }
 
 // A late read or claim response must never undo a successful import. Terminal
@@ -66,6 +67,66 @@ export function rememberPendingJob(store: AppStore, job: UploadJob) {
   }
 }
 
+// The manifest is immutable and accepted parts are append-only until close.
+// Reservations change only the locked header. If another worker accepted a
+// part (including a zero-byte part), reload the entire manifest under lock.
+async function lockedSession(repo: UploadSessionRepository, id: string, cached?: UploadSession) {
+  if (cached?.status === "open" && repo.lockOpenHeader) {
+    const header = await repo.lockOpenHeader(id);
+    if (
+      header &&
+      header.status === "open" &&
+      header.id === id &&
+      cached.id === id &&
+      header.launchId === cached.launchId &&
+      header.path === cached.path &&
+      header.createdAt === cached.createdAt &&
+      header.updatedAt === cached.updatedAt &&
+      header.totalChunks === cached.totalChunks &&
+      header.receivedChunks === cached.receivedChunks &&
+      header.totalBytes === cached.totalBytes &&
+      header.receivedBytes === cached.receivedBytes &&
+      !header.completedJobId &&
+      (!header.cleanup || header.cleanup.reason === "pending-write")
+    ) {
+      return { ...toUploadSession({ ...header, files: [] }), files: cached.files };
+    }
+  }
+  const row = await repo.findById(id, { forUpdate: true });
+  return row && toUploadSession(row);
+}
+
+async function persistChange(
+  repo: UploadSessionRepository,
+  session: UploadSession,
+  next: SessionChange
+) {
+  const updated = next.session;
+  if (next.reservation && repo.reserveChunkKeys)
+    return repo.reserveChunkKeys(session.id, updated.pendingChunkKeys ?? []);
+  if (next.accepted && repo.acceptChunk && updated.status === "open") {
+    const { path, index } = next.accepted;
+    const file = updated.files.get(path);
+    const payload = file?.chunks.get(index);
+    if (!file || !payload?.storageKey || payload.storage !== "object")
+      throw new Error("Missing stored chunk descriptor");
+    return repo.acceptChunk({
+      sessionId: session.id,
+      path,
+      index,
+      bytes: payload.bytes,
+      sha256: payload.sha256,
+      objectKey: payload.storageKey,
+      receivedAt: updated.updatedAt,
+      receivedChunks: updated.receivedChunks,
+      receivedBytes: updated.receivedBytes,
+      fileChunks: file.receivedChunks,
+      fileBytes: file.receivedBytes
+    });
+  }
+  if (updated !== session) await repo.save(toPersistentUploadSession(updated));
+}
+
 // Called under the local session lock. Commands return a replacement snapshot
 // so reads never observe counters or job IDs from a failed transaction.
 export async function changeUploadSession(
@@ -81,9 +142,12 @@ export async function changeUploadSession(
         const sessions = repositories.uploadSessions;
         // Lock before loading files and chunks. Another API process can have
         // acknowledged a write or closed the session since our last read.
-        const current = await sessions.findById(id, { forUpdate: true });
-        if (!current) return;
-        const session = toUploadSession(current);
+        const session = await lockedSession(
+          sessions,
+          id,
+          command.chunkWrite ? store.uploadSessions.get(id) : undefined
+        );
+        if (!session) return;
         if (authorize && !authorize(session)) return;
         const job = session.completedJobId
           ? await repositories.uploadJobs.findById(session.completedJobId)
@@ -91,11 +155,7 @@ export async function changeUploadSession(
         const next = await command(session, job && toUploadJob(job));
         // upload_sessions.completed_job_id references upload_jobs.id immediately.
         if (next.job) await repositories.uploadJobs.save(toPersistentUploadJob(next.job));
-        if (next.reservation && sessions.reserveChunkKeys && next.session.pendingChunkKeys) {
-          await sessions.reserveChunkKeys(id, next.session.pendingChunkKeys);
-        } else if (next.session !== session) {
-          await sessions.save(toPersistentUploadSession(next.session));
-        }
+        await persistChange(sessions, session, next);
         submitted = next.job;
         return { next, observed: job && toUploadJob(job) };
       });

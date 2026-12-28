@@ -1,8 +1,19 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto";
+import { verifyLaunch } from "./testhistory-cli-verify.mjs";
+import { uploadCheckpoint } from "./testhistory-cli-checkpoint.mjs";
+import {
+  encodeUpload,
+  planTransfer,
+  transferReport,
+  uploadWithRetry
+} from "./testhistory-cli-resume.mjs";
 import {
   closeSync,
   constants,
   fsyncSync,
+  fstatSync,
+  readFileSync,
   ftruncateSync,
   lstatSync,
   openSync,
@@ -16,14 +27,9 @@ import {
   MAX_BATCH,
   MAX_FILES,
   STATUSES,
-  attachmentProjection,
-  attachmentsOf,
-  equal,
   identifier,
   loadCatalog,
   requireTrue,
-  sha256,
-  stepProjection,
   text
 } from "./testhistory-cli-input.mjs";
 export { CliError, loadCatalog, safeRelativePath, validatePng } from "./testhistory-cli-input.mjs";
@@ -45,11 +51,31 @@ function endpoint(value) {
   );
   return url.origin;
 }
+
+function jsonResponseLimit(method, path) {
+  // Result details include raw and normalized data. Chunk sessions can echo
+  // 10,000 paths twice (file metadata and accepted parts) on a resumed upload.
+  const details = method === "GET" && /^\/api\/v1\/launches\/[^/]+\/results\/[^/]+$/.test(path);
+  const session =
+    (method === "GET" &&
+      /^\/api\/v1\/uploads\/[^/]+\/session(?:\?includeParts=true)?$/.test(path)) ||
+    (method === "POST" &&
+      /^\/api\/v1\/(?:launches\/[^/]+\/uploads\/chunked|uploads\/[^/]+\/complete)$/.test(path));
+  return details || session ? 4 * MAX_BATCH : MAX_BATCH;
+}
+
 export function createClient(env, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
   const base = endpoint(env.TESTHISTORY_BASE_URL);
   requireTrue(env.NODE_TLS_REJECT_UNAUTHORIZED !== "0", "TLS_VERIFICATION_REQUIRED");
   const token = env.TESTHISTORY_TOKEN;
-  const request = async (method, path, payload, binary = false, authenticated = true) => {
+  const request = async (
+    method,
+    path,
+    payload,
+    binary = false,
+    authenticated = true,
+    extraHeaders = {}
+  ) => {
     requireTrue(path.startsWith("/api/v1/") || path === "/health", "INVALID_API_PATH");
     if (authenticated)
       requireTrue(
@@ -60,147 +86,73 @@ export function createClient(env, { fetchImpl = fetch, timeoutMs = 15000 } = {})
           !/[\x00-\x20\x7f]/.test(token),
         "TOKEN_REQUIRED"
       );
-    let response;
+    const streaming = typeof binary === "number";
+    const controller = new AbortController();
+    const idle = setTimeout(() => controller.abort(), timeoutMs);
+    idle.unref();
+    const deadline = streaming ? setTimeout(() => controller.abort(), 3600000) : undefined;
+    deadline?.unref();
     try {
-      response = await fetchImpl(base + path, {
-        method,
-        redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: {
-          ...(authenticated ? { authorization: `Bearer ${token}` } : {}),
-          ...(payload !== undefined ? { "content-type": "application/json" } : {})
-        },
-        ...(payload !== undefined ? { body: JSON.stringify(payload) } : {})
-      });
-    } catch {
-      throw new CliError("TRANSPORT_FAILED");
-    }
-    requireTrue(
-      response.status >= 200 && response.status < 300 && response.status !== 207,
-      "HTTP_" + response.status
-    );
-    const declared = Number(response.headers.get("content-length"));
-    requireTrue(!Number.isFinite(declared) || declared <= MAX_BATCH, "RESPONSE_TOO_LARGE");
-    const chunks = [];
-    let length = 0;
-    try {
-      for await (const chunk of response.body ?? []) {
-        length += chunk.length;
-        requireTrue(length <= MAX_BATCH, "RESPONSE_TOO_LARGE");
-        chunks.push(Buffer.from(chunk));
+      let response;
+      try {
+        response = await fetchImpl(base + path, {
+          method,
+          redirect: "error",
+          signal: controller.signal,
+          headers: {
+            ...(authenticated ? { authorization: `Bearer ${token}` } : {}),
+            ...(payload !== undefined ? { "content-type": "application/json" } : {}),
+            ...extraHeaders
+          },
+          ...(payload !== undefined
+            ? { body: Buffer.isBuffer(payload) ? payload : JSON.stringify(payload) }
+            : {})
+        });
+      } catch {
+        throw new CliError("TRANSPORT_FAILED");
       }
-    } catch (error) {
-      throw error instanceof CliError ? error : new CliError("RESPONSE_READ_FAILED");
-    }
-    const bytes = Buffer.concat(chunks);
-    if (binary) return bytes;
-    try {
-      return JSON.parse(bytes.toString("utf8"));
-    } catch {
-      throw new CliError("INVALID_API_JSON");
+      const digest = typeof binary === "number" ? createHash("sha256") : undefined;
+      const maxLength = digest ? binary : jsonResponseLimit(method, path);
+      const declared = Number(response.headers.get("content-length"));
+      const failed = response.status < 200 || response.status >= 300 || response.status === 207;
+      if (failed || (Number.isFinite(declared) && declared > maxLength)) {
+        // Do not leave an unread body holding a connection until the fetch timeout.
+        await response.body?.cancel().catch(() => undefined);
+        throw new CliError(failed ? "HTTP_" + response.status : "RESPONSE_TOO_LARGE");
+      }
+      const chunks = [];
+      let length = 0;
+      try {
+        for await (const chunk of response.body ?? []) {
+          length += chunk.length;
+          requireTrue(
+            length <= maxLength,
+            digest ? "REMOTE_ATTACHMENT_BYTES_MISMATCH" : "RESPONSE_TOO_LARGE"
+          );
+          if (digest) {
+            if (chunk.length) idle.refresh();
+            digest.update(chunk);
+          } else chunks.push(chunk);
+        }
+      } catch (error) {
+        throw error instanceof CliError ? error : new CliError("RESPONSE_READ_FAILED");
+      }
+      if (digest) return { length, sha256: digest.digest("hex") };
+      const bytes = Buffer.concat(chunks, length);
+      if (binary) return bytes;
+      try {
+        return JSON.parse(bytes.toString("utf8"));
+      } catch {
+        throw new CliError("INVALID_API_JSON");
+      }
+    } finally {
+      clearTimeout(idle);
+      clearTimeout(deadline);
     }
   };
   return { base, request };
 }
-function labels(result) {
-  return result.labels.reduce((all, item) => {
-    (all[item.name] ??= []).push(item.value);
-    return all;
-  }, Object.create(null));
-}
-async function verifyLaunch(client, projectId, launchId, catalog) {
-  const seen = new Map();
-  let offset = 0;
-  while (seen.size < catalog.results.length) {
-    const page = await client.request(
-      "GET",
-      `/api/v1/launches/${encodeURIComponent(launchId)}/results?limit=100&offset=${offset}`
-    );
-    requireTrue(
-      page.launchId === launchId &&
-        page.projectId === projectId &&
-        Array.isArray(page.items) &&
-        page.page?.total === catalog.results.length &&
-        page.page.offset === offset &&
-        page.items.length > 0,
-      "REMOTE_RESULT_COUNT_MISMATCH"
-    );
-    for (const item of page.items) {
-      requireTrue(identifier(item.uuid) && !seen.has(item.uuid), "REMOTE_RESULT_IDENTITY_MISMATCH");
-      seen.set(item.uuid, item);
-    }
-    offset += page.items.length;
-    requireTrue(offset <= catalog.results.length, "REMOTE_RESULT_COUNT_MISMATCH");
-  }
-  const verifiedArtifacts = new Set();
-  for (const { result, timing } of catalog.results) {
-    const summary = seen.get(result.uuid);
-    for (const key of ["uuid", "name", "status", "historyId", "testCaseId", "fullName"])
-      requireTrue(summary?.[key] === result[key], "REMOTE_RESULT_METADATA_MISMATCH");
-    const detail = await client.request(
-      "GET",
-      `/api/v1/launches/${encodeURIComponent(launchId)}/results/${encodeURIComponent(result.uuid)}`
-    );
-    requireTrue(
-      detail.launchId === launchId && detail.projectId === projectId,
-      "REMOTE_RESULT_IDENTITY_MISMATCH"
-    );
-    for (const key of ["uuid", "name", "status", "historyId", "testCaseId", "fullName"])
-      requireTrue(detail[key] === result[key], "REMOTE_RESULT_METADATA_MISMATCH");
-    requireTrue(
-      summary.durationMs === timing.milliseconds &&
-        detail.durationMs === timing.milliseconds &&
-        detail.raw?.start === result.start &&
-        detail.raw?.stop === result.stop,
-      "REMOTE_RESULT_TIMING_MISMATCH"
-    );
-    requireTrue(
-      equal(detail.labels, labels(result)) &&
-        equal(detail.description, result.description) &&
-        equal(detail.statusDetails, result.statusDetails) &&
-        equal(detail.links ?? [], result.links ?? []) &&
-        equal(detail.parameters ?? [], result.parameters ?? []) &&
-        equal(stepProjection(detail.steps), stepProjection(result.steps)),
-      "REMOTE_RESULT_METADATA_MISMATCH"
-    );
-    const wanted = attachmentsOf(result).map(attachmentProjection);
-    requireTrue(
-      Array.isArray(detail.attachments) &&
-        equal(detail.attachments.map(attachmentProjection), wanted) &&
-        Array.isArray(detail.artifacts),
-      "REMOTE_ATTACHMENT_METADATA_MISMATCH"
-    );
-    for (const attachment of wanted) {
-      const input = catalog.referenced.get(attachment.source);
-      const artifact = detail.artifacts.find((item) => item.path === attachment.source);
-      requireTrue(
-        artifact &&
-          identifier(artifact.id) &&
-          artifact.launchId === launchId &&
-          artifact.projectId === projectId &&
-          artifact.sha256 === input.sha256 &&
-          artifact.originalBytes === input.bytes.length &&
-          artifact.contentType === attachment.type,
-        "REMOTE_ATTACHMENT_METADATA_MISMATCH"
-      );
-      if (!verifiedArtifacts.has(artifact.id)) {
-        const bytes = await client.request(
-          "GET",
-          `/api/v1/artifacts/${encodeURIComponent(artifact.id)}/content`,
-          undefined,
-          true
-        );
-        requireTrue(
-          bytes.length === input.bytes.length && sha256(bytes) === input.sha256,
-          "REMOTE_ATTACHMENT_BYTES_MISMATCH"
-        );
-        verifiedArtifacts.add(artifact.id);
-      }
-    }
-  }
-  return verifiedArtifacts.size;
-}
-function receiptWriter(path) {
+function receiptWriter(path, resumeId) {
   if (!path) return { save() {}, close() {} };
   const resolved = resolve(path),
     parent = realpathSync(dirname(resolved));
@@ -208,11 +160,40 @@ function receiptWriter(path) {
     parent === dirname(resolved) && !lstatSync(parent).isSymbolicLink(),
     "UNSAFE_RECEIPT_PATH"
   );
-  const fd = openSync(
-    resolved,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-    0o600
-  );
+  const nofollow = constants.O_NOFOLLOW ?? 0;
+  let fd;
+  try {
+    fd = openSync(
+      resolved,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | nofollow,
+      0o600
+    );
+  } catch (error) {
+    if (!resumeId || error.code !== "EEXIST") throw error;
+    const stat = lstatSync(resolved);
+    requireTrue(stat.isFile() && stat.nlink === 1 && stat.size <= 16384, "UNSAFE_RECEIPT_PATH");
+    fd = openSync(resolved, constants.O_RDWR | nofollow);
+    try {
+      const current = fstatSync(fd);
+      requireTrue(
+        current.isFile() &&
+          stat.ino === current.ino &&
+          stat.dev === current.dev &&
+          current.size === stat.size,
+        "UNSAFE_RECEIPT_PATH"
+      );
+      const previous = JSON.parse(readFileSync(fd, "utf8"));
+      requireTrue(
+        previous.operation === "upload" &&
+          previous.resumeId === resumeId &&
+          previous.status === "FAILED",
+        "RECEIPT_EXISTS"
+      );
+    } catch (cause) {
+      closeSync(fd);
+      throw cause;
+    }
+  }
   return {
     save(value) {
       const bytes = Buffer.from(JSON.stringify(value, null, 2) + "\n");
@@ -255,7 +236,31 @@ export async function upload(options, { env = process.env, fetchImpl = fetch } =
       "TOKEN_REQUIRED"
     );
     const webBase = endpoint(env.TESTHISTORY_WEB_URL ?? env.TESTHISTORY_BASE_URL);
-    writer = receiptWriter(options.output);
+    requireTrue(
+      ["auto", "none", "gzip"].includes(options.compression ?? "none"),
+      "INVALID_COMPRESSION"
+    );
+    requireTrue(
+      options.waitMs === undefined ||
+        (Number.isSafeInteger(options.waitMs) &&
+          options.waitMs >= 1000 &&
+          options.waitMs <= 3600000),
+      "INVALID_LIMIT"
+    );
+    const metadata = {
+      name: options.launchName,
+      ...(options.branch !== undefined ? { branch: options.branch } : {}),
+      ...(options.commit !== undefined ? { commitSha: options.commit } : {}),
+      ...(options.buildNumber !== undefined ? { buildNumber: options.buildNumber } : {})
+    };
+    const checkpoint = catalog.chunked
+      ? uploadCheckpoint(options, client, projectId, metadata, catalog.transferFiles)
+      : undefined;
+    writer = receiptWriter(options.output, checkpoint?.id);
+    const launchReference = (launchId) => ({
+      launchId,
+      launchUrl: webBase + "/#launch/" + encodeURIComponent(launchId)
+    });
     receipt = {
       ...receipt,
       projectId,
@@ -268,49 +273,101 @@ export async function upload(options, { env = process.env, fetchImpl = fetch } =
         (item) => item.timing.known && !item.timing.positive
       ).length,
       screenshotCount: catalog.pngCount,
-      batchCount: catalog.batches.length,
-      stage: "create_launch"
+      batchCount: catalog.chunked ? 1 : catalog.batches.length,
+      ...(checkpoint ? { resumeId: checkpoint.id, transport: "chunked" } : {}),
+      ...(checkpoint?.state.launchId ? launchReference(checkpoint.state.launchId) : {}),
+      ...(checkpoint?.state.sessionId ? { sessionId: checkpoint.state.sessionId } : {}),
+      stage: checkpoint ? "preflight" : "create_launch"
     };
     writer.save(receipt);
-    const created = await client.request(
-      "POST",
-      `/api/v1/projects/${encodeURIComponent(projectId)}/launches`,
-      {
-        name: options.launchName,
-        ...(options.branch !== undefined ? { branch: options.branch } : {}),
-        ...(options.commit !== undefined ? { commitSha: options.commit } : {}),
-        ...(options.buildNumber !== undefined ? { buildNumber: options.buildNumber } : {})
-      }
-    );
+    const transfer = checkpoint
+      ? await planTransfer(client, catalog, checkpoint, {
+          compression: options.compression,
+          projectId
+        })
+      : undefined;
+    receipt.stage = checkpoint?.state.launchId ? "resume_launch" : "create_launch";
+    const created = checkpoint?.state.launchId
+      ? await client.request(
+          "GET",
+          "/api/v1/launches/" + encodeURIComponent(checkpoint.state.launchId)
+        )
+      : await client.request(
+          "POST",
+          "/api/v1/projects/" + encodeURIComponent(projectId) + "/launches",
+          metadata,
+          false,
+          true,
+          checkpoint?.headers
+        );
     requireTrue(
-      identifier(created.id) && created.projectId === projectId && created.status === "open",
+      identifier(created.id) &&
+        created.projectId === projectId &&
+        (created.status === "open" || (!!checkpoint && created.status === "closed")),
       "INVALID_CREATED_LAUNCH"
     );
     const launchId = created.id;
+    checkpoint?.save("launchId", launchId);
     receipt = {
       ...receipt,
-      launchId,
-      launchUrl: webBase + "/#launch/" + encodeURIComponent(launchId),
+      ...launchReference(launchId),
       stage: "upload",
       importedResults: 0
     };
     writer.save(receipt);
-    for (const files of catalog.batches) {
-      const imported = await client.request(
-        "POST",
-        `/api/v1/launches/${encodeURIComponent(launchId)}/results/json`,
-        { files }
-      );
+    function recordImport(job) {
       requireTrue(
-        imported.job?.status === "completed" &&
-          Array.isArray(imported.job.errors) &&
-          imported.job.errors.length === 0 &&
-          Number.isInteger(imported.job.importedResults) &&
-          imported.job.duplicateResults === 0,
+        job?.status === "completed" &&
+          Array.isArray(job.errors) &&
+          job.errors.length === 0 &&
+          Number.isInteger(job.importedResults) &&
+          job.duplicateResults === 0,
         "IMPORT_INCOMPLETE"
       );
-      receipt.importedResults += imported.job.importedResults;
+      receipt.importedResults += job.importedResults;
       writer.save(receipt);
+    }
+    if (transfer) {
+      recordImport(
+        await transferReport(
+          client,
+          created,
+          catalog,
+          checkpoint,
+          transfer,
+          (fields) => {
+            Object.assign(receipt, fields);
+            writer.save(receipt);
+          },
+          options.waitMs
+        )
+      );
+    } else {
+      let gzipAllowed;
+      for (const files of catalog.batches) {
+        const body = JSON.stringify({ files });
+        const compress =
+          options.compression === "gzip" ||
+          (options.compression === "auto" && body.length >= 16384);
+        if (compress && gzipAllowed === undefined) {
+          gzipAllowed =
+            (await client.request("GET", "/api/v1/artifacts/upload-policy")).gzipUploads === true;
+          requireTrue(gzipAllowed || options.compression !== "gzip", "COMPRESSION_UNSUPPORTED");
+        }
+        const encoded =
+          compress && gzipAllowed
+            ? await encodeUpload(Buffer.from(body), options.compression)
+            : undefined;
+        const imported = await client.request(
+          "POST",
+          "/api/v1/launches/" + encodeURIComponent(launchId) + "/results/json",
+          encoded?.body ?? Buffer.from(body),
+          false,
+          true,
+          encoded?.encoding ? { "content-encoding": "gzip" } : {}
+        );
+        recordImport(imported.job);
+      }
     }
     requireTrue(receipt.importedResults === catalog.results.length, "IMPORT_COUNT_MISMATCH");
     receipt.stage = "verify";
@@ -318,11 +375,14 @@ export async function upload(options, { env = process.env, fetchImpl = fetch } =
     const artifactsVerified = await verifyLaunch(client, projectId, launchId, catalog);
     receipt.stage = "close";
     writer.save(receipt);
-    const closed = await client.request(
-      "POST",
-      `/api/v1/launches/${encodeURIComponent(launchId)}/close`,
-      {}
-    );
+    const closed =
+      created.status === "closed"
+        ? { ...created, errors: created.closePipeline?.errors }
+        : await client.request(
+            "POST",
+            `/api/v1/launches/${encodeURIComponent(launchId)}/close`,
+            {}
+          );
     requireTrue(
       closed.id === launchId &&
         closed.projectId === projectId &&
@@ -332,10 +392,10 @@ export async function upload(options, { env = process.env, fetchImpl = fetch } =
         closed.closePipeline?.status === "closed",
       "LAUNCH_CLOSE_INCOMPLETE"
     );
-    const confirmed = await client.request(
-      "GET",
-      `/api/v1/launches/${encodeURIComponent(launchId)}`
-    );
+    const confirmed =
+      created.status === "closed"
+        ? created
+        : await client.request("GET", `/api/v1/launches/${encodeURIComponent(launchId)}`);
     requireTrue(
       confirmed.id === launchId &&
         confirmed.projectId === projectId &&
@@ -393,7 +453,7 @@ export async function runCli(argv, { env = process.env, fetchImpl = fetch } = {}
   if (command === "--help" || command === "help")
     return {
       usage:
-        "testhistory-cli.mjs upload --results-dir DIR --launch-name NAME --expected-results N [--min-screenshots N] [--planned-results N] [--allow-incomplete] [--branch NAME] [--commit SHA] [--build-number N] [--output FILE] | status --launch-id ID | check",
+        "testhistory-cli.mjs upload --results-dir DIR --launch-name NAME --expected-results N [--min-screenshots N] [--planned-results N] [--allow-incomplete] [--branch NAME] [--commit SHA] [--build-number N] [--output FILE] [--transport auto|json|chunked] [--resume-file FILE] [--compression auto|gzip|none] [--wait-ms N] [--retries 0..5] | status --launch-id ID | check",
       environment: [
         "TESTHISTORY_BASE_URL",
         "TESTHISTORY_PROJECT_ID",
@@ -412,6 +472,11 @@ export async function runCli(argv, { env = process.env, fetchImpl = fetch } = {}
     "--commit": "commit",
     "--build-number": "buildNumber",
     "--output": "output",
+    "--transport": "transport",
+    "--compression": "compression",
+    "--resume-file": "resumeFile",
+    "--wait-ms": "waitMs",
+    "--retries": "retries",
     "--launch-id": "launchId",
     "--timeout-ms": "timeoutMs",
     "--planned-results": "plannedResults"
@@ -447,6 +512,8 @@ export async function runCli(argv, { env = process.env, fetchImpl = fetch } = {}
     "minScreenshots",
     "batchBytes",
     "timeoutMs",
+    "retries",
+    "waitMs",
     "plannedResults"
   ])
     if (options[key] !== undefined) {
@@ -455,7 +522,10 @@ export async function runCli(argv, { env = process.env, fetchImpl = fetch } = {}
     }
   if (options.timeoutMs !== undefined)
     requireTrue(options.timeoutMs >= 1000 && options.timeoutMs <= 60000, "INVALID_LIMIT");
-  if (command === "upload") return upload(options, { env, fetchImpl });
+  if (command === "upload")
+    return uploadWithRetry({ transport: "auto", compression: "auto", ...options }, (values) =>
+      upload(values, { env, fetchImpl })
+    );
   const client = createClient(env, { fetchImpl, timeoutMs: options.timeoutMs });
   if (command === "check") {
     const health = await client.request("GET", "/health", undefined, false, false);

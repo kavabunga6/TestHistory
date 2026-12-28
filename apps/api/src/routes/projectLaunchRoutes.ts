@@ -14,6 +14,7 @@ import {
   type LaunchListQuery
 } from "./launchHelpers.js";
 import { openUpload } from "./uploadOpen.js";
+import { replayLaunch, uploadIdentity } from "./uploadReplay.js";
 
 const launchWriteRoles = ["owner", "maintainer", "editor", "ci"] as const;
 
@@ -138,8 +139,11 @@ export function registerProjectLaunchRoutes(app: FastifyInstance, store: AppStor
         return reply.code(403).send(authDenial);
       }
 
+      const key = request.headers["idempotency-key"];
+      const id = uploadIdentity("launch", project.id, key);
+      if (!id) return reply.code(400).send({ message: "Invalid idempotency key" });
       const launch: Launch = {
-        id: crypto.randomUUID(),
+        id,
         projectId: request.params.projectId,
         name: request.body.name,
         status: "open",
@@ -152,7 +156,11 @@ export function registerProjectLaunchRoutes(app: FastifyInstance, store: AppStor
         results: []
       };
 
-      await openUpload(store, { launch, newLaunch: true });
+      if (!(await openUpload(store, { launch, newLaunch: true, replayable: key !== undefined }))) {
+        const previous = await replayLaunch(store, launch);
+        if (!previous) return reply.code(409).send({ message: "Conflicting launch request" });
+        return reply.code(200).send(summarizeStoredLaunch(previous));
+      }
       return reply.code(201).send(summarizeStoredLaunch(launch));
     }
   );

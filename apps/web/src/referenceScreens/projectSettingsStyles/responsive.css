@@ -29,15 +29,8 @@
     align-items: start;
     flex-direction: column;
   }
-  .project-settings__summary {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .project-settings__summary-item {
-    padding-inline: 7px;
-  }
-  .project-settings__summary-item + .project-settings__summary-item {
-    border: 0;
+  .project-settings__workspace .management-header__actions {
+    flex: 0 1 auto;
   }
   .project-settings__grid {
     gap: 12px;
@@ -52,12 +45,6 @@
   }
 }
 @container settings-panel (max-width: 550px) {
-  .project-settings__settings-list-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding: 12px 14px;
-  }
-
   .project-settings__policy {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -66,11 +53,6 @@
 
   .project-settings__policy select {
     width: min(220px, 100%);
-  }
-
-  .project-settings__settings-list-row > input,
-  .project-settings__settings-list-row > .project-settings__badge {
-    justify-self: start;
   }
 }
 
@@ -166,10 +148,6 @@
     line-height: 1.25;
     overflow-wrap: anywhere;
     text-transform: none;
-  }
-
-  .project-settings__table--retention .project-settings__table-row input {
-    width: 100%;
   }
 
   .project-settings__table--tokens .project-settings__table-row > :last-child,
