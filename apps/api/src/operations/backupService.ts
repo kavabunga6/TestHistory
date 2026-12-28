@@ -1,119 +1,85 @@
+import type { BackupSchedule, ServerMetrics } from "@testhistory/contracts";
 import { randomUUID } from "node:crypto";
-import { readdir, realpath } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { resolvePostgresPersistenceConfig } from "../persistence/postgres.js";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { AppStore } from "../store.js";
+import { loadBackupHistory, rotateBackups } from "./backupCatalog.js";
 import type { BackupProgress } from "./backupObjects.js";
+import { nextBackupAt, validBackupSchedule } from "./backupSchedule.js";
 import {
-  backupScope,
-  createEncryptedBackup,
-  readBackupSummary,
-  verifyEncryptedBackup,
-  type BackupSource
-} from "./encryptedBackup.js";
-import { directory } from "./fileBackup.js";
+  backupLocation,
+  readBackupSettings,
+  saveBackupSettings,
+  type BackupLocation
+} from "./backupSettings.js";
+import { createEncryptedBackup, verifyEncryptedBackup } from "./encryptedBackup.js";
 import { check } from "./snapshotReferences.js";
-import { readBackupKey } from "./backupArchive.js";
 
-type Schedule = {
-  source: BackupSource;
-  root: string;
-  keyFile: string;
-  intervalMs: number;
-  prefix: string;
-};
-type BackupState = Omit<import("@testhistory/contracts").ServerMetrics["backup"], "configured">;
+export { backupSource } from "./backupSettings.js";
 
-export async function backupSource(store: AppStore, env: NodeJS.ProcessEnv): Promise<BackupSource> {
-  if (store.driver === "postgres") {
-    const config = resolvePostgresPersistenceConfig(env);
-    check(config, "POSTGRES_BACKUP_CONNECTION_REQUIRED");
-    return {
-      driver: "postgres",
-      config,
-      objectRoot: env.TESTHISTORY_ARTIFACT_DIR?.trim() || ".testhistory/postgres.objects"
-    };
-  }
-  check(store.driver === "file" && store.persistenceFile, "DURABLE_BACKUP_SOURCE_REQUIRED");
-  return { driver: "file", path: store.persistenceFile };
-}
+type BackupStatus = ServerMetrics["backup"];
+type Operation = NonNullable<BackupStatus["operation"]>;
 
-async function configuration(store: AppStore, env: NodeJS.ProcessEnv): Promise<Schedule> {
-  const source = await backupSource(store, env);
-  const target = env.TESTHISTORY_BACKUP_DIR?.trim();
-  const key = env.TESTHISTORY_BACKUP_KEY_FILE?.trim();
-  const minutes = Number(env.TESTHISTORY_BACKUP_INTERVAL_MINUTES ?? 0);
-  check(
-    key && target && Number.isSafeInteger(minutes) && minutes >= 0 && minutes <= 31 * 1440,
-    "INVALID_BACKUP_CONFIG"
-  );
-  const root = resolve(target);
-  await directory(root);
-  const keyFile = resolve(key);
-  const rel = relative(root, await realpath(keyFile));
-  check(isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep), "KEY_INSIDE_BACKUP");
-  (await readBackupKey(keyFile, root)).fill(0);
-  return {
-    root,
-    keyFile,
-    source,
-    intervalMs: minutes * 60000,
-    prefix: "th-" + backupScope(source) + "-"
-  };
-}
+class ScheduleReadError extends Error {}
 
-async function latest(config: Schedule) {
-  const entries = (await readdir(config.root, { withFileTypes: true }))
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        entry.name.startsWith(config.prefix) &&
-        /^\d{13}-[0-9a-f-]{36}$/.test(entry.name.slice(config.prefix.length))
-    )
-    .map((entry) => entry.name)
-    .sort()
-    .reverse();
-  for (const name of entries) {
-    const path = join(config.root, name);
-    try {
-      const summary = await readBackupSummary({ path, keyFile: config.keyFile });
-      if (summary.driver === config.source.driver) return { path, summary };
-    } catch {
-      /* No authenticated completion marker, for example after a host restart. */
-    }
+function interval({ timing }: BackupSchedule) {
+  switch (timing.kind) {
+    case "manual":
+    case "cron": // Calendar expressions do not have a fixed interval.
+      return 0;
+    case "daily":
+      return 1440;
+    case "weekly":
+      return 7 * 1440;
+    case "interval":
+      return timing.minutes;
   }
 }
 
 export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = process.env) {
-  let config: Schedule | undefined;
-  let state: BackupState = { status: "disabled", intervalMinutes: 0 };
+  let location: BackupLocation | undefined;
+  let state: BackupStatus = { status: "disabled", configured: false, intervalMinutes: 0 };
   let timer: NodeJS.Timeout | undefined;
   let current: Promise<unknown> | undefined;
   let lastPath: string | undefined;
+  let previous = 0;
+  let retryAt: number | undefined;
   const shutdown = new AbortController();
   const progress: BackupProgress = (phase, processed, total) => {
     state.status = phase;
     state.progress = { processed, total };
   };
 
-  function schedule() {
+  function disarm() {
     clearTimeout(timer);
     delete state.nextAt;
-    if (!config?.intervalMs || shutdown.signal.aborted) return;
-    const due = state.last ? Date.parse(state.last.verifiedAt) + config.intervalMs : 0;
-    const delay =
-      state.status === "failed"
-        ? Math.min(15 * 60000, config.intervalMs)
-        : Math.max(1000, due - Date.now());
-    state.nextAt = new Date(Date.now() + delay).toISOString();
-    timer = setTimeout(
-      () => {
-        if (Date.now() < Date.parse(state.nextAt!) - 1000) schedule();
-        else start();
-      },
-      Math.min(delay, 2_147_483_647)
-    );
-    timer.unref();
+  }
+
+  function schedule() {
+    disarm();
+    if (!state.schedule || shutdown.signal.aborted || current) return;
+    const due = retryAt ?? nextBackupAt(state.schedule.timing, previous);
+    if (due === undefined) return;
+    const now = Date.now();
+    const target = due > now ? due : now + 1000;
+    state.nextAt = new Date(target).toISOString();
+    function wake() {
+      const remaining = target - Date.now();
+      if (remaining <= 0) {
+        start("scheduled");
+        return;
+      }
+      timer = setTimeout(wake, Math.min(remaining, 2_147_483_647));
+      timer.unref();
+    }
+    wake();
+  }
+
+  function applySchedule(policy: BackupSchedule, anchor: number) {
+    state.schedule = policy;
+    state.intervalMinutes = interval(policy);
+    previous = anchor;
+    retryAt = undefined;
   }
 
   async function initialize() {
@@ -124,81 +90,159 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
     )
       return;
     try {
-      config = await configuration(store, env);
-      const previous = await latest(config);
-      lastPath = previous?.path;
+      const active = await backupLocation(store, env);
+      const settings = await readBackupSettings(active, env);
+      const history = await loadBackupHistory(active, settings, shutdown.signal);
+      lastPath = history.last?.path;
+      location = active;
       state = {
         status: "idle",
-        intervalMinutes: config.intervalMs / 60000,
-        ...(previous ? { last: previous.summary } : {})
+        configured: true,
+        intervalMinutes: 0,
+        ...(history.last && { last: history.last.summary })
       };
+      applySchedule(settings.schedule, history.previous);
       schedule();
     } catch {
-      config = undefined;
-      state = { status: "failed", intervalMinutes: 0, error: "configuration" };
+      location = undefined;
+      state = { status: "failed", configured: false, intervalMinutes: 0, error: "configuration" };
     }
   }
 
-  function run<T>(
-    phase: "capture" | "verify",
-    work: (config: Schedule, signal: AbortSignal) => Promise<T>
-  ) {
-    if (!config || current || shutdown.signal.aborted) return;
-    const active = config;
-    clearTimeout(timer);
-    state = {
-      status: phase,
-      startedAt: new Date().toISOString(),
-      intervalMinutes: active.intervalMs / 60000,
-      ...(state.last ? { last: state.last } : {})
-    };
-    const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(6 * 3600000)]);
-    const operation = Promise.resolve()
-      .then(() => work(active, signal))
-      .then((result) => {
-        state.status = "idle";
-        return result;
-      })
-      .catch((error) => {
-        state.error = signal.aborted
-          ? "cancelled"
-          : state.status === "verify"
-            ? "verification"
-            : "storage";
-        state.status = "failed";
-        throw error;
-      })
+  function exclusive<T>(work: () => Promise<T>) {
+    disarm();
+    const pending = Promise.resolve()
+      .then(work)
       .finally(() => {
         current = undefined;
-        delete state.progress;
         schedule();
       });
-    current = operation;
-    return operation;
+    current = pending;
+    return pending;
   }
-  function start() {
-    const task = run("capture", async (active, signal) => {
+
+  async function scheduleUnchanged(active: BackupLocation, signal: AbortSignal) {
+    const stored = await readBackupSettings(active, env).catch((cause: unknown) => {
+      throw new ScheduleReadError("INVALID_BACKUP_CONFIG", { cause });
+    });
+    if (isDeepStrictEqual(stored.schedule, state.schedule)) return true;
+    const history = await loadBackupHistory(active, stored, signal);
+    applySchedule(stored.schedule, history.previous);
+    return false;
+  }
+
+  async function updateSchedule(input: unknown, authorized: () => boolean) {
+    if (!validBackupSchedule(input)) return "invalid_schedule";
+    const active = location;
+    if (!active || shutdown.signal.aborted) return "backup_unavailable";
+    if (current) return "operation_busy";
+    if (state.schedule?.revision !== input.revision) return "schedule_changed";
+    return exclusive(async () => {
+      try {
+        const saved = await saveBackupSettings(
+          active,
+          input,
+          () => !shutdown.signal.aborted && authorized()
+        );
+        if (saved === "schedule_changed") await scheduleUnchanged(active, shutdown.signal);
+        if (typeof saved === "string") return saved;
+        applySchedule(saved.schedule, saved.effectiveAt);
+        return "saved";
+      } catch {
+        return "write_failed";
+      }
+    });
+  }
+
+  function run<T>(
+    operation: Operation,
+    work: (config: BackupLocation, signal: AbortSignal) => Promise<T>
+  ) {
+    if (!location || current || shutdown.signal.aborted) return;
+    const active = location;
+    const started = Date.now();
+    const drill = operation === "drill" || operation === "cleanup";
+    state.status = drill ? "verify" : "capture";
+    state.startedAt = new Date(started).toISOString();
+    state.operation = operation;
+    delete state.error;
+    const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(6 * 3600000)]);
+    return exclusive(async () => {
+      try {
+        const result = await work(active, signal);
+        state.status = "idle";
+        return result;
+      } catch (error) {
+        state.error = signal.aborted
+          ? "cancelled"
+          : error instanceof ScheduleReadError
+            ? "configuration"
+            : state.status === "verify"
+              ? "verification"
+              : "storage";
+        state.status = "failed";
+        if (operation === "scheduled" && state.schedule) {
+          const now = Date.now();
+          const next = nextBackupAt(state.schedule.timing, now);
+          retryAt = Math.min(now + 15 * 60_000, next ?? Infinity);
+        }
+        throw error;
+      } finally {
+        if (drill)
+          state.drill = {
+            checkedAt: new Date().toISOString(),
+            durationMs: Math.max(0, Date.now() - started),
+            status: state.status === "idle" ? "passed" : "failed"
+          };
+        if (state.status !== "failed") delete state.operation;
+        delete state.progress;
+      }
+    });
+  }
+
+  function start(origin: "manual" | "scheduled" = "manual") {
+    const task = run(origin, async (active, signal) => {
+      const scheduled = origin === "scheduled";
+      if (scheduled && !(await scheduleUnchanged(active, signal))) return;
+      signal.throwIfAborted();
       store.flushPersistence?.();
       const path = join(active.root, active.prefix + Date.now() + "-" + randomUUID());
-      state.last = await createEncryptedBackup({
+      const policy = state.schedule!;
+      const summary = await createEncryptedBackup({
         path,
         source: active.source,
         keyFile: active.keyFile,
         objects: store.artifactObjects,
         signal,
-        progress
+        progress,
+        ...(scheduled && { scheduledRevision: policy.revision })
       });
+      state.last = summary;
       lastPath = path;
+      delete state.drill;
+      if (scheduled || policy.revision.startsWith("env-")) {
+        previous = Date.parse(summary.verifiedAt);
+        retryAt = undefined;
+      }
+      if (scheduled) {
+        delete state.rotation;
+        if (policy.retentionDays !== null)
+          state.rotation = await rotateBackups(
+            active,
+            { path, summary, revision: policy.revision },
+            policy,
+            signal
+          );
+      }
     });
-    // The failed state is returned via authenticated monitoring only.
     task?.catch(() => undefined);
     return !!task;
   }
 
-  function verifyLatest() {
+  function verifyLatest(operation: "cleanup" | "drill" = "cleanup") {
     if (!lastPath) return;
     const path = lastPath;
-    return run("verify", async (active, signal) => {
+    return run(operation, async (active, signal) => {
       const result = await verifyEncryptedBackup({
         path,
         keyFile: active.keyFile,
@@ -206,19 +250,26 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
         progress,
         postgres: active.source.driver === "postgres" ? active.source.config : undefined
       });
+      check(isDeepStrictEqual(result.summary, state.last), "BACKUP_CHANGED");
       return result.refs;
     });
   }
 
   return {
     initialize,
-    start,
+    start: () => start(),
+    updateSchedule,
     verifyLatest,
-    status: () => ({ ...state, configured: !!config }),
+    startDrill() {
+      const task = verifyLatest("drill");
+      task?.catch(() => undefined);
+      return !!task;
+    },
+    status: () => ({ ...state }),
     settled: () => current?.catch(() => undefined),
     async close() {
       shutdown.abort();
-      clearTimeout(timer);
+      disarm();
       await current?.catch(() => undefined);
     }
   };

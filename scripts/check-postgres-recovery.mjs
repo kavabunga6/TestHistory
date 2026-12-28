@@ -1,8 +1,9 @@
 // An explicit test connection is required. Only operate on fresh, uniquely named schemas.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile, readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import pg from "pg";
 import { verifyPostgresUploads } from "./postgres-upload-checks.mjs";
@@ -12,6 +13,7 @@ import { createPostgresAppStore } from "../apps/api/dist/postgresAppStore.js";
 import { createFileArtifactObjectStore } from "../apps/api/dist/artifactObjectStore.js";
 import { schemaMigrations } from "../apps/api/dist/persistence/migrations.js";
 import { resolvePostgresPersistenceConfig } from "../apps/api/dist/persistence/postgres.js";
+import { createBackupService } from "../apps/api/dist/operations/backupService.js";
 import { createBackupKey } from "../apps/api/dist/operations/backupArchive.js";
 import {
   createEncryptedBackup,
@@ -307,6 +309,56 @@ try {
   }
 }
 
+async function verifyScheduler(objectRoot, keyFile) {
+  const volume = join(scratch, "scheduler");
+  await mkdir(volume);
+  const env = {
+    TESTHISTORY_DATABASE_URL: connectionString,
+    TESTHISTORY_DATABASE_SCHEMA: source,
+    TESTHISTORY_ARTIFACT_DIR: objectRoot,
+    TESTHISTORY_BACKUP_DIR: volume,
+    TESTHISTORY_BACKUP_KEY_FILE: keyFile,
+    TESTHISTORY_BACKUP_INTERVAL_MINUTES: "60"
+  };
+  const schemas = async () =>
+    (
+      await client.query(
+        "SELECT nspname FROM pg_namespace WHERE nspname ~ '^th_verify_' ORDER BY nspname"
+      )
+    ).rows;
+  const before = await schemas();
+  const store = await createPostgresAppStore(config, env);
+  let service = createBackupService(store, env);
+  try {
+    await service.initialize();
+    assert.equal(service.status().configured, true);
+    // An empty volume with an environment interval is immediately due.
+    await delay(1100);
+    await service.settled();
+    const { last, schedule } = service.status();
+    assert.equal(last?.driver, "postgres");
+    assert.equal(last.objects, 1);
+    const timing = { kind: "daily", time: "03:00", timeZone: "UTC" };
+    assert.equal(
+      await service.updateSchedule({ ...schedule, timing, retentionDays: 14 }, () => true),
+      "saved"
+    );
+    const saved = service.status().schedule;
+    await service.close();
+    service = createBackupService(store, env);
+    await service.initialize();
+    assert.deepEqual(service.status().schedule, saved);
+    assert.deepEqual(service.status().last, last);
+    assert.equal(service.startDrill(), true);
+    await service.settled();
+    assert.equal(service.status().drill?.status, "passed");
+    assert.deepEqual(await schemas(), before);
+  } finally {
+    await service.close();
+    await store.closePersistence();
+  }
+}
+
 async function verifyRecovery(project) {
   const binary = Buffer.from([0, 1, 7, 10, 13, 92, 127, 255]);
   await client.query(
@@ -327,6 +379,7 @@ async function verifyRecovery(project) {
     objects: createFileArtifactObjectStore(objectRoot)
   };
   const before = await sessionIn(source, objectRoot, project);
+  await verifyScheduler(objectRoot, keyFile);
   const summary = await createEncryptedBackup(options);
   assert.equal(summary.objects, 1);
   assert.equal(summary.driver, "postgres");
@@ -373,6 +426,6 @@ async function verifyRecovery(project) {
   console.log(
     "PostgreSQL recovery verified with " +
       schemaMigrations.length +
-      " migrations, dual API claims, atomic notifications, resumed uploads, stored objects, binary data, bigint, constraints, sequences, rollback and tamper rejection"
+      " migrations, scheduled backups, restore tests, dual API claims, atomic notifications, resumed uploads, stored objects, binary data, bigint, constraints, sequences, rollback and tamper rejection"
   );
 }

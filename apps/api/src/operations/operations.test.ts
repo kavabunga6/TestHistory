@@ -1,6 +1,6 @@
 import type { NormalizedTestResult } from "@testhistory/contracts";
 import { createDefectMute, unmuteDefect } from "@testhistory/domain";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
@@ -214,6 +214,130 @@ async function operationsFixture() {
   artifact.retention = { ...artifact.retention, cleanupEligibleAt: old, expiresAt: old };
   return { app, admin, user, get, post, artifact, store, root, file };
 }
+
+it("previews cron for administrators without writing anything, then saves the same next run", async () => {
+  const { app, root, admin, user, get, post } = await operationsFixture();
+  const status = async () => (await get(admin)).json().backup;
+  const before = await status();
+  const timing = { kind: "cron", expression: "15 9 29 FEB *", timeZone: "Asia/Kathmandu" };
+  const route = "backups/cron/preview";
+  const set = (input: object) =>
+    app.inject({
+      method: "PUT",
+      url: "/api/v1/operations/backups/schedule",
+      headers: { authorization: "Bearer " + admin },
+      payload: { ...before.schedule, retentionDays: 30, timing: input }
+    });
+  expect((await post(route, timing, user)).statusCode).toBe(403);
+  expect((await post(route, { ...timing, expression: "*".repeat(4096) })).statusCode).toBe(413);
+  const preview = await post(route, timing);
+  expect(preview.statusCode).toBe(200);
+  expect(preview.headers["cache-control"]).toContain("no-store");
+  const { runs, calculatedAt } = preview.json();
+  expect(Date.parse(calculatedAt)).toBeLessThan(Date.parse(runs[0]));
+  expect(runs).toHaveLength(3);
+  for (const date of runs) expect(date).toMatch(/-02-29T03:30:00\.000Z$/);
+  for (const [expression, issue] of [
+    ["0 1 31 FEB *", "date"],
+    ["*/0 * * * *", "minute"],
+    ["0 3 * * * run", "syntax"]
+  ]) {
+    const invalid = { ...timing, expression };
+    expect((await post(route, invalid)).json()).toEqual({ issue });
+    expect((await set(invalid)).statusCode).toBe(400);
+  }
+  expect((await post(route, { ...timing, command: "unexpected" })).json()).toEqual({
+    issue: "syntax"
+  });
+  expect((await post(route, { ...timing, timeZone: "Nowhere/Here" })).json()).toEqual({
+    issue: "timeZone"
+  });
+  expect(await status()).toEqual(before);
+  expect(await readdir(join(root, "volume"))).toEqual([]);
+  const saved = await set(timing);
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json()).toMatchObject({ nextAt: runs[0], schedule: { timing, retentionDays: 30 } });
+  expect(await status()).toMatchObject({ nextAt: runs[0], schedule: { timing } });
+});
+
+it("limits scheduling and isolated restore checks to admin sessions and reports damaged archives without touching live data", async () => {
+  const { app, root, store, admin, user, get, post, artifact } = await operationsFixture();
+  const url = "/api/v1/operations/backups/schedule";
+  const set = (payload: object, token = admin) =>
+    app.inject({ method: "PUT", url, payload, headers: { authorization: "Bearer " + token } });
+  const status = async () => (await get(admin)).json().backup;
+  const initial = (await status()).schedule;
+  const timing = { kind: "interval", minutes: 60 };
+  const policy = { ...initial, timing, retentionDays: 30 };
+  expect((await set(policy, user)).statusCode).toBe(403);
+  expect((await post("backups/verify", {}, user)).statusCode).toBe(403);
+  for (const method of ["PUT", "POST"] as const) {
+    const forged = await app.inject({
+      method,
+      url: method === "PUT" ? url : "/api/v1/operations/backups/verify",
+      headers: { "x-testhistory-actor-id": "admin", "x-testhistory-project-scope": "*" },
+      payload: method === "PUT" ? policy : {}
+    });
+    expect(forged.statusCode).toBe(403);
+  }
+  for (const invalid of [
+    { ...policy, retentionDays: "30" },
+    { ...policy, path: root },
+    { ...policy, timing: { ...timing, minutes: 0 } }
+  ]) {
+    const rejected = await set(invalid);
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json()).toEqual({ error: "invalid_schedule", redacted: true });
+  }
+  expect((await status()).schedule).toEqual(initial);
+  expect((await post("backups/verify", { path: root })).statusCode).toBe(400);
+  const missing = await post("backups/verify");
+  expect(missing.statusCode).toBe(409);
+  expect(missing.json().error).toBe("backup_missing");
+  const saved = await set(policy);
+  expect(saved.statusCode).toBe(200);
+  expect(saved.headers["cache-control"]).toContain("no-store");
+  expect(saved.json()).toMatchObject({
+    schedule: { timing, retentionDays: 30 },
+    nextAt: expect.any(String)
+  });
+  expect(saved.json().schedule.revision).not.toBe(initial.revision);
+  const stale = await set(policy);
+  expect(stale.statusCode).toBe(409);
+  expect(stale.json().error).toBe("schedule_changed");
+  expect((await post("backups")).statusCode).toBe(202);
+  await vi.waitFor(async () => expect((await status()).status).toBe("idle"), { timeout: 8000 });
+  const initialBackup = (await status()).last;
+  const volume = join(root, "volume");
+  const folder = (await readdir(volume)).find((name) => name.startsWith("th-"))!;
+  const snapshot = join(volume, folder, "snapshot.thb");
+  const bytes = await readFile(snapshot);
+  const meta = await store.artifactObjects.headObject(artifact.storageKey);
+  const liveLaunch = await createLaunch(app);
+  for (const corrupt of [false, true, false]) {
+    await writeFile(snapshot, corrupt ? bytes.subarray(0, bytes.length - 1) : bytes);
+    const accepted = await post("backups/verify");
+    expect(accepted.statusCode).toBe(202);
+    expect(accepted.json()).toMatchObject({ operation: "drill", status: "verify" });
+    await vi.waitFor(
+      async () => expect((await status()).status).toBe(corrupt ? "failed" : "idle"),
+      { timeout: 8000 }
+    );
+    const result = await status();
+    expect(result.drill).toMatchObject({
+      status: corrupt ? "failed" : "passed",
+      checkedAt: expect.any(String),
+      durationMs: expect.any(Number)
+    });
+    expect(result.error).toBe(corrupt ? "verification" : undefined);
+    expect(result.nextAt).toBe(saved.json().nextAt);
+    expect(result.last).toEqual(initialBackup);
+    for (const secret of [root, folder, "private test data", artifact.storageKey])
+      expect(JSON.stringify(result)).not.toContain(secret);
+    expect(store.launches.has(liveLaunch.id)).toBe(true);
+    expect(await store.artifactObjects.headObject(artifact.storageKey)).toEqual(meta);
+  }
+}, 30000);
 
 it.each([true, false])(
   "returns a background receipt, checks elapsed time at acceptance and revalidates access (%s)",

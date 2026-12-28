@@ -74,8 +74,30 @@
 .operations-backup > h3 svg {
   color: #0e815a;
 }
-.operations-schedule {
+.operations-backup > h3 svg.backup-failure {
+  color: #b42318;
+}
+.operations-backup > :is(.operations-alert, .operations-notice) + h3 {
+  margin-block-start: 14px;
+}
+.backup-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+.backup-actions svg {
+  flex: none;
+}
+.backup-saved {
+  margin: 0 var(--management-padding) 14px;
+  color: #08694e;
+  font-weight: 600;
+}
+.operations-schedule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   background: var(--management-quiet);
@@ -83,9 +105,14 @@
   margin: 14px var(--management-padding);
   padding: 10px 14px;
 }
-.operations-schedule svg {
+.operations-schedule > svg {
   color: var(--management-accent);
   flex: none;
+}
+.backup-time-zone {
+  font-size: var(--th-font-meta);
+  color: var(--management-muted);
+  font-weight: 500;
 }
 .operations-schedule .operations-facts {
   --operations-value-size: var(--th-font-body);
@@ -135,6 +162,20 @@
 @container management (width < max(820px, 59em)) {
   :is(.operations-disks, .operations-backup) > .operations-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container management (width < 50em) {
+  .operations-schedule {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .operations-schedule .management-action {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .backup-actions {
+    margin-inline-start: 0;
+    width: 100%;
   }
 }
 @container management (width < 44em) {

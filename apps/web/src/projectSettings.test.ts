@@ -129,14 +129,12 @@ describe("project settings API helpers", () => {
   it("keeps ISO expiration dates intact and sends exact day intervals from translated drafts", async () => {
     const start = Date.UTC(2028, 1, 29, 23, 59, 59);
     vi.spyOn(Date, "now").mockReturnValue(start);
-    const post = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async () =>
-        jsonResponse({
-          token: { ...demoProjectSettings.apiTokens[0], ownerSubject: "actor" },
-          secret: "once"
-        })
-      );
+    const post = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse({
+        token: { ...demoProjectSettings.apiTokens[0], ownerSubject: "actor" },
+        secret: "once"
+      })
+    );
     const send = async (expiresAt: string) => {
       await createProjectSettingsApiToken({
         expiresAt,

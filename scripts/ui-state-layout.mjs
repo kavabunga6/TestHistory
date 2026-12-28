@@ -22,7 +22,10 @@ export async function inspectStateLayout({ selector, body }) {
   );
   if (body !== font) problems.add("font mismatch");
   const area = box(root);
-  for (const hint of visible(root, ".automation-form > label > small")) {
+  for (const hint of visible(
+    root,
+    ".automation-form > label > small, .backup-fields > label > small"
+  )) {
     const field = hint.parentElement.querySelector("input, select, textarea");
     if (!field || box(hint).top < box(field).bottom + 4)
       problems.add(name(hint) + " needs a separate row below the control");
@@ -152,6 +155,46 @@ export async function inspectStateLayout({ selector, body }) {
   }
   const equal = (first, next, ...keys) =>
     keys.every((key) => Math.abs(box(first)[key] - box(next)[key]) <= 1);
+  const backupRows = visible(root, ".backup-fields");
+  for (const row of backupRows) {
+    const labels = visible(row, "label > span");
+    const fields = visible(row, "input,select");
+    const reference = visible(backupRows[0], "input,select");
+    if (
+      labels.length !== 2 ||
+      fields.length !== 2 ||
+      !equal(labels[0], labels[1], "top") ||
+      !equal(fields[0], fields[1], "top", "bottom", "width") ||
+      fields.some((node, index) => !equal(node, reference[index], "left", "right", "height"))
+    )
+      problems.add("unaligned backup schedule fields");
+  }
+  const cronTimes = visible(root, ".backup-cron-preview time");
+  const heading = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue("--th-font-heading")
+  );
+  if (
+    cronTimes.length &&
+    (cronTimes.length !== 3 ||
+      cronTimes.some(
+        (node) =>
+          !equal(cronTimes[0], node, "top", "width") ||
+          parseFloat(getComputedStyle(node.querySelector("strong")).fontSize) !== heading ||
+          !equal(cronTimes[0].querySelector("span"), node.querySelector("span"), "top") ||
+          node.scrollWidth > node.clientWidth + 1
+      ))
+  )
+    problems.add("unaligned cron preview");
+  const days = visible(root, ".backup-week span");
+  if (
+    days.length &&
+    (days.length !== 7 ||
+      days.some(
+        (node) =>
+          !equal(days[0], node, "top", "bottom", "width") || node.scrollWidth > node.clientWidth + 1
+      ))
+  )
+    problems.add("misaligned weekday choices");
   const groups = visible(root, ".project-settings__retention-group");
   if (root.matches(".project-settings__retention")) {
     const counters = visible(root.closest(".project-settings"), ".project-settings__summary-item");
@@ -245,7 +288,7 @@ export async function inspectStateLayout({ selector, body }) {
   }
   for (const toolbar of visible(
     root,
-    ".operations-controls,.modal-dialog footer,.project-settings__enterprise-form,.automation-form,.management-header__actions"
+    ".operations-controls,.backup-actions,.modal-dialog footer,.project-settings__enterprise-form,.automation-form,.management-header__actions"
   )) {
     const fields = visible(toolbar, "select, input:not([type=checkbox],[type=hidden]), button");
     for (let i = 0; i < fields.length; i++) {

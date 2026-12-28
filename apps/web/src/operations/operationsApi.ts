@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getJson, requestJson } from "../apiHttp.js";
+import { backupText } from "../i18n/backupText.js";
 import { operationsText } from "../i18n/operationsText.js";
 import { serverText } from "../i18n/serverText.js";
 import { toUserErrorMessage } from "../userFacingErrors.js";
@@ -11,11 +12,12 @@ type View<T> = { url: string; data?: T; error?: string; loading: boolean };
 
 // Poll only after the previous read has settled. A project/filter change must never
 // expose an old response or keep a request alive in a hidden workspace.
-export function useOperationsRead<T>(url: string, interval = 0) {
+export function useOperationsRead<T>(url: string, interval = 0, paused = false) {
   const [view, setView] = useState<View<T>>();
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
   useEffect(() => {
+    if (paused) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let active: AbortController | undefined;
     function stop() {
@@ -55,11 +57,20 @@ export function useOperationsRead<T>(url: string, interval = 0) {
       stop();
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [url, interval, revision]);
+  }, [url, interval, revision, paused]);
   return { ...(view?.url === url ? view : ({ url, loading: true } as View<T>)), refresh };
 }
 
 class OperationConflict extends Error {}
+const conflicts: Record<string, string> = {
+  backup_required: serverText.backupRequired,
+  plan_changed: serverText.planChanged,
+  connection_required: operationsText.connectRail,
+  backup_unavailable: serverText.setup,
+  schedule_changed: backupText.conflict,
+  backup_missing: serverText.notYet,
+  operation_busy: backupText.busy
+};
 async function handleConflict(response: Response) {
   if (response.status !== 409) return;
   const body: unknown = await response.json().catch(() => null);
@@ -72,15 +83,9 @@ async function handleConflict(response: Response) {
           : undefined
       : undefined;
   const message =
-    code === "backup_required"
-      ? serverText.backupRequired
-      : code === "plan_changed"
-        ? serverText.planChanged
-        : code === "connection_required"
-          ? operationsText.connectRail
-          : code === "backup_unavailable"
-            ? serverText.setup
-            : operationsText.stale;
+    typeof code === "string" && Object.hasOwn(conflicts, code)
+      ? conflicts[code]
+      : operationsText.stale;
   throw new OperationConflict(message);
 }
 
@@ -96,7 +101,12 @@ export function useOperationAction() {
     },
     []
   );
-  const submit = async <T>(url: string, body: object, onSuccess: (data: T) => void) => {
+  const submit = async <T>(
+    url: string,
+    body: object,
+    onSuccess: (data: T) => void,
+    method: "POST" | "PUT" = "POST"
+  ) => {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
@@ -106,12 +116,18 @@ export function useOperationAction() {
       const data = await requestJson<T>(
         url,
         {
-          method: "POST",
+          method,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(300000)])
         },
-        handleConflict
+        async (response) => {
+          if (url === operationsBase + "backups/schedule") {
+            if (response.status === 400) throw new OperationConflict(backupText.invalid);
+            if (response.status === 503) throw new OperationConflict(backupText.saveFailed);
+          }
+          await handleConflict(response);
+        }
       );
       if (!controller.signal.aborted) onSuccess(data);
     } catch (cause) {

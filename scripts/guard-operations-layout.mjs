@@ -71,6 +71,7 @@ const cases = [
   ["viewer", "#operations", ".operations-jobs tbody tr", ".operations-screen"],
   ["viewer-denied", "#operations/server", ".operations-screen [role=alert]", ".operations-screen"],
   ["server", "#operations/server", ".operations-backup", ".operations-screen"],
+  ["server-cron", "#operations/server", ".operations-schedule code", ".operations-screen"],
   ["server-disabled", "#operations/server", ".operations-backup", ".operations-screen"],
   ["storage", "#operations/storage", ".operations-controls-storage", ".operations-screen"],
   ["stability", "#analytics/stability", ".stability-table tbody tr", ".stability-screen"]
@@ -138,6 +139,12 @@ async function matrix(page, name, language, selector) {
     "storage",
     "storage-confirm",
     "server",
+    "server-cron",
+    "backup-weekly",
+    "backup-errors",
+    "backup-interval",
+    "backup-cron",
+    "backup-cron-invalid",
     "settings-retention"
   ].includes(name)
     ? [...sizes, [1024, 960, 32, 32, 32]]
@@ -198,6 +205,67 @@ async function checkCleanupStatusChanges(page, state) {
       }
     }
   }
+}
+
+async function checkScheduleDialog(page, language, state) {
+  const button = page.locator(".operations-schedule button");
+  await button.click();
+  const dialog = page.locator(".backup-dialog");
+  const frequency = dialog.locator("[name=frequency]");
+  const days = dialog.locator("[name=retentionDays]");
+  const save = dialog.locator("[type=submit]");
+  await frequency.waitFor();
+  assert.equal(await frequency.inputValue(), "weekly");
+  assert.equal(await save.isDisabled(), true);
+  await dialog.locator(".backup-week input:checked").press("ArrowRight");
+  assert.equal(await dialog.locator(".backup-week input:checked").inputValue(), "7");
+  assert.equal(await save.isEnabled(), true);
+  await matrix(page, "backup-weekly", language, ".operations-screen");
+  await days.fill("0");
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(await dialog.locator("small[role=alert]").count(), 1);
+  await matrix(page, "backup-errors", language, ".operations-screen");
+  await frequency.selectOption("daily");
+  assert.equal(await dialog.locator(".backup-week").count(), 0);
+  await days.fill("");
+  assert.equal(await save.isEnabled(), true);
+  await frequency.selectOption("interval");
+  await dialog.locator("[name=unit]").selectOption("1440");
+  await dialog.locator("[name=interval]").fill("32");
+  assert.equal(await save.isDisabled(), true);
+  await matrix(page, "backup-interval", language, ".operations-screen");
+  await frequency.selectOption("cron");
+  const field = dialog.locator("[name=expression]");
+  await field.fill("*/0 * * * MON-FRI");
+  await dialog.locator("#backup-cron-error").waitFor();
+  assert.equal(await save.isDisabled(), true);
+  await matrix(page, "backup-cron-invalid", language, ".operations-screen");
+  const fieldTop = async () => field.evaluate((node) => node.getBoundingClientRect().top);
+  const top = await fieldTop();
+  state.cronUnavailable = true;
+  await field.fill("0 3 * * 1-5");
+  const retry = dialog.locator(".backup-cron-failure button");
+  await retry.waitFor();
+  assert.equal(await save.isDisabled(), true);
+  assert.ok(Math.abs((await fieldTop()) - top) <= 1, "Cron input moved after a network error");
+  state.cronUnavailable = false;
+  await retry.click();
+  const runs = dialog.locator(".backup-cron-preview time");
+  await runs.nth(2).waitFor();
+  assert.equal(await runs.count(), 3);
+  assert.ok(Math.abs((await fieldTop()) - top) <= 1, "Cron input moved after preview");
+  assert.equal(await save.isEnabled(), true);
+  await days.fill("30");
+  await matrix(page, "backup-cron", language, ".operations-screen");
+  await field.fill("");
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(await runs.count(), 0);
+  await frequency.selectOption("manual");
+  assert.equal(await days.isDisabled(), true);
+  assert.equal(await save.isEnabled(), true);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await button.evaluate((node) => node === document.activeElement), true);
 }
 
 async function interactions(page, name, state, language) {
@@ -295,14 +363,18 @@ async function interactions(page, name, state, language) {
   }
   if (name === "server") {
     assert.equal(await page.locator(".operations-server").count(), 5);
+    assert.equal(await page.locator(".backup-drill").isEnabled(), true);
+    await checkScheduleDialog(page, language, state);
     const backups = state.backups;
     const updated = page.waitForResponse((r) => r.url().endsWith("/operations/metrics"));
-    await page.locator(".operations-backup button").click();
+    await page.locator(".operations-backup .operations-primary").click();
     await updated;
     assert.equal(state.backups, backups + 1);
   }
-  if (name === "server-disabled")
-    assert.equal(await page.locator(".operations-backup button").isDisabled(), true);
+  if (name === "server-disabled") {
+    assert.equal(await page.locator(".operations-backup button").count(), 2);
+    assert.equal(await page.locator(".operations-backup button:enabled").count(), 0);
+  }
   if (name === "storage-running")
     assert.equal(await page.locator(".operations-controls-storage button").isDisabled(), true);
   if (name === "viewer") assert.equal(await page.locator(".operations-tabs").count(), 0);

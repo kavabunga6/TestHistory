@@ -12,6 +12,46 @@ requires at least three prior positive passing durations and an increase of both
 within a launch flag instability. Configure the `test-stability.regression` event with a
 `stabilityOwner` on a notification integration to opt in to owner-specific summaries.
 
+## Server backup controls
+
+Use an administrator session on the API instance with the backup volume. Read
+`GET /api/v1/operations/metrics` and take `backup.schedule.revision` from the response.
+Send the full schedule to `PUT /api/v1/operations/backups/schedule`. Replace the example
+revision with the value you just read.
+
+```json
+{
+  "revision": "env-0",
+  "timing": { "kind": "weekly", "weekday": 1, "time": "03:00", "timeZone": "Europe/Moscow" },
+  "retentionDays": 30
+}
+```
+
+Monday is 1 and Sunday is 7. Use `daily` without `weekday`, `interval` with only `minutes`
+(1 to 44640), or `manual` with no other timing fields. Set `retentionDays` to null to keep
+all copies or to 1 through 3650 to expire [scheduled copies](backup-recovery.md#schedule-backups-and-expire-old-copies).
+Success returns the new revision. For HTTP 409, read the current schedule and operation
+before deciding whether to submit again.
+
+For [cron schedules](backup-recovery.md#cron-expressions), send the timing object alone
+to `POST /api/v1/operations/backups/cron/preview` using the same administrator session.
+
+```json
+{ "kind": "cron", "expression": "0 3 * * 1-5", "timeZone": "Europe/Moscow" }
+```
+
+The preview returns HTTP 200 with either `calculatedAt` (server time) and `runs` (the next three UTC timestamps) or
+`issue` (the invalid field, `syntax`, or `date` for an impossible date). It has no side
+effects. To apply the expression, put the same object in `timing` in the full schedule
+above. Saving revalidates the input and returns HTTP 400 for an invalid schedule.
+For cron, use `backup.nextAt` for the next run. The legacy `backup.intervalMinutes` is zero.
+
+`POST /api/v1/operations/backups` creates a manual copy. Send an empty JSON object to
+`POST /api/v1/operations/backups/verify` to repeat the latest restore test. Both return
+HTTP 202 on acceptance. Poll `backup.status` and `backup.progress` in operations metrics
+for completion. The original check is in `backup.last.verifiedAt`. The most recent repeat
+check is in `backup.drill`. The API accepts no restore target, key or archive path from clients.
+
 ## Entry Points
 
 - Swagger UI: `http://127.0.0.1:18080/docs`
@@ -1106,6 +1146,9 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 
 - `GET /api/v1/capabilities` - `getCapabilities`
 - `POST /api/v1/operations/backups` - `startOperationsBackup`
+- `POST /api/v1/operations/backups/cron/preview` - `previewOperationsBackupCron`
+- `PUT /api/v1/operations/backups/schedule` - `updateOperationsBackupSchedule`
+- `POST /api/v1/operations/backups/verify` - `verifyOperationsBackup`
 - `GET /api/v1/operations/metrics` - `getOperationsMetrics`
 - `POST /api/v1/operations/retention/apply` - `applyOperationsCleanup`
 - `POST /api/v1/operations/retention/preview` - `previewOperationsCleanup`

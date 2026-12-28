@@ -80,6 +80,38 @@ export type VerifiedBackup = {
   originalBytes: number;
   durationMs: number;
 };
+export const backupScheduleLimits = {
+  maxIntervalMinutes: 31 * 24 * 60,
+  maxCronLength: 256,
+  previewCount: 3,
+  maxRetentionDays: 3650
+} as const;
+export type BackupTiming =
+  | { kind: "manual" }
+  | { kind: "interval"; minutes: number }
+  | { kind: "daily"; time: string; timeZone: string }
+  | { kind: "weekly"; time: string; timeZone: string; weekday: number }
+  | { kind: "cron"; expression: string; timeZone: string };
+
+export type BackupCronIssue =
+  "syntax" | "minute" | "hour" | "monthDay" | "month" | "weekDay" | "date" | "timeZone";
+export type BackupCronPreview =
+  { calculatedAt: string; runs: string[] } | { issue: BackupCronIssue };
+export type BackupSchedule = {
+  revision: string;
+  timing: BackupTiming;
+  retentionDays: number | null;
+};
+export type BackupDrill = {
+  status: "passed" | "failed";
+  checkedAt: string;
+  durationMs: number;
+};
+export type BackupRotation = {
+  finishedAt: string;
+  removed: number;
+  failed: number;
+};
 export type ServerMetrics = {
   sampledAt: string;
   backupStorage: VolumeStats | null;
@@ -125,6 +157,10 @@ export type ServerMetrics = {
     status: "disabled" | "idle" | "capture" | "verify" | "failed";
     configured: boolean;
     intervalMinutes: number;
+    schedule?: BackupSchedule;
+    drill?: BackupDrill;
+    rotation?: BackupRotation;
+    operation?: "manual" | "scheduled" | "drill" | "cleanup";
     nextAt?: string;
     startedAt?: string;
     last?: VerifiedBackup;

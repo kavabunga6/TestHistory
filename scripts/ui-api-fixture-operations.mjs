@@ -116,8 +116,14 @@ const metrics = {
   backup: {
     status: "idle",
     configured: true,
-    intervalMinutes: 1440,
-    nextAt: "2026-06-06T11:55:02Z",
+    intervalMinutes: 10080,
+    schedule: {
+      revision: "08a274ad-402a-45ea-a1e0-b0b26c9fe4ba",
+      timing: { kind: "weekly", weekday: 6, time: "03:00", timeZone: "Europe/Moscow" },
+      retentionDays: 30
+    },
+    drill: { status: "passed", checkedAt: updatedAt, durationMs: 42000 },
+    nextAt: "2026-06-06T00:00:00Z",
     last: {
       driver: "file",
       createdAt,
@@ -325,11 +331,35 @@ export async function mockOperations(page) {
     }
     if (path.endsWith("/operations/metrics")) {
       state.adminReads++;
+      if (scenario === "server-cron") {
+        const timing = {
+          kind: "cron",
+          expression: "0,5,10,15,20,25,30,35,40,45,50,55 6-22 * JAN-DEC MON-FRI",
+          timeZone: "Europe/Moscow"
+        };
+        return deliver({
+          ...metrics,
+          backup: {
+            ...metrics.backup,
+            intervalMinutes: 0,
+            schedule: { ...metrics.backup.schedule, timing },
+            nextAt: "2026-06-08T03:00:00Z"
+          }
+        });
+      }
       return deliver(
         scenario === "server-disabled"
           ? { ...metrics, backup: { status: "disabled", configured: false, intervalMinutes: 0 } }
           : metrics
       );
+    }
+    if (path.endsWith("/operations/backups/cron/preview")) {
+      if (state.cronUnavailable) return fail();
+      if (request.postDataJSON().expression.startsWith("*/0 ")) return deliver({ issue: "minute" });
+      return deliver({
+        calculatedAt: "2026-06-07T10:00:00.000Z",
+        runs: ["2026-06-08T00:00:00.000Z", "2026-06-09T00:00:00.000Z", "2026-06-10T00:00:00.000Z"]
+      });
     }
     if (path.endsWith("/operations/backups")) {
       state.backups++;

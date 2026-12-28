@@ -14,7 +14,7 @@ const cipherName = "aes-256-gcm";
 const tagBytes = 16;
 const nonceBytes = 12;
 const version = "testhistory-backup-v1";
-const overhead = tagBytes + nonceBytes;
+export const archiveEntryOverhead = tagBytes + nonceBytes;
 
 export async function createBackupKey(path: string) {
   const key = resolve(path);
@@ -120,7 +120,7 @@ export async function openArchive(
   async function extract(name: string, limit: number, destination?: string) {
     const { path, key, aad } = slot(name);
     const stat = await lstat(path);
-    const size = stat.size - overhead;
+    const size = stat.size - archiveEntryOverhead;
     check(stat.isFile() && stat.nlink === 1 && size >= 0 && size <= limit, "INVALID_BACKUP_LENGTH");
     const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {

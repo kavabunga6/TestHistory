@@ -53,20 +53,13 @@ export const serverText = {
   download: text("Выдача файлов", "File downloads"),
   backup: text("Резервные копии", "Backups"),
   start: text("Создать копию", "Create backup"),
-  accepted: text(
-    "Сервер принял задание. Здесь появится результат проверки восстановления.",
-    "Backup accepted. Recovery check results will appear here."
-  ),
   setup: text(
     "Укажите на сервере каталог копий и файл ключа шифрования.",
     "Configure a backup directory and encryption key file on the server."
   ),
-  schedule: text("Интервал", "Interval"),
   manual: text("Вручную", "Manual"),
   next: text("Следующая копия", "Next backup"),
-  last: text("Последняя проверенная копия", "Last verified backup"),
   notYet: text("Проверенных копий пока нет.", "No verified backups yet."),
-  verified: text("Восстановление проверено", "Restore verified"),
   objects: text("Файлов", "Files"),
   size: text("Объём файлов в хранилище", "Stored file size"),
   source: text("Исходный объём файлов", "Original file size"),

@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { adminCheck, sessionUser } from "../operations/access.js";
 import type { AppStore } from "../store.js";
 import { createBackupService } from "../operations/backupService.js";
+import { previewBackupCron } from "../operations/backupSchedule.js";
 import { registerServerMetrics } from "../operations/metrics.js";
 import {
   attachmentTypes,
@@ -55,6 +56,45 @@ export function registerOperations(app: FastifyInstance, store: AppStore) {
           redacted: true
         });
       return reply.code(202).send(backup.status());
+    });
+
+    section.post(
+      "/api/v1/operations/backups/cron/preview",
+      { schema, bodyLimit: 4096 },
+      async (request) => previewBackupCron(request.body)
+    );
+
+    section.put("/api/v1/operations/backups/schedule", { schema }, async (request, reply) => {
+      const result = await backup.updateSchedule(request.body, adminCheck(request, store));
+      if (result === "saved") return backup.status();
+      const code =
+        result === "invalid_schedule"
+          ? 400
+          : result === "permission_denied"
+            ? 403
+            : result === "write_failed"
+              ? 503
+              : 409;
+      return reply.code(code).send({ error: result, redacted: true });
+    });
+
+    section.post("/api/v1/operations/backups/verify", { schema }, async (request, reply) => {
+      if (
+        request.body !== undefined &&
+        (!request.body ||
+          typeof request.body !== "object" ||
+          Array.isArray(request.body) ||
+          Object.keys(request.body).length)
+      )
+        return reply.code(400).send({ error: "invalid_request", redacted: true });
+      if (backup.startDrill()) return reply.code(202).send(backup.status());
+      const { configured, last } = backup.status();
+      const error = !configured
+        ? "backup_unavailable"
+        : !last
+          ? "backup_missing"
+          : "operation_busy";
+      return reply.code(409).send({ error, redacted: true });
     });
 
     section.post<{ Body: RetentionFilter }>(

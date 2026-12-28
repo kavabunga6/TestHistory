@@ -1,7 +1,8 @@
 import type { ArtifactObjectStorePort } from "@testhistory/artifacts";
+import type { VerifiedBackup as BackupSummary } from "@testhistory/contracts";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { PostgresPersistenceConfig } from "../persistence/postgres.js";
 import { MAX_SNAPSHOT_BYTES } from "../storeFilePersistence.js";
 import { inNewDirectory, openArchive, privateScratch, type Archive } from "./backupArchive.js";
@@ -16,7 +17,6 @@ import { boundedRead, directory } from "./fileBackup.js";
 import { recoverPostgres, savePostgres } from "./postgresBackup.js";
 import { check, snapshotReferences } from "./snapshotReferences.js";
 
-import type { VerifiedBackup as BackupSummary } from "@testhistory/contracts";
 export type { BackupSummary };
 export type BackupSource =
   | { driver: "file"; path: string }
@@ -41,8 +41,12 @@ async function capture(archive: Archive, source: BackupSource) {
   return { refs, snapshotBytes };
 }
 
-async function summaryOf(archive: Archive) {
-  const summary = await archive.readJson<BackupSummary>("verified");
+type ScheduleMarker = { name: string; revision: string };
+
+async function recordOf(archive: Archive) {
+  const { scheduled, ...summary } = await archive.readJson<
+    BackupSummary & { scheduled?: ScheduleMarker }
+  >("verified");
   check(
     summary.format === "testhistory-encrypted-v1" &&
       ["file", "postgres"].includes(summary.driver) &&
@@ -57,7 +61,11 @@ async function summaryOf(archive: Archive) {
       ].every((value) => Number.isSafeInteger(value) && value >= 0),
     "INVALID_BACKUP_SUMMARY"
   );
-  return summary;
+  return { summary, scheduled };
+}
+
+async function summaryOf(archive: Archive) {
+  return (await recordOf(archive)).summary;
 }
 
 async function open<T>(options: ArchiveOptions, action: (archive: Archive) => Promise<T>) {
@@ -71,6 +79,12 @@ async function open<T>(options: ArchiveOptions, action: (archive: Archive) => Pr
 
 export function readBackupSummary(options: ArchiveOptions) {
   return open(options, summaryOf);
+}
+
+// Keep archive identity private. Rotation must use the authenticated marker,
+// never infer ownership or age from a user-controlled directory name.
+export function readBackupRecord(options: ArchiveOptions) {
+  return open(options, recordOf);
 }
 
 async function recover(
@@ -110,7 +124,11 @@ async function recover(
 }
 
 export async function createEncryptedBackup(
-  options: ArchiveOptions & { source: BackupSource; objects: ArtifactObjectStorePort }
+  options: ArchiveOptions & {
+    source: BackupSource;
+    objects: ArtifactObjectStorePort;
+    scheduledRevision?: string;
+  }
 ) {
   const { source, keyFile, objects, signal, progress } = options;
   const path = resolve(options.path);
@@ -146,7 +164,12 @@ export async function createEncryptedBackup(
         verifiedAt: new Date().toISOString()
       };
       // This authenticated marker is written last. Incomplete archives are never advertised.
-      await writer.writeJson("verified", summary);
+      await writer.writeJson("verified", {
+        ...summary,
+        ...(options.scheduledRevision && {
+          scheduled: { name: basename(path), revision: options.scheduledRevision }
+        })
+      });
       return await readBackupSummary(options);
     } finally {
       writer.close();

@@ -53,7 +53,7 @@
 .operations-controls label {
   min-width: 0;
 }
-.operations-controls :is(input[type="number"], select) {
+.operations-controls :is(input[type="number"], input[type="time"], .backup-expression, select) {
   height: var(--management-height);
   min-width: 0;
   width: 100%;
@@ -66,7 +66,7 @@
   padding-inline-start: 12px;
   background-color: white;
 }
-.operations-controls input[type="number"] {
+.operations-controls :is(input[type="number"], input[type="time"], .backup-expression) {
   padding-inline-end: 12px;
 }
 .operations-controls .management-search {

@@ -1,5 +1,6 @@
 import { jobStates, requestStages } from "./operationsLabels.js";
 import type { ServerMetrics, VolumeStats } from "@testhistory/contracts";
+import { useState } from "react";
 import { Activity, Database, Timer, UploadCloud, TriangleAlert } from "lucide-react";
 import { commonText } from "../i18n/commonText.js";
 import { operationsText } from "../i18n/operationsText.js";
@@ -94,9 +95,11 @@ function RequestTimes({ timings }: { timings: ServerMetrics["timings"] }) {
 }
 
 export function ServerPanel() {
+  const [editing, setEditing] = useState(false);
   const { data, loading, error, refresh } = useOperationsRead<ServerMetrics>(
     operationsBase + "metrics",
-    5000
+    5000,
+    editing
   );
   if (!data) return <ReadMessage error={error} refresh={refresh} />;
   const { runtime: r, uploads: u, persistence: p } = data;
@@ -176,7 +179,13 @@ export function ServerPanel() {
             </div>
           )}
       </section>
-      <BackupPanel backup={data.backup} sampledAt={data.sampledAt} refresh={refresh} />
+      <BackupPanel
+        backup={data.backup}
+        sampledAt={data.sampledAt}
+        refresh={refresh}
+        editing={editing}
+        onEditing={setEditing}
+      />
       <section className="operations-panel operations-server operations-queue">
         <div className="operations-row">
           <h2>

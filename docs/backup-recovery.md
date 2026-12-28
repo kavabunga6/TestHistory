@@ -3,8 +3,8 @@
 TestHistory can capture a file store or PostgreSQL together with the local or S3 objects needed
 by the snapshot, including accepted upload parts. Each backup is a directory. Copy the entire
 directory as one unit. Use an independently managed destination outside the application host
-and keep the key and its recovery copy separate. The application does not rotate or delete old
-backups. Set an appropriate retention policy on the destination and monitor free space.
+and keep the key and its recovery copy separate. Monitor free space and keep an independent
+off-site copy. Automatic expiry is off by default.
 
 ## Configure the API
 
@@ -19,8 +19,8 @@ backups. Set an appropriate retention policy on the destination and monitor free
 3. Set `TESTHISTORY_BACKUP_KEY_FILE` and `TESTHISTORY_BACKUP_DIR` on **one** API instance.
    The directory must exist. Keep it separate from the live store and its object folder.
    The [Compose override](../docker-compose.backup.example.yml) expects host paths for both.
-   Set `TESTHISTORY_BACKUP_INTERVAL_MINUTES` to an integer from 1 to 44640 for scheduled
-   copies, for example 1440 for a daily copy. Zero enables manual creation only.
+   Until the first save in Operations, `TESTHISTORY_BACKUP_INTERVAL_MINUTES` supplies the
+   default interval from 1 to 44640 minutes. Zero or an unset interval means manual only.
    Omit all three variables to disable the service.
 4. Sign in as an administrator and open **Operations → Server & backups** (`#operations/server`).
    Create a copy and wait for its verification timestamp. Processing continues on the API
@@ -39,8 +39,83 @@ completion marker only after recovery succeeds. Missing objects, invalid content
 space, incompatible migrations and unavailable keys fail verification. Incomplete copies after
 an abrupt shutdown are ignored. The API checks the last completed copy at startup, schedules
 overdue work and excludes overlapping operations within that process. An unsuccessful scheduled
-attempt is retried after the shorter of the configured interval and 15 minutes. A scheduler
+attempt is retried at the next scheduled time or after 15 minutes, whichever comes first. A scheduler
 failure does not change application data.
+
+## Schedule backups and expire old copies
+
+In **Operations → Server & backups → Backups**, choose **Set schedule** or **Edit schedule**.
+The settings apply to the entire server, including all projects. The API runs them without a
+browser. Choose a frequency and save. Check the next run shown on the card.
+
+- **At intervals** accepts whole minutes, hours or days from one minute through 31 days.
+  The interval starts at save time and restarts when a scheduled copy finishes verification.
+- **Daily** and **Weekly** use a local time and an explicit time zone. Weekly also needs a
+  weekday. The server runs once at the earlier occurrence of a repeated hour. A skipped
+  time moves forward by the clock change, for example from 02:30 to 03:30.
+- **Cron** takes a [five-field expression](#cron-expressions) and a time zone. Before
+  saving, check the next three runs in that zone. A preview never starts a backup.
+- **Manual only** stops future automatic backups and expiry. Saving this choice overrides
+  an interval in the environment. Creating a manual copy leaves a saved schedule unchanged.
+
+After downtime, one overdue run covers all missed slots. The API then calculates the next
+slot from the successful check. Creation, restore tests and schedule edits run one at a time.
+If another administrator saved a change, reopen the editor and review it before saving again.
+
+Leave retention blank for unlimited storage or enter 1 to 3650 days. Every successful scheduled
+restore check permits removal of up to 32 expired scheduled archives in that run. Age is
+measured in 24-hour days from the original verification. Changing the setting alone deletes
+nothing. Before expiry the service checks the replacement archive's files and sizes. It
+rechecks the saved policy, the new copy's directory and its authenticated completion record
+before removing each old archive. A change to any of them stops expiry for this run.
+A shorter period also applies to previously scheduled archives. Keep enough free space
+for a new archive before any cleanup. The newest copy, manual and CLI copies, archives from
+older versions without a scheduler marker, incomplete archives and other installations are
+excluded. Inspect the directory if a removal fails. A crash during deletion may leave a
+partial hidden `.th-…-prune-…` directory for manual review.
+
+Keep the private `.th-<scope>-schedule.json` file on the persistent backup volume. It stores
+the schedule, retention, revision and effective time. Its scope depends on the file store path
+or PostgreSQL connection target and schema. A change to that identity requires reviewing the
+schedule for the new source. If the file is damaged, the service stops backup work. Repair it
+from a known good copy before restarting the API. Removing the file restores the environment
+default on restart. The key stays separate. Never run two schedulers for the same store.
+
+### Cron expressions
+
+Select **Cron** and choose the time zone separately. Switching from Daily or Weekly fills
+in the corresponding expression. The editor keeps a custom expression while you switch
+between modes. The preview and scheduler use the same time zone and daylight saving rules.
+If two local times resolve to the same instant, the server runs one backup.
+
+| Expression              | Local run times                                       |
+| ----------------------- | ----------------------------------------------------- |
+| `0 3 * * 1-5`           | Every weekday at 03:00                                |
+| `*/15 8-17 * * MON-FRI` | Every 15 minutes from 08:00 through 17:45 on weekdays |
+| `30 2 1,15 * *`         | At 02:30 on the first and fifteenth of each month     |
+
+Use five fields in order. Minutes range from 0 to 59, hours from 0 to 23, days of the month
+from 1 to 31, months from 1 to 12 and weekdays from 0 to 7. Both 0 and 7 mean Sunday.
+Months and weekdays also accept three-letter English names. Use `*` for all values, commas
+for lists, ascending ranges such as `1-5` and positive steps such as `*/10` or `8-18/2`.
+When both day fields are explicit, either may match. A wildcard in either day field
+requires both fields to match. [Cronie field rules](https://github.com/cronie-crond/cronie/blob/master/man/crontab.5#L258-L266)
+
+The expression is limited to 256 characters. Omit seconds, years, commands, inline time
+zones and macros such as `@daily`. Invalid drafts leave the saved schedule in effect.
+
+## Test the latest backup
+
+Choose **Test restore** after a verified copy is available. The API reads the existing archive
+again, recovers the snapshot and objects in private temporary storage and checks the restored
+references and bytes. PostgreSQL verification rolls back its temporary schema. There is no
+switch to the recovered data and no new backup. You can close the tab and return to check
+progress, outcome, time and duration. The previous successful creation time remains visible
+even if this new test fails. Investigate any failure before relying on that archive.
+
+The last repeat test and expiry counts describe this API process. On restart the service
+reloads the original verification timestamp from the archive and the schedule from disk.
+Use the CLI below to check an older archive or rehearse a full application recovery.
 
 ## Rehearse a recovery
 

@@ -53,6 +53,104 @@ paths:
           description: State, approval or backup cannot be used. Refresh before retrying.
         "503":
           description: Durable write could not be confirmed
+  /api/v1/operations/backups/cron/preview:
+    post:
+      operationId: previewOperationsBackupCron
+      tags: [system]
+      description: Administrator session. Validate a five-field cron expression and compute the next three runs using the server clock. Does not change the schedule.
+      security:
+        - sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationsBackupCron"
+      responses:
+        "200":
+          description: The next three instants in UTC or a validation error for this draft
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [calculatedAt, runs]
+                    properties:
+                      calculatedAt: { type: string, format: date-time }
+                      runs:
+                        type: array
+                        minItems: 3
+                        maxItems: 3
+                        items: { type: string, format: date-time }
+                  - type: object
+                    additionalProperties: false
+                    required: [issue]
+                    properties:
+                      issue:
+                        type: string
+                        enum: [syntax, minute, hour, monthDay, month, weekDay, date, timeZone]
+        "400":
+          description: Malformed request
+        "403":
+          description: Administrator session required
+        "413":
+          description: Request exceeds the 4096-byte limit
+  /api/v1/operations/backups/schedule:
+    put:
+      operationId: updateOperationsBackupSchedule
+      tags: [system]
+      description: Administrator session. Replace the server schedule and retention using the revision from the current metrics response.
+      security:
+        - sessionBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationsBackupSchedule"
+      responses:
+        "200":
+          description: The saved schedule, its new revision and current backup status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationsBackup"
+        "400":
+          description: Invalid timing, retention or revision
+        "403":
+          description: Administrator session required
+        "409":
+          description: Configuration unavailable, schedule changed or another operation is running
+        "503":
+          description: Could not persist the schedule
+  /api/v1/operations/backups/verify:
+    post:
+      operationId: verifyOperationsBackup
+      tags: [system]
+      description: Administrator session. Test recovery of the latest completed backup in temporary storage and follow the result in operations metrics.
+      security:
+        - sessionBearer: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "202":
+          description: Restore test accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationsBackup"
+        "400":
+          description: Body must be empty or an empty object
+        "403":
+          description: Administrator session required
+        "409":
+          description: Backup unavailable, no completed copy or another operation is running
   /api/v1/operations/retention/preview:
     post:
       operationId: previewOperationsCleanup
@@ -7374,6 +7472,73 @@ components:
         recovered:
           type: integer
           minimum: 0
+    OperationsBackupSchedule:
+      type: object
+      additionalProperties: false
+      required: [revision, timing, retentionDays]
+      properties:
+        revision:
+          type: string
+          description: Opaque token from backup.schedule.revision
+          pattern: '^(?:env-\d{1,5}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$'
+        retentionDays:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 3650
+          description: Age in 24-hour days for completed automatic backups. Null keeps all copies.
+        timing:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind: { type: string, const: manual }
+            - type: object
+              additionalProperties: false
+              required: [kind, minutes]
+              properties:
+                kind: { type: string, const: interval }
+                minutes: { type: integer, minimum: 1, maximum: 44640 }
+            - type: object
+              additionalProperties: false
+              required: [kind, time, timeZone]
+              properties:
+                kind: { type: string, const: daily }
+                time: { $ref: "#/components/schemas/BackupLocalTime" }
+                timeZone: { $ref: "#/components/schemas/BackupTimeZone" }
+            - type: object
+              additionalProperties: false
+              required: [kind, time, timeZone, weekday]
+              properties:
+                kind: { type: string, const: weekly }
+                time: { $ref: "#/components/schemas/BackupLocalTime" }
+                timeZone: { $ref: "#/components/schemas/BackupTimeZone" }
+                weekday:
+                  type: integer
+                  minimum: 1
+                  maximum: 7
+                  description: ISO weekday from Monday through Sunday
+            - $ref: "#/components/schemas/OperationsBackupCron"
+    OperationsBackupCron:
+      type: object
+      additionalProperties: false
+      required: [kind, expression, timeZone]
+      properties:
+        kind: { type: string, const: cron }
+        expression:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Minute, hour, day of month, month and day of week. Sunday is 0 or 7. No seconds or commands.
+          examples: ["0 3 * * 1-5"]
+        timeZone: { $ref: "#/components/schemas/BackupTimeZone" }
+    BackupLocalTime:
+      type: string
+      pattern: '^(?:[01]\d|2[0-3]):[0-5]\d$'
+    BackupTimeZone:
+      type: string
+      pattern: "^[A-Za-z][A-Za-z0-9_+./-]{0,79}$"
+      description: IANA time zone supported by the server, including UTC
     OperationsBackup:
       type: object
       required:
@@ -7394,6 +7559,26 @@ components:
         intervalMinutes:
           type: integer
           minimum: 0
+          description: Nominal interval for compatibility. Zero for manual or cron. Use schedule.timing and nextAt for calendar schedules.
+        schedule:
+          $ref: "#/components/schemas/OperationsBackupSchedule"
+        operation:
+          type: string
+          enum: [manual, scheduled, drill, cleanup]
+        drill:
+          type: object
+          required: [status, checkedAt, durationMs]
+          properties:
+            status: { type: string, enum: [passed, failed] }
+            checkedAt: { type: string, format: date-time }
+            durationMs: { type: integer, minimum: 0 }
+        rotation:
+          type: object
+          required: [finishedAt, removed, failed]
+          properties:
+            finishedAt: { type: string, format: date-time }
+            removed: { type: integer, minimum: 0 }
+            failed: { type: integer, minimum: 0 }
         nextAt:
           type: string
           format: date-time

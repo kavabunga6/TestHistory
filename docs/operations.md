@@ -30,6 +30,11 @@ separately before enabling it.
 Use it to check process CPU, memory, queue age, storage, ingress and assembly pressure,
 persistence errors and the [encrypted backup schedule](backup-recovery.md). Metrics describe
 the responding API process. Read container limits and host storage from the host monitor.
+The **Backups** card lets an administrator set a server-wide schedule, choose how long to
+keep automatic copies and run **Test restore** on the latest completed archive. Configure
+the key and volume on one API instance first. Leave retention empty to keep all copies.
+The attachment cleanup page has its own confirmation and retention rules.
+
 Keep the temporary upload directory (`TESTHISTORY_UPLOAD_SPOOL_DIR`, default system temp)
 private and writable. Large attachment processing checks for free scratch space before
 staging. Allow at least three times the session size plus 1 MiB and space for concurrent work.
