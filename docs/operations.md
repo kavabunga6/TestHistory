@@ -28,10 +28,12 @@ separately before enabling it.
 
 **Operations → Server & backups** (`#operations/server`) requires an administrator session.
 Use it to check process CPU, memory, queue age, storage, ingress and assembly pressure,
-persistence errors and the [encrypted backup schedule](backup-recovery.md). Metrics describe
+persistence errors, the [encrypted backup schedule](backup-recovery.md) and
+[backup history](backup-recovery.md#manage-saved-backups). Metrics describe
 the responding API process. Read container limits and host storage from the host monitor.
 The **Backups** card lets an administrator set a server-wide schedule, choose how long to
-keep automatic copies and run **Test restore** on the latest completed archive. Configure
+keep automatic copies, download or delete individual archives and run **Test restore** on
+any completed copy. Configure
 the key and volume on one API instance first. Leave retention empty to keep all copies.
 The attachment cleanup page has its own confirmation and retention rules.
 

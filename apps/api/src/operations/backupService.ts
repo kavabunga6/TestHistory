@@ -1,14 +1,23 @@
 import type { BackupSchedule, ServerMetrics } from "@testhistory/contracts";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { AppStore } from "../store.js";
-import { loadBackupHistory, rotateBackups } from "./backupCatalog.js";
+import { removeBackup, rotateBackups } from "./backupCatalog.js";
+import { backupDownloads } from "./backupDownload.js";
+import {
+  completed,
+  findBackup,
+  loadBackupHistory,
+  trackBackupHistory,
+  type StoredBackup
+} from "./backupHistory.js";
 import type { BackupProgress } from "./backupObjects.js";
 import { nextBackupAt, validBackupSchedule } from "./backupSchedule.js";
 import {
   backupLocation,
   readBackupSettings,
+  keepScheduleAnchor,
   saveBackupSettings,
   type BackupLocation
 } from "./backupSettings.js";
@@ -41,10 +50,13 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
   let state: BackupStatus = { status: "disabled", configured: false, intervalMinutes: 0 };
   let timer: NodeJS.Timeout | undefined;
   let current: Promise<unknown> | undefined;
-  let lastPath: string | undefined;
+  const history = trackBackupHistory();
   let previous = 0;
   let retryAt: number | undefined;
   const shutdown = new AbortController();
+  const downloads = backupDownloads(shutdown.signal);
+  let cleanupId: string | undefined;
+  const pinned = (id: string) => cleanupId === id || downloads.pinned(id);
   const progress: BackupProgress = (phase, processed, total) => {
     state.status = phase;
     state.progress = { processed, total };
@@ -92,16 +104,15 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
     try {
       const active = await backupLocation(store, env);
       const settings = await readBackupSettings(active, env);
-      const history = await loadBackupHistory(active, settings, shutdown.signal);
-      lastPath = history.last?.path;
+      const initial = await loadBackupHistory(active, settings, shutdown.signal);
       location = active;
       state = {
         status: "idle",
         configured: true,
-        intervalMinutes: 0,
-        ...(history.last && { last: history.last.summary })
+        intervalMinutes: 0
       };
-      applySchedule(settings.schedule, history.previous);
+      history.select(initial.last);
+      applySchedule(settings.schedule, initial.previous);
       schedule();
     } catch {
       location = undefined;
@@ -126,8 +137,8 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
       throw new ScheduleReadError("INVALID_BACKUP_CONFIG", { cause });
     });
     if (isDeepStrictEqual(stored.schedule, state.schedule)) return true;
-    const history = await loadBackupHistory(active, stored, signal);
-    applySchedule(stored.schedule, history.previous);
+    const storedHistory = await loadBackupHistory(active, stored, signal);
+    applySchedule(stored.schedule, storedHistory.previous);
     return false;
   }
 
@@ -156,12 +167,15 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
 
   function run<T>(
     operation: Operation,
-    work: (config: BackupLocation, signal: AbortSignal) => Promise<T>
+    work: (config: BackupLocation, signal: AbortSignal) => Promise<T>,
+    checkingId?: string
   ) {
     if (!location || current || shutdown.signal.aborted) return;
     const active = location;
     const started = Date.now();
     const drill = operation === "drill" || operation === "cleanup";
+    if (checkingId) state.checkingId = checkingId;
+    else delete state.checkingId;
     state.status = drill ? "verify" : "capture";
     state.startedAt = new Date(started).toISOString();
     state.operation = operation;
@@ -188,13 +202,17 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
         }
         throw error;
       } finally {
-        if (drill)
-          state.drill = {
+        history.changed();
+        if (checkingId)
+          history.recordCheck(checkingId, {
             checkedAt: new Date().toISOString(),
             durationMs: Math.max(0, Date.now() - started),
             status: state.status === "idle" ? "passed" : "failed"
-          };
-        if (state.status !== "failed") delete state.operation;
+          });
+        if (state.status !== "failed") {
+          delete state.operation;
+          delete state.checkingId;
+        }
         delete state.progress;
       }
     });
@@ -217,9 +235,9 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
         progress,
         ...(scheduled && { scheduledRevision: policy.revision })
       });
-      state.last = summary;
-      lastPath = path;
-      delete state.drill;
+      const record = await completed(active, basename(path), signal);
+      check(record && isDeepStrictEqual(record.summary, summary), "BACKUP_CHANGED");
+      history.select(record);
       if (scheduled || policy.revision.startsWith("env-")) {
         previous = Date.parse(summary.verifiedAt);
         retryAt = undefined;
@@ -229,9 +247,10 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
         if (policy.retentionDays !== null)
           state.rotation = await rotateBackups(
             active,
-            { path, summary, revision: policy.revision },
+            { ...record, revision: policy.revision },
             policy,
-            signal
+            signal,
+            pinned
           );
       }
     });
@@ -239,33 +258,127 @@ export function createBackupService(store: AppStore, env: NodeJS.ProcessEnv = pr
     return !!task;
   }
 
+  function verify(target: StoredBackup, operation: "cleanup" | "drill") {
+    return run(
+      operation,
+      async (active, signal) => {
+        const result = await verifyEncryptedBackup({
+          path: target.path,
+          expectedStamp: target.stamp,
+          keyFile: active.keyFile,
+          signal,
+          progress,
+          postgres: active.source.driver === "postgres" ? active.source.config : undefined
+        });
+        check(isDeepStrictEqual(result.summary, target.summary), "BACKUP_CHANGED");
+        return result.refs;
+      },
+      target.id
+    );
+  }
+
   function verifyLatest(operation: "cleanup" | "drill" = "cleanup") {
-    if (!lastPath) return;
-    const path = lastPath;
-    return run(operation, async (active, signal) => {
-      const result = await verifyEncryptedBackup({
-        path,
-        keyFile: active.keyFile,
-        signal,
-        progress,
-        postgres: active.source.driver === "postgres" ? active.source.config : undefined
-      });
-      check(isDeepStrictEqual(result.summary, state.last), "BACKUP_CHANGED");
-      return result.refs;
+    if (history.latest) return verify(history.latest, operation);
+  }
+
+  // Protect the verified recovery point until the cleanup commit is complete.
+  function verifyForCleanup() {
+    if (cleanupId || !history.latest) return;
+    const ready = verifyLatest();
+    if (!ready) return;
+    cleanupId = history.latest.id;
+    return {
+      ready,
+      release: () => {
+        cleanupId = undefined;
+      }
+    };
+  }
+
+  async function checkSelected(id: string, authorized: () => boolean) {
+    if (!location || shutdown.signal.aborted) return "backup_unavailable";
+    if (current) return "operation_busy";
+    const record = await findBackup(location, id, shutdown.signal);
+    if (!record) return "backup_missing";
+    if (!authorized()) return "permission_denied";
+    const task = verify(record, "drill");
+    task?.catch(() => undefined);
+    return task ? "started" : "operation_busy";
+  }
+
+  async function remove(id: string, authorized: () => boolean) {
+    const active = location;
+    if (!active || shutdown.signal.aborted) return "backup_unavailable";
+    if (current || pinned(id)) return "operation_busy";
+    return exclusive(async () => {
+      const signal = shutdown.signal;
+      const record = await findBackup(active, id, signal);
+      if (!record) return "backup_missing" as const;
+      if (!authorized()) return "permission_denied" as const;
+      try {
+        await removeBackup(
+          active,
+          record,
+          signal,
+          async () => {
+            if (
+              record.revision &&
+              !record.revision.startsWith("env-") &&
+              record.revision === state.schedule?.revision &&
+              previous === Date.parse(record.summary.verifiedAt)
+            ) {
+              await keepScheduleAnchor(active, state.schedule, previous, authorized);
+            }
+          },
+          authorized
+        );
+        return "removed" as const;
+      } catch {
+        return authorized() ? ("delete_failed" as const) : ("permission_denied" as const);
+      } finally {
+        const gone = await history.afterRemoval(active, id, signal);
+        if (gone && state.checkingId === id && state.status === "failed") {
+          delete state.checkingId;
+          delete state.operation;
+          delete state.error;
+          state.status = "idle";
+        }
+      }
     });
+  }
+
+  function list(offset: number, limit: number, disconnected: AbortSignal) {
+    if (!location || shutdown.signal.aborted) return;
+    return history.page(
+      location,
+      offset,
+      limit,
+      AbortSignal.any([shutdown.signal, disconnected, AbortSignal.timeout(30000)])
+    );
+  }
+
+  function download(id: string, authorized: () => boolean, disconnected: AbortSignal) {
+    if (!location || shutdown.signal.aborted) return "backup_unavailable";
+    if (current) return "operation_busy";
+    return downloads.prepare(location, id, authorized, disconnected);
   }
 
   return {
     initialize,
+    list,
+    remove,
+    download,
+    checkSelected,
     start: () => start(),
     updateSchedule,
     verifyLatest,
+    verifyForCleanup,
     startDrill() {
       const task = verifyLatest("drill");
       task?.catch(() => undefined);
       return !!task;
     },
-    status: () => ({ ...state }),
+    status: (): BackupStatus => ({ ...state, ...(location && history.status()) }),
     settled: () => current?.catch(() => undefined),
     async close() {
       shutdown.abort();

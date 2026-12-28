@@ -107,6 +107,19 @@ export type BackupDrill = {
   checkedAt: string;
   durationMs: number;
 };
+export type BackupListItem = {
+  id: string;
+  kind: "manual" | "scheduled";
+  summary: VerifiedBackup;
+  drill?: BackupDrill;
+};
+export type BackupPage = {
+  items: BackupListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  unavailable: number;
+};
 export type BackupRotation = {
   finishedAt: string;
   removed: number;
@@ -159,6 +172,9 @@ export type ServerMetrics = {
     intervalMinutes: number;
     schedule?: BackupSchedule;
     drill?: BackupDrill;
+    lastId?: string;
+    checkingId?: string;
+    historyRevision?: number;
     rotation?: BackupRotation;
     operation?: "manual" | "scheduled" | "drill" | "cleanup";
     nextAt?: string;

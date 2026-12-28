@@ -126,12 +126,15 @@ export async function inspectStateLayout({ selector, body }) {
     if (scroll.scrollWidth > scroll.clientWidth + 1)
       problems.add(name(table) + " requires horizontal scrolling");
     const headings = [...table.querySelectorAll("thead th")];
-    for (const row of visible(table, "tbody tr:not(.operations-exclusions)")) {
+    for (const row of visible(table, "tbody tr:not(.operations-exclusions,.backup-expanded)")) {
       const compact = getComputedStyle(row).display === "grid";
       if (compact !== (getComputedStyle(table.tHead).clipPath === "inset(50%)"))
         problems.add(name(table) + " inconsistent table header visibility");
       if (!compact) continue;
-      for (const cell of [...row.cells].slice(table.matches(".operations-storage") ? 2 : -4)) {
+      const values = table.matches(".backup-table")
+        ? [...row.cells].slice(1, 3)
+        : [...row.cells].slice(table.matches(".operations-storage") ? 2 : -4);
+      for (const cell of values) {
         const heading = headings[cell.cellIndex].textContent;
         if (
           cell.dataset.label !== heading ||
@@ -155,6 +158,30 @@ export async function inspectStateLayout({ selector, body }) {
   }
   const equal = (first, next, ...keys) =>
     keys.every((key) => Math.abs(box(first)[key] - box(next)[key]) <= 1);
+  const actions = visible(root, ".backup-commands");
+  for (const row of actions) {
+    const buttons = visible(row, "button");
+    const reference = visible(actions[0], "button");
+    if (
+      buttons.length !== 3 ||
+      reference.length !== 3 ||
+      row.scrollWidth > row.clientWidth + 1 ||
+      buttons.some(
+        (button, i) =>
+          !equal(button, buttons[0], "top", "bottom") ||
+          !equal(button, reference[i], "left", "right", "height") ||
+          (i && box(button).left < box(buttons[i - 1]).right + 5)
+      )
+    )
+      problems.add("unaligned backup actions");
+  }
+  for (const detail of visible(root, ".backup-expanded td")) {
+    if (
+      detail.scrollWidth > detail.clientWidth + 1 ||
+      visible(detail, ".operations-facts > div").length !== 8
+    )
+      problems.add("backup details overflow or missing values");
+  }
   const backupRows = visible(root, ".backup-fields");
   for (const row of backupRows) {
     const labels = visible(row, "label > span");

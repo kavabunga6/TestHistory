@@ -126,8 +126,32 @@ export async function saveBackupSettings(
     return "schedule_changed";
   const revision = randomUUID();
   const settings = { schedule: { ...input, revision }, effectiveAt: Date.now() };
+  return publish(location, settings, authorized);
+}
+
+// Deleting the archive which established the current cadence must not make
+// the scheduler repeat that slot when the API restarts.
+export async function keepScheduleAnchor(
+  location: BackupLocation,
+  schedule: BackupSchedule,
+  previous: number,
+  authorized: () => boolean
+) {
+  const disk = await saved(location);
+  check(disk && isDeepStrictEqual(disk.schedule, schedule), "BACKUP_SCHEDULE_CHANGED");
+  if (previous > disk.effectiveAt) {
+    const result = await publish(location, { schedule, effectiveAt: previous }, authorized);
+    check(result !== "permission_denied", "PERMISSION_DENIED");
+  }
+}
+
+async function publish(
+  location: BackupLocation,
+  settings: BackupSettings,
+  authorized: () => boolean
+): Promise<BackupSettings | "permission_denied"> {
   const path = settingsPath(location);
-  const temporary = path + "." + revision;
+  const temporary = path + "." + randomUUID();
   const data = JSON.stringify({ version: 1, prefix: location.prefix, ...settings });
   const file = await open(temporary, "wx", 0o600);
   let published = false;

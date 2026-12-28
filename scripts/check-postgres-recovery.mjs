@@ -352,6 +352,29 @@ async function verifyScheduler(objectRoot, keyFile) {
     assert.equal(service.startDrill(), true);
     await service.settled();
     assert.equal(service.status().drill?.status, "passed");
+    const signal = AbortSignal.timeout(30000);
+    const id = service.status().lastId;
+    assert.equal(service.start(), true);
+    await service.settled();
+    const page = await service.list(0, 5, signal);
+    assert.deepEqual(
+      page.items.map((row) => row.kind),
+      ["manual", "scheduled"]
+    );
+    assert.equal(page.items[1].id, id);
+    assert.equal(await service.checkSelected(id, () => true), "started");
+    await service.settled();
+    assert.equal(service.status().drill, undefined);
+    assert.equal((await service.list(0, 5, signal)).items[1].drill.status, "passed");
+    const prepared = await service.download(id, () => true, signal);
+    const download = prepared.open(() => true, signal);
+    let bytes = 0;
+    for await (const chunk of download.stream) bytes += chunk.length;
+    assert.ok(bytes > last.snapshotBytes + last.storedBytes);
+    assert.equal(bytes, download.size);
+    assert.equal(await service.remove(id, () => true), "removed");
+    assert.equal((await service.list(0, 5, signal)).total, 1);
+    assert.equal(service.status().lastId, page.items[0].id);
     assert.deepEqual(await schemas(), before);
   } finally {
     await service.close();

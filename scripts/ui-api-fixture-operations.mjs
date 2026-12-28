@@ -125,6 +125,7 @@ const metrics = {
     drill: { status: "passed", checkedAt: updatedAt, durationMs: 42000 },
     nextAt: "2026-06-06T00:00:00Z",
     last: {
+      format: "testhistory-encrypted-v1",
       driver: "file",
       createdAt,
       verifiedAt: updatedAt,
@@ -136,6 +137,23 @@ const metrics = {
     }
   }
 };
+const backups = Array.from({ length: 7 }, (_, i) => {
+  const started = Date.parse(createdAt) - i * 86400000;
+  return {
+    id: started + "-" + railId + "." + String(i + 1).padStart(32, "0"),
+    kind: i % 3 === 0 ? "manual" : "scheduled",
+    summary: {
+      ...metrics.backup.last,
+      createdAt: new Date(started).toISOString(),
+      verifiedAt: new Date(started + 61000).toISOString(),
+      storedBytes: (4278 - i * 47) * MiB,
+      objects: 3041 - i * 21
+    },
+    drill: i < 2 ? { ...metrics.backup.drill, status: i === 0 ? "passed" : "failed" } : undefined
+  };
+});
+metrics.backup.historyRevision = 1;
+metrics.backup.lastId = backups[0].id;
 const plan = {
   asOf: updatedAt,
   confirmation: "a".repeat(64),
@@ -362,6 +380,19 @@ export async function mockOperations(page) {
       });
     }
     if (path.endsWith("/operations/backups")) {
+      if (request.method() === "GET") {
+        const offset = Number(url.searchParams.get("offset"));
+        const limit = Number(url.searchParams.get("limit"));
+        const page = backups.slice(offset, offset + limit);
+        const items = state.incompleteBackups ? page.slice(0, 1) : page;
+        return deliver({
+          items,
+          limit,
+          offset,
+          total: backups.length,
+          unavailable: page.length - items.length
+        });
+      }
       state.backups++;
       return deliver({ status: "capture" }, 202);
     }

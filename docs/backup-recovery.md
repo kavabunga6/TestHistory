@@ -104,18 +104,39 @@ requires both fields to match. [Cronie field rules](https://github.com/cronie-cr
 The expression is limited to 256 characters. Omit seconds, years, commands, inline time
 zones and macros such as `@daily`. Invalid drafts leave the saved schedule in effect.
 
-## Test the latest backup
+## Manage saved backups
 
-Choose **Test restore** after a verified copy is available. The API reads the existing archive
-again, recovers the snapshot and objects in private temporary storage and checks the restored
-references and bytes. PostgreSQL verification rolls back its temporary schema. There is no
-switch to the recovered data and no new backup. You can close the tab and return to check
-progress, outcome, time and duration. The previous successful creation time remains visible
-even if this new test fails. Investigate any failure before relying on that archive.
+As an administrator, open **Operations → Server & backups → Backups → Backup history**.
+The history lists completed manual and scheduled copies for this store on the configured
+backup volume, newest first. Expand a creation date to see the snapshot size, file counts,
+duration, verification times and short identifier. Copies made independently with the CLI
+or for another store stay outside this list. Check the directory and key if the page reports
+unavailable entries. An interrupted capture may also leave an incomplete directory.
 
-The last repeat test and expiry counts describe this API process. On restart the service
-reloads the original verification timestamp from the archive and the schedule from disk.
-Use the CLI below to check an older archive or rehearse a full application recovery.
+- **Test restore** reads the selected archive again, recovers its snapshot and objects in
+  private temporary storage and checks the restored references and bytes. PostgreSQL rolls
+  back the temporary schema. Production data and the original archive stay unchanged.
+  You can close the tab and return for the result. Investigate any failed test before relying
+  on the copy. The API keeps repeat results for up to 256 copies in memory. A restart reloads
+  the original verification time from each archive and the schedule from disk.
+- **Download** streams the selected encrypted files and salt as a TAR archive. Keep the
+  original key separately. The displayed data size excludes archive headers, encryption
+  overhead and metadata. Extract the download into a new private directory on a trusted
+  host and verify it before a recovery. For example, with the original key configured, run
+  the commands below.
+- **Delete** permanently removes one server copy after you confirm the date and identifier.
+  Check for a usable copy elsewhere before removing the last one. Deleting a backup leaves
+  the store and schedule intact. An active download protects that copy from deletion and
+  expiry. A new copy must be verified before attachment cleanup can proceed if none remain.
+
+```sh
+mkdir -m 700 recovered-archive
+tar -xf testhistory-download.tar -C recovered-archive
+npm run backup:verify -- recovered-archive
+```
+
+Replace `testhistory-download.tar` with the actual filename. Use the extracted directory
+as the archive for the recovery rehearsal below.
 
 ## Rehearse a recovery
 

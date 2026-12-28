@@ -70,13 +70,14 @@ const cases = [
   ["jobs", "#operations", ".operations-jobs tbody tr", ".operations-screen"],
   ["viewer", "#operations", ".operations-jobs tbody tr", ".operations-screen"],
   ["viewer-denied", "#operations/server", ".operations-screen [role=alert]", ".operations-screen"],
-  ["server", "#operations/server", ".operations-backup", ".operations-screen"],
+  ["server", "#operations/server", ".backup-entry", ".operations-screen"],
   ["server-cron", "#operations/server", ".operations-schedule code", ".operations-screen"],
   ["server-disabled", "#operations/server", ".operations-backup", ".operations-screen"],
   ["storage", "#operations/storage", ".operations-controls-storage", ".operations-screen"],
   ["stability", "#analytics/stability", ".stability-table tbody tr", ".stability-screen"]
 ];
 async function prepare(page, name) {
+  if (name === "server-cron") await page.locator(".backup-entry").first().waitFor();
   if (name === "settings-oidc") {
     await page
       .locator(
@@ -140,6 +141,8 @@ async function matrix(page, name, language, selector) {
     "storage-confirm",
     "server",
     "server-cron",
+    "backup-history",
+    "backup-delete",
     "backup-weekly",
     "backup-errors",
     "backup-interval",
@@ -158,6 +161,10 @@ async function matrix(page, name, language, selector) {
       capture &&
       ((language === "ru" && (size === sizes[1] || size === sizes[3])) || issues.length)
     ) {
+      if (name === "backup-history" || name === "server")
+        await page
+          .locator(".operations-backup")
+          .evaluate((node) => node.scrollIntoView({ block: "start" }));
       await page.screenshot({
         path: join(
           capture,
@@ -205,6 +212,56 @@ async function checkCleanupStatusChanges(page, state) {
       }
     }
   }
+}
+
+async function checkBackupHistory(page, language, state) {
+  const rows = page.locator(".backup-entry");
+  assert.equal(await rows.count(), 5);
+  assert.equal(await rows.locator(".backup-check:enabled").count(), 5);
+  assert.equal(await rows.locator(".backup-download:enabled").count(), 5);
+  assert.equal(await rows.locator(".backup-latest").count(), 1);
+  const old = rows.nth(1);
+  assert.equal(await old.locator(".operations-state.is-failed").count(), 1);
+  const toggle = old.locator(".backup-toggle");
+  await toggle.click();
+  const details = page.locator(".backup-expanded");
+  assert.equal(await toggle.getAttribute("aria-controls"), await details.getAttribute("id"));
+  await matrix(page, "backup-history", language, ".operations-screen");
+  await toggle.click();
+  await details.waitFor({ state: "detached" });
+  await old.locator(".backup-remove").click();
+  const dialog = page.locator(".confirm-delete-dialog");
+  await dialog.waitFor();
+  assert.ok(
+    (await dialog.innerText()).includes(await old.locator(".backup-toggle time").innerText())
+  );
+  await matrix(page, "backup-delete", language, ".confirm-delete-dialog");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await rows.count(), 5);
+  const nav = page.locator(".backup-history .pagination__actions button");
+  await nav.last().click();
+  await page.locator(".backup-history .pagination__actions button:last-child:disabled").waitFor();
+  await rows.nth(4).waitFor({ state: "detached" });
+  assert.equal(await rows.count(), 2);
+  assert.equal(await nav.last().isDisabled(), true);
+  await nav.first().click();
+  await rows.nth(4).waitFor();
+  state.incompleteBackups = true;
+  await nav.last().click();
+  await page.locator(".backup-history .operations-alert").waitFor();
+  assert.equal(await rows.count(), 1);
+  await rows.first().locator(".backup-remove").click();
+  await dialog.waitFor();
+  assert.match(
+    await dialog.innerText(),
+    language === "ru" ? /другая проверенная копия/ : /another verified backup/
+  );
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  state.incompleteBackups = false;
+  await nav.first().click();
+  await rows.nth(4).waitFor();
 }
 
 async function checkScheduleDialog(page, language, state) {
@@ -363,7 +420,7 @@ async function interactions(page, name, state, language) {
   }
   if (name === "server") {
     assert.equal(await page.locator(".operations-server").count(), 5);
-    assert.equal(await page.locator(".backup-drill").isEnabled(), true);
+    await checkBackupHistory(page, language, state);
     await checkScheduleDialog(page, language, state);
     const backups = state.backups;
     const updated = page.waitForResponse((r) => r.url().endsWith("/operations/metrics"));

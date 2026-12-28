@@ -27,7 +27,10 @@ type ArchiveOptions = {
   signal?: AbortSignal | undefined;
   progress?: BackupProgress | undefined;
 };
-export type RecoveryOptions = ArchiveOptions & { postgres?: PostgresPersistenceConfig | undefined };
+export type RecoveryOptions = ArchiveOptions & {
+  postgres?: PostgresPersistenceConfig | undefined;
+  expectedStamp?: string | undefined;
+};
 
 async function capture(archive: Archive, source: BackupSource) {
   if (source.driver === "postgres") return savePostgres(archive, source.config);
@@ -44,12 +47,34 @@ async function capture(archive: Archive, source: BackupSource) {
 type ScheduleMarker = { name: string; revision: string };
 
 async function recordOf(archive: Archive) {
-  const { scheduled, ...summary } = await archive.readJson<
-    BackupSummary & { scheduled?: ScheduleMarker }
-  >("verified");
+  const {
+    scheduled,
+    format,
+    driver,
+    createdAt,
+    verifiedAt,
+    objects,
+    snapshotBytes,
+    storedBytes,
+    originalBytes,
+    durationMs
+  } = await archive.readJson<BackupSummary & { scheduled?: ScheduleMarker }>("verified");
+  const summary = {
+    format,
+    driver,
+    createdAt,
+    verifiedAt,
+    objects,
+    snapshotBytes,
+    storedBytes,
+    originalBytes,
+    durationMs
+  };
   check(
     summary.format === "testhistory-encrypted-v1" &&
       ["file", "postgres"].includes(summary.driver) &&
+      typeof summary.createdAt === "string" &&
+      typeof summary.verifiedAt === "string" &&
       Number.isFinite(Date.parse(summary.createdAt)) &&
       Date.parse(summary.verifiedAt) >= Date.parse(summary.createdAt) &&
       [
@@ -61,7 +86,7 @@ async function recordOf(archive: Archive) {
       ].every((value) => Number.isSafeInteger(value) && value >= 0),
     "INVALID_BACKUP_SUMMARY"
   );
-  return { summary, scheduled };
+  return { summary, scheduled, stamp: archive.stamp };
 }
 
 async function summaryOf(archive: Archive) {
@@ -182,6 +207,7 @@ export async function verifyEncryptedBackup(
   afterDrill?: (directory: string, refs: ObjectReferences) => Promise<void>
 ) {
   return open(options, async (archive) => {
+    check(!options.expectedStamp || archive.stamp === options.expectedStamp, "BACKUP_CHANGED");
     const summary = await summaryOf(archive);
     const refs = await privateScratch(async (root) => {
       const verified = await recover(archive, summary, options, root);

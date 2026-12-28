@@ -5,81 +5,20 @@ import { lstat, opendir, readdir, rename, rmdir, unlink } from "node:fs/promises
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { archiveEntryOverhead } from "./backupArchive.js";
-import { validRevision } from "./backupSchedule.js";
-import { checkExpiryPolicy, type BackupLocation, type BackupSettings } from "./backupSettings.js";
+import {
+  belongs,
+  completed,
+  timestamp,
+  type Completed,
+  type StoredBackup
+} from "./backupHistory.js";
+import { checkExpiryPolicy, type BackupLocation } from "./backupSettings.js";
 import { readBackupRecord } from "./encryptedBackup.js";
 import { directory } from "./fileBackup.js";
 import { backupTables } from "./postgresBackup.js";
 import { check } from "./snapshotReferences.js";
 
-type Completed = { path: string; summary: VerifiedBackup; revision?: string };
 class RotationChanged extends Error {}
-const suffix = /^\d{13}-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-
-function belongs({ prefix }: BackupLocation, name: string) {
-  return name.startsWith(prefix) && suffix.test(name.slice(prefix.length));
-}
-
-async function completed(
-  location: BackupLocation,
-  name: string,
-  signal: AbortSignal
-): Promise<Completed | undefined> {
-  const path = join(location.root, name);
-  try {
-    const { summary, scheduled } = await readBackupRecord({
-      path,
-      keyFile: location.keyFile,
-      signal
-    });
-    if (
-      summary.driver !== location.source.driver ||
-      (scheduled && (scheduled.name !== name || !validRevision(scheduled.revision)))
-    )
-      return;
-    return { path, summary, ...(scheduled && { revision: scheduled.revision }) };
-  } catch {
-    // Includes incomplete archives left behind by a crash. Never select them for rotation.
-    signal.throwIfAborted();
-    return;
-  }
-}
-
-// A manual backup can be newer than the last scheduled one. It must not move
-// the clock for a saved schedule, including after a restart.
-export async function loadBackupHistory(
-  location: BackupLocation,
-  { schedule, effectiveAt }: BackupSettings,
-  signal: AbortSignal
-) {
-  const entries = (await readdir(location.root, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory() && belongs(location, entry.name))
-    .map((entry) => entry.name)
-    .sort()
-    .reverse();
-  let last: Completed | undefined;
-  let previous = effectiveAt;
-  for (const name of entries) {
-    signal.throwIfAborted();
-    if (last && timestamp(location, name) < effectiveAt) break;
-    const record = await completed(location, name, signal);
-    if (!record) continue;
-    last ??= record;
-    if (
-      !effectiveAt ||
-      schedule.timing.kind === "manual" ||
-      record.revision === schedule.revision
-    ) {
-      previous = Math.max(previous, Date.parse(record.summary.verifiedAt));
-      break;
-    }
-  }
-  return { last, previous };
-}
-
-function timestamp({ prefix }: BackupLocation, name: string) {
-  return Number(name.slice(prefix.length, prefix.length + 13));
-}
 
 function knownFiles(summary: VerifiedBackup) {
   const fixed = new Set(["salt", "verified.thb"]);
@@ -98,9 +37,10 @@ function knownFiles(summary: VerifiedBackup) {
   };
 }
 
-// Both the replacement and the expired archive must match their signed counts.
+// Downloads and deletions must match the authenticated inventory.
 // A foreign file, subdirectory, symlink or hard link protects the whole directory.
-async function inspectArchive({ path, summary }: Completed, signal: AbortSignal) {
+export async function inspectArchive({ path, summary }: Completed, signal: AbortSignal) {
+  await directory(path);
   const before = await lstat(path, { bigint: true });
   check(before.isDirectory(), "UNSAFE_DIRECTORY");
   const expected = knownFiles(summary);
@@ -111,53 +51,79 @@ async function inspectArchive({ path, summary }: Completed, signal: AbortSignal)
   );
   let snapshotBytes = 0,
     storedBytes = 0;
+  const entries = [];
   for (const file of files) {
     signal.throwIfAborted();
     const meta = await lstat(join(path, file));
     check(meta.isFile() && meta.nlink === 1, "UNSAFE_FILE");
-    if (file === "salt") continue;
+    entries.push({
+      name: file,
+      size: meta.size,
+      ino: meta.ino,
+      dev: meta.dev,
+      ctimeMs: meta.ctimeMs
+    });
+    if (file === "salt") {
+      check(meta.size === 32, "INVALID_BACKUP_SALT");
+      continue;
+    }
     const size = meta.size - archiveEntryOverhead;
     check(size >= 0, "INVALID_BACKUP_LENGTH");
     if (file === "snapshot.thb" || file.startsWith("table-")) snapshotBytes += size;
     else if (file.startsWith("body-")) storedBytes += size;
-    else check(size > 0, "INVALID_BACKUP_LENGTH");
+    else
+      check(size > 0 && size <= (file === "verified.thb" ? 16384 : 65536), "INVALID_BACKUP_LENGTH");
   }
   check(
     snapshotBytes === summary.snapshotBytes && storedBytes === summary.storedBytes,
     "BACKUP_CHANGED"
   );
-  return { files, before };
+  return { entries, before };
 }
 
-async function removeExpired(
+export async function removeBackup(
   location: BackupLocation,
-  record: Completed,
+  record: StoredBackup,
   signal: AbortSignal,
-  confirmRotation: () => Promise<void>
+  confirm: () => Promise<void>,
+  authorized?: () => boolean
 ) {
   const { path, summary } = record;
-  const { files, before } = await inspectArchive(record, signal);
+  const { entries, before } = await inspectArchive(record, signal);
   const claimed = join(location.root, "." + location.prefix + "prune-" + randomUUID());
   await rename(path, claimed);
   let deleting = false;
   try {
     await directory(claimed);
     const held = await lstat(claimed, { bigint: true });
-    check(held.ino === before.ino && held.dev === before.dev, "BACKUP_CHANGED");
+    check(
+      held.ino === before.ino && held.dev === before.dev && held.mtimeNs === before.mtimeNs,
+      "BACKUP_CHANGED"
+    );
     const verified = await readBackupRecord({ path: claimed, keyFile: location.keyFile, signal });
     check(
-      verified.scheduled?.name === basename(path) &&
-        verified.scheduled.revision === record.revision &&
+      (!verified.scheduled || verified.scheduled.name === basename(path)) &&
+        verified.scheduled?.revision === record.revision &&
+        verified.stamp === record.stamp &&
         isDeepStrictEqual(verified.summary, summary),
       "BACKUP_CHANGED"
     );
-    // Inspecting a large archive can take time. Until the first unlink we can
-    // still put it back if expiry was disabled or the new copy disappeared.
-    await confirmRotation();
+    // Until the first unlink we can put the archive back if authority or policy changed.
+    await confirm();
+    const current = await lstat(claimed, { bigint: true });
+    check(
+      current.isDirectory() &&
+        current.ino === held.ino &&
+        current.dev === held.dev &&
+        current.mtimeNs === held.mtimeNs &&
+        current.ctimeNs === held.ctimeNs,
+      "BACKUP_CHANGED"
+    );
     signal.throwIfAborted();
+    if (authorized) check(authorized(), "PERMISSION_DENIED");
     await unlink(join(claimed, "verified.thb"));
     deleting = true;
-    for (const file of files) if (file !== "verified.thb") await unlink(join(claimed, file));
+    for (const { name } of entries) if (name !== "verified.thb") await unlink(join(claimed, name));
     await rmdir(claimed);
   } catch (error) {
     if (!deleting) await rename(claimed, path);
@@ -169,7 +135,8 @@ export async function rotateBackups(
   location: BackupLocation,
   newest: Completed & { revision: string },
   policy: BackupSchedule,
-  signal: AbortSignal
+  signal: AbortSignal,
+  pinned: (id: string) => boolean = () => false
 ): Promise<BackupRotation> {
   const days = policy.retentionDays;
   check(days !== null && Number.isSafeInteger(days) && days > 0, "INVALID_BACKUP_CONFIG");
@@ -178,10 +145,13 @@ export async function rotateBackups(
   let inventory: BigIntStats | undefined;
   async function confirmRotation() {
     try {
+      const selected = belongs(location, name) && (await completed(location, name, signal));
       check(
         newest.revision === policy.revision &&
-          belongs(location, name) &&
-          isDeepStrictEqual(await completed(location, name, signal), newest),
+          selected &&
+          selected.revision === newest.revision &&
+          (!("id" in newest) || selected.id === newest.id) &&
+          isDeepStrictEqual(selected.summary, newest.summary),
         "NEWEST_BACKUP_CHANGED"
       );
       // Check every slot once per rotation, then catch directory replacements
@@ -215,10 +185,11 @@ export async function rotateBackups(
       )
         continue;
       const record = await completed(location, entry.name, signal);
-      if (!record?.revision || Date.parse(record.summary.verifiedAt) > cutoff) continue;
+      if (!record?.revision || pinned(record.id) || Date.parse(record.summary.verifiedAt) > cutoff)
+        continue;
       if (!inventory) await confirmRotation();
       try {
-        await removeExpired(location, record, signal, confirmRotation);
+        await removeBackup(location, record, signal, confirmRotation);
         removed++;
       } catch (error) {
         signal.throwIfAborted();

@@ -15,6 +15,7 @@ import {
   type RetentionFilter
 } from "../operations/retentionPlan.js";
 import { retentionService } from "../operations/retentionApply.js";
+import { registerBackupHistory } from "./backupHistory.js";
 
 function admin(request: FastifyRequest, store: AppStore) {
   const user = sessionUser(request, store);
@@ -44,6 +45,7 @@ export function registerOperations(app: FastifyInstance, store: AppStore) {
       if (!admin(request, store))
         return reply.code(403).send({ error: "admin_required", redacted: true });
     });
+    registerBackupHistory(section, store, backup);
     section.get("/api/v1/operations/metrics", { schema }, async () => ({
       ...(await metrics()),
       backup: backup.status()

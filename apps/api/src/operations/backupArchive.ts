@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
 import { lstat, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -78,11 +78,11 @@ export async function openArchive(
 ) {
   const root = resolve(target);
   await directory(root);
-  const master = await readBackupKey(keyFile, root);
   const saltPath = join(root, "salt");
   if (create) await writeFile(saltPath, randomBytes(32), privateFile);
   const salt = await boundedRead(saltPath, 32);
   check(salt.length === 32, "INVALID_BACKUP_SALT");
+  const master = await readBackupKey(keyFile, root);
   function slot(name: string) {
     signal?.throwIfAborted();
     check(/^[a-z0-9_-]{1,80}$/.test(name), "INVALID_BACKUP_SLOT");
@@ -168,6 +168,8 @@ export async function openArchive(
 
   return {
     root,
+    // A replacement in the same directory must invalidate a previous selection.
+    stamp: createHash("sha256").update(salt).digest("hex").slice(0, 32),
     write,
     extract,
     async readJson<T>(name: string, limit = 16384): Promise<T> {

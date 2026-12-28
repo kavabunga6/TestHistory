@@ -12,7 +12,12 @@ type View<T> = { url: string; data?: T; error?: string; loading: boolean };
 
 // Poll only after the previous read has settled. A project/filter change must never
 // expose an old response or keep a request alive in a hidden workspace.
-export function useOperationsRead<T>(url: string, interval = 0, paused = false) {
+export function useOperationsRead<T>(
+  url: string,
+  interval = 0,
+  paused = false,
+  changeKey?: string
+) {
   const [view, setView] = useState<View<T>>();
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
@@ -57,7 +62,7 @@ export function useOperationsRead<T>(url: string, interval = 0, paused = false) 
       stop();
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [url, interval, revision, paused]);
+  }, [url, interval, revision, paused, changeKey]);
   return { ...(view?.url === url ? view : ({ url, loading: true } as View<T>)), refresh };
 }
 
@@ -68,10 +73,10 @@ const conflicts: Record<string, string> = {
   connection_required: operationsText.connectRail,
   backup_unavailable: serverText.setup,
   schedule_changed: backupText.conflict,
-  backup_missing: serverText.notYet,
+  backup_missing: backupText.missing,
   operation_busy: backupText.busy
 };
-async function handleConflict(response: Response) {
+async function handleConflict(response: Response, selected: boolean) {
   if (response.status !== 409) return;
   const body: unknown = await response.json().catch(() => null);
   const code =
@@ -82,6 +87,7 @@ async function handleConflict(response: Response) {
           ? body.reason
           : undefined
       : undefined;
+  if (selected && code === "backup_unavailable") throw new OperationConflict(backupText.cannotRead);
   const message =
     typeof code === "string" && Object.hasOwn(conflicts, code)
       ? conflicts[code]
@@ -105,7 +111,7 @@ export function useOperationAction() {
     url: string,
     body: object,
     onSuccess: (data: T) => void,
-    method: "POST" | "PUT" = "POST"
+    method: "POST" | "PUT" | "DELETE" = "POST"
   ) => {
     if (active.current) return;
     const controller = new AbortController();
@@ -126,7 +132,11 @@ export function useOperationAction() {
             if (response.status === 400) throw new OperationConflict(backupText.invalid);
             if (response.status === 503) throw new OperationConflict(backupText.saveFailed);
           }
-          await handleConflict(response);
+          const backupPath = operationsBase + "backups/";
+          const selected =
+            url.startsWith(backupPath) &&
+            (method === "DELETE" || url.slice(backupPath.length).includes("/"));
+          await handleConflict(response, selected);
         }
       );
       if (!controller.signal.aborted) onSuccess(data);
@@ -135,9 +145,11 @@ export function useOperationAction() {
         setError(
           cause instanceof OperationConflict
             ? cause.message
-            : url.startsWith(operationsBase + "retention/apply")
-              ? serverText.cleanupUnknown
-              : toUserErrorMessage(cause, operationsText.writeFailed)
+            : method === "DELETE"
+              ? backupText.deleteFailed
+              : url.startsWith(operationsBase + "retention/apply")
+                ? serverText.cleanupUnknown
+                : toUserErrorMessage(cause, operationsText.writeFailed)
         );
     } finally {
       if (!controller.signal.aborted) {

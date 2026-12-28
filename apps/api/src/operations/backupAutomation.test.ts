@@ -1,99 +1,20 @@
 import type { BackupTiming } from "@testhistory/contracts";
 import { randomUUID } from "node:crypto";
-import { link, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { link, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { createFileBackedAppStore } from "../storeFilePersistence.js";
-import { createBackupKey } from "./backupArchive.js";
-import { createBackupService } from "./backupService.js";
-import { backupLocation } from "./backupSettings.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { allow, fixture, start } from "../testSupport/backupFixture.js";
 import { rotateBackups } from "./backupCatalog.js";
 import * as archivesApi from "./encryptedBackup.js";
 
-const { backupScope, readBackupRecord } = archivesApi;
+const { readBackupRecord } = archivesApi;
 
 const minute = 60_000;
 const day = 1440 * minute;
 const interval = (minutes: number): BackupTiming => ({ kind: "interval", minutes });
-const allow = () => true;
-const start = Date.parse("2026-01-05T00:00:00Z");
 const iso = (ms: number) => new Date(ms).toISOString();
 
 afterEach(() => vi.useRealTimers());
-
-async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "th-schedule-"));
-  const file = join(root, "store.json");
-  const keyFile = join(root, "key");
-  const volume = join(root, "backups");
-  await mkdir(volume);
-  await createBackupKey(keyFile);
-  const store = createFileBackedAppStore(file);
-  const env = {
-    TESTHISTORY_BACKUP_DIR: volume,
-    TESTHISTORY_BACKUP_KEY_FILE: keyFile,
-    TESTHISTORY_BACKUP_INTERVAL_MINUTES: "0"
-  };
-  const prefix = "th-" + backupScope({ driver: "file", path: file }) + "-";
-  const config = join(volume, "." + prefix + "schedule.json");
-  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-  vi.setSystemTime(start);
-  let service = createBackupService(store, env);
-  onTestFinished(async () => {
-    await service.close();
-    store.closePersistence!();
-    await rm(root, { recursive: true, force: true });
-  });
-  await service.initialize();
-  const status = () => service.status();
-  const settings = () => status().schedule!;
-  const save = async (timing: BackupTiming, retentionDays: number | null = null) => {
-    const revision = settings().revision;
-    expect(await service.updateSchedule({ revision, timing, retentionDays }, allow)).toBe("saved");
-    expect(settings()).toMatchObject({ timing, retentionDays });
-    expect(settings().revision).not.toBe(revision);
-  };
-  return {
-    root,
-    file,
-    keyFile,
-    volume,
-    config,
-    prefix,
-    location: await backupLocation(store, env),
-    status,
-    settings,
-    save,
-    get service() {
-      return service;
-    },
-    async archives() {
-      return (await readdir(volume, { withFileTypes: true }))
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort();
-    },
-    async restart(elapsed = 0, minutes = "1") {
-      await service.close();
-      vi.advanceTimersByTime(elapsed);
-      service = createBackupService(store, {
-        ...env,
-        TESTHISTORY_BACKUP_INTERVAL_MINUTES: minutes
-      });
-      await service.initialize();
-    },
-    async advance(ms: number) {
-      vi.advanceTimersByTime(ms);
-      await service.settled();
-    },
-    async capture() {
-      expect(service.start()).toBe(true);
-      await service.settled();
-      expect(status().status).toBe("idle");
-    }
-  };
-}
 
 it("commits private settings atomically, rejects stale, invalid and revoked writes and fails closed on damaged settings", async () => {
   const f = await fixture();

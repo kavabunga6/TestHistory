@@ -1,0 +1,139 @@
+.backup-history {
+  min-width: 0;
+  border-top: 1px solid var(--management-line);
+}
+.backup-history > .operations-row {
+  padding-block: 10px;
+}
+.backup-history h3 svg {
+  color: var(--management-accent);
+  flex: none;
+}
+.backup-history .backup-hint {
+  padding: 10px var(--management-padding);
+  margin: 0;
+  border-top: 1px solid var(--management-line);
+}
+.backup-table th:last-child {
+  text-align: end;
+}
+.backup-table .backup-toggle {
+  display: inline-flex;
+  align-items: center;
+  text-align: start;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: var(--management-ink);
+  gap: 9px;
+  padding: 0;
+  border: none;
+}
+.backup-table .backup-toggle:hover {
+  color: var(--management-accent);
+}
+.backup-table .backup-toggle time {
+  color: inherit;
+  font-size: inherit;
+}
+.backup-toggle > svg {
+  color: var(--management-muted);
+  transform: rotate(-90deg);
+}
+.backup-toggle[aria-expanded="true"] > svg {
+  transform: none;
+}
+.backup-origin {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--management-muted);
+  font-size: var(--th-font-meta);
+  font-weight: 500;
+}
+.backup-latest {
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-inline-start: 4px;
+  background: #eaf1ff;
+  color: #244fc6;
+}
+.backup-table .operations-state {
+  gap: 5px;
+}
+.backup-table svg {
+  flex: none;
+}
+.backup-command-cell {
+  width: 1%;
+}
+.backup-commands {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.backup-commands .management-action {
+  white-space: nowrap;
+  height: var(--management-height);
+  min-width: var(--management-height);
+}
+.backup-commands .backup-remove {
+  padding-inline: 0;
+}
+.backup-expanded td {
+  background: var(--management-quiet);
+}
+.backup-expanded .operations-facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0;
+  gap: 14px;
+}
+.backup-expanded .operations-note {
+  margin: 10px 0 0;
+}
+.backup-reference {
+  margin-block-end: 8px;
+  color: var(--management-muted);
+}
+@container management (width <= 63em) {
+  .backup-table {
+    --summary-columns: 3;
+  }
+  .backup-table .backup-command-cell,
+  .backup-expanded td {
+    grid-column: 1/-1;
+    width: auto;
+  }
+  .backup-commands {
+    justify-content: flex-start;
+  }
+  .backup-expanded {
+    background: var(--management-quiet);
+  }
+  .backup-expanded .operations-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container management (width <= 42em) {
+  .backup-table {
+    --summary-columns: 2;
+  }
+  .backup-table tbody th {
+    grid-column: 1/-1;
+  }
+}
+@container management (width <= 29em) {
+  .backup-commands .management-action {
+    padding-inline: 0;
+  }
+  .backup-commands button span {
+    display: none;
+  }
+  .backup-table .operations-state {
+    overflow-wrap: anywhere;
+  }
+}

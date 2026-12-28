@@ -13,7 +13,9 @@ import { backupText } from "../i18n/backupText.js";
 import { commonText } from "../i18n/commonText.js";
 import { operationsText } from "../i18n/operationsText.js";
 import { serverText } from "../i18n/serverText.js";
-import { formatFileSize as bytes, formatDurationSeconds as duration } from "../unitFormatters.js";
+import { formatDurationSeconds as duration } from "../unitFormatters.js";
+import { BackupHistory } from "./BackupHistory.js";
+import { BackupFacts } from "./BackupHistoryTable.js";
 import { BackupScheduleDialog } from "./BackupScheduleDialog.js";
 import { describeTiming, nextRun } from "./backupScheduleModel.js";
 import { Fact, Facts, formatDate } from "./OperationsCommon.js";
@@ -80,11 +82,12 @@ function checkingExisting(backup: Backup) {
 function LastBackup({ backup, sampledAt }: { backup: Backup; sampledAt: string }) {
   const { last, rotation } = backup;
   const drill = backup.status === "verify" && checkingExisting(backup) ? undefined : backup.drill;
-  if (!last) return <p className="operations-note">{serverText.notYet}</p>;
+  const legacy = backup.historyRevision === undefined;
+  if (!last && legacy) return <p className="operations-note">{serverText.notYet}</p>;
   const failed = drill?.status === "failed";
   return (
     <>
-      {drill && (
+      {legacy && drill && (
         <p
           className={failed ? "operations-alert" : "operations-notice"}
           role={failed ? "alert" : "status"}
@@ -94,26 +97,19 @@ function LastBackup({ backup, sampledAt }: { backup: Backup; sampledAt: string }
             : backupText.verified(formatDate(drill.checkedAt), duration(drill.durationMs / 1000))}
         </p>
       )}
-      <h3>
-        {failed ? (
-          <CircleX className="backup-failure" size={16} aria-hidden="true" />
-        ) : (
-          <CircleCheck size={16} aria-hidden="true" />
-        )}
-        {backupText.latest}
-      </h3>
-      <Facts>
-        <Fact label={operationsText.started}>{formatDate(last.createdAt)}</Fact>
-        <Fact label={serverText.ageSince}>
-          {formatElapsed(Math.max(0, Date.parse(sampledAt) - Date.parse(last.createdAt)) / 1000)}
-        </Fact>
-        <Fact label={backupText.initialCheck}>{formatDate(last.verifiedAt)}</Fact>
-        <Fact label={serverText.duration}>{duration(last.durationMs / 1000)}</Fact>
-        <Fact label={serverText.snapshot}>{bytes(last.snapshotBytes)}</Fact>
-        <Fact label={serverText.objects}>{last.objects}</Fact>
-        <Fact label={serverText.size}>{bytes(last.storedBytes)}</Fact>
-        <Fact label={serverText.source}>{bytes(last.originalBytes)}</Fact>
-      </Facts>
+      {legacy && last && (
+        <>
+          <h3>
+            {failed ? (
+              <CircleX className="backup-failure" size={16} aria-hidden="true" />
+            ) : (
+              <CircleCheck size={16} aria-hidden="true" />
+            )}
+            {backupText.latest}
+          </h3>
+          <BackupFacts summary={last} sampledAt={sampledAt} />
+        </>
+      )}
       {rotation && rotation.removed > 0 && (
         <p className="operations-note">
           {backupText.removed(rotation.removed)} · {formatDate(rotation.finishedAt)}
@@ -177,16 +173,18 @@ export function BackupPanel({
           {backupStates[status]}
         </span>
         <div className="backup-actions">
-          <button
-            type="button"
-            className="management-action backup-drill"
-            title={last ? backupText.isolated : serverText.notYet}
-            disabled={disabled || !last || !schedule}
-            onClick={() => action("backups/verify")}
-          >
-            <ShieldCheck size={16} aria-hidden="true" />
-            {backupText.verify}
-          </button>
+          {backup.historyRevision === undefined && (
+            <button
+              type="button"
+              className="management-action backup-drill"
+              title={last ? backupText.isolated : serverText.notYet}
+              disabled={disabled || !last || !schedule}
+              onClick={() => action("backups/verify")}
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              {backupText.verify}
+            </button>
+          )}
           <button
             type="button"
             className="management-action operations-primary"
@@ -207,6 +205,7 @@ export function BackupPanel({
         !(
           backup.error === "verification" &&
           checkingExisting(backup) &&
+          backup.historyRevision === undefined &&
           backup.drill?.status === "failed"
         ) && (
           <p role="alert" className="operations-alert">
@@ -248,6 +247,16 @@ export function BackupPanel({
             </div>
           )}
           <LastBackup backup={backup} sampledAt={sampledAt} />
+          {backup.historyRevision !== undefined && (
+            <BackupHistory
+              backup={backup}
+              sampledAt={sampledAt}
+              disabled={disabled}
+              submit={submit}
+              refresh={refresh}
+              clear={clear}
+            />
+          )}
           {schedule && editing && (
             <BackupScheduleDialog
               schedule={schedule}

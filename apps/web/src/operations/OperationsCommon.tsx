@@ -127,11 +127,15 @@ export function OperationsFilter<T extends string>({
   );
 }
 
-export function useOperationsPage() {
+export function useOperationsPage(sizes?: readonly number[]) {
   const [offset, setOffset] = useState(0);
-  const [limit, setLimit] = useState(25);
+  const [limit, setLimit] = useState(sizes?.[0] ?? 25);
   const reset = useCallback(() => setOffset(0), []);
-  function controls(label: string, page: { items: unknown[]; total: number }) {
+  function controls(
+    label: string,
+    page: { items: unknown[]; total: number },
+    returned = page.items.length
+  ) {
     if (!page.total && !offset) return null;
     return (
       <Pagination
@@ -139,7 +143,7 @@ export function useOperationsPage() {
         label={label}
         offset={offset}
         total={page.total}
-        returned={page.items.length}
+        returned={returned}
         previousLabel={commonText.previous}
         nextLabel={commonText.next}
         onPrevious={offset ? () => setOffset(Math.max(0, offset - limit)) : undefined}
@@ -147,6 +151,7 @@ export function useOperationsPage() {
         size={{
           label: commonText.perPage,
           value: limit,
+          ...(sizes && { options: sizes }),
           onChange: (size) => {
             setLimit(size);
             reset();

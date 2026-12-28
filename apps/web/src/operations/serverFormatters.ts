@@ -1,7 +1,8 @@
+import type { BackupListItem } from "@testhistory/contracts";
 import { commonText } from "../i18n/commonText.js";
 import { locale } from "../i18n/language.js";
 import { serverText } from "../i18n/serverText.js";
-import { formatDurationSeconds } from "../unitFormatters.js";
+import { formatDurationSeconds, formatFileSize } from "../unitFormatters.js";
 
 export const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
 export const milliseconds = (value: number) => commonText.milliseconds(decimal.format(value));
@@ -19,4 +20,17 @@ export function formatElapsed(seconds: number) {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+const backupDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
+export function formatBackup({ id, summary }: BackupListItem) {
+  const created = backupDate.format(new Date(summary.createdAt));
+  const reference = "#" + id.slice(-8);
+  return {
+    id,
+    created,
+    reference,
+    caption: created + " " + reference,
+    size: formatFileSize(summary.storedBytes + summary.snapshotBytes)
+  };
 }

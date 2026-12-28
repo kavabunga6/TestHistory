@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { withLocalDesktop } from "./local-desktop-fixture.mjs";
 
@@ -99,7 +100,8 @@ async function checkSchedule(page) {
     await dialog.waitFor({ state: "detached" });
     return response.json();
   };
-  assert.equal(await page.locator(".backup-drill").isDisabled(), true);
+  await page.locator(".backup-history .operations-info").waitFor();
+  assert.equal(await page.locator(".backup-check").count(), 0);
   await button.click();
   const weekday = ((new Date().getUTCDay() + 2) % 7) + 1;
   await frequency.selectOption("weekly");
@@ -157,25 +159,97 @@ async function checkSchedule(page) {
   await page.locator(".operations-schedule time").waitFor({ state: "detached" });
 }
 
-async function checkCleanup({ page, store, origin }, clips) {
-  await page.goto(origin + "/#operations/server");
-  await checkSchedule(page);
-  const [request] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/operations/backups")),
-    page.locator(".operations-backup .operations-primary").click()
+async function verifyDownload({ page, scratch }, row, id, clips) {
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    row.locator(".backup-download").click()
   ]);
-  assert.equal(request.status(), 202);
-  await page.reload();
-  await page.locator(".operations-backup h3").waitFor({ timeout: 20000 });
+  assert.match(file.suggestedFilename(), /^testhistory-[\dT]+Z-[a-f0-9]+\.tar$/);
+  const tar = join(scratch, "copy.tar");
+  await file.saveAs(tar);
+  const names = execFileSync("tar", ["-tf", tar], { encoding: "utf8", timeout: 10000 })
+    .trim()
+    .split(/\r?\n/);
+  const root = process.env.TESTHISTORY_BACKUP_DIR;
+  const source = (await readdir(root)).find((name) => name.endsWith(id.split(".")[0]));
+  assert.ok(source);
+  const original = join(root, source);
+  assert.deepEqual(names.sort(), (await readdir(original)).sort());
+  for (const name of names)
+    assert.match(name, /^(?:salt|(?:verified|snapshot|(?:body|metadata)-\d+)\.thb)$/);
+  const extracted = join(scratch, "extracted");
+  await mkdir(extracted, { mode: 0o700 });
+  execFileSync("tar", ["-xf", tar, "-C", extracted], { timeout: 10000 });
+  for (const name of names)
+    assert.deepEqual(await readFile(join(extracted, name)), await readFile(join(original, name)));
+  await verifyCopy(extracted, join(scratch, "from-download"), clips);
+}
+
+async function checkHistory(fixture, clips) {
+  const { page, app, session } = fixture;
+  const rows = page.locator(".backup-entry");
+  const list = async () => {
+    const reply = await app.inject({
+      url: "/api/v1/operations/backups",
+      headers: { authorization: "Bearer " + session.token }
+    });
+    assert.equal(reply.statusCode, 200);
+    return reply.json().items;
+  };
+  for (let i = 0; i < 2; i++) {
+    const [request] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith("/operations/backups") && r.request().method() === "POST"
+      ),
+      page.locator(".operations-backup .operations-primary").click()
+    ]);
+    assert.equal(request.status(), 202);
+    if (!i) await page.reload();
+    await rows.nth(i).locator(".backup-check:enabled").waitFor({ timeout: 20000 });
+  }
+  const [latest, older] = await list();
+  const old = rows.nth(1);
+  const url = "/operations/backups/" + older.id;
   const [verification] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/operations/backups/verify")),
-    page.locator(".backup-drill").click()
+    page.waitForResponse((r) => r.url().endsWith(url + "/verify")),
+    old.locator(".backup-check").click()
   ]);
   assert.equal(verification.status(), 202);
-  assert.equal((await verification.json()).operation, "drill");
-  await page
-    .locator(".operations-backup .operations-notice[role=status]")
-    .waitFor({ timeout: 20000 });
+  const active = await verification.json();
+  assert.equal(active.operation, "drill");
+  assert.equal(active.checkingId, older.id);
+  await old.locator("td[aria-live] small time").waitFor({ timeout: 20000 });
+  assert.equal(await old.locator(".operations-state.is-completed").count(), 1);
+  const after = await list();
+  assert.equal(after[0].drill, undefined);
+  assert.equal(after[1].drill.status, "passed");
+  await verifyDownload(fixture, old, older.id, clips);
+  const dialog = page.locator(".confirm-delete-dialog");
+  await old.locator(".backup-remove").click();
+  await dialog.locator(".confirm-delete-secondary").click();
+  assert.equal((await list()).length, 2);
+  await old.locator(".backup-remove").click();
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith(url) && r.request().method() === "DELETE"),
+    dialog.locator(".confirm-delete-danger").click()
+  ]);
+  assert.equal(response.status(), 200);
+  assert.deepEqual(await response.json(), { removed: older.id });
+  await old.waitFor({ state: "detached" });
+  await rows.first().locator(".backup-latest").waitFor();
+  assert.deepEqual(await list(), [latest]);
+  await rows.first().locator(".backup-remove").click();
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /единственная доступная копия|only available backup/);
+  await dialog.locator(".confirm-delete-secondary").click();
+  assert.deepEqual(await list(), [latest]);
+}
+
+async function checkCleanup(fixture, clips) {
+  const { page, store, origin } = fixture;
+  await page.goto(origin + "/#operations/server");
+  await checkSchedule(page);
+  await checkHistory(fixture, clips);
   for (const clip of clips) assert.ok(store.artifacts.has(clip.id));
   await page.locator('.operations-tabs a[href="#operations/storage"]').click();
   const [preview] = await Promise.all([
@@ -218,9 +292,6 @@ async function checkCleanup({ page, store, origin }, clips) {
 }
 
 async function verifyRestore({ scratch }, clips) {
-  const { restoreEncryptedBackup } = await import("../apps/api/dist/operations/encryptedBackup.js");
-  const { createFileBackedAppStore } = await import("../apps/api/dist/storeFilePersistence.js");
-  const target = join(scratch, "restored");
   const root = process.env.TESTHISTORY_BACKUP_DIR;
   const entries = await readdir(root, { withFileTypes: true });
   assert.equal(entries.length, 2);
@@ -228,10 +299,13 @@ async function verifyRestore({ scratch }, clips) {
   assert.match(settings.name, /^\.th-[a-f0-9]{16}-schedule\.json$/);
   const backups = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   assert.equal(backups.length, 1);
-  await restoreEncryptedBackup(
-    { path: join(root, backups[0]), keyFile: process.env.TESTHISTORY_BACKUP_KEY_FILE },
-    target
-  );
+  await verifyCopy(join(root, backups[0]), join(scratch, "restored"), clips);
+}
+
+async function verifyCopy(path, target, clips) {
+  const { restoreEncryptedBackup } = await import("../apps/api/dist/operations/encryptedBackup.js");
+  const { createFileBackedAppStore } = await import("../apps/api/dist/storeFilePersistence.js");
+  await restoreEncryptedBackup({ path, keyFile: process.env.TESTHISTORY_BACKUP_KEY_FILE }, target);
   const restored = createFileBackedAppStore(join(target, "store.json"));
   try {
     assert.equal(restored.launches.size, 4);
@@ -255,7 +329,7 @@ await withLocalDesktop(
     await checkCleanup(fixture, clips);
     await verifyRestore(fixture, clips);
     console.log(
-      "Verified the job export, stability link, saved schedule and cron preview, background backup, restore test, cancel, confirmed cleanup and restored bytes."
+      "Verified the job export, stability link, saved schedule and cron preview, backup history, selected restore test, TAR download and recovery, canceled and confirmed deletion, cleanup and restored bytes."
     );
   },
   { backup: true }

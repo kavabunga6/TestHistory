@@ -110,7 +110,7 @@ function prepareRetention(
   const reviewed = (data: PlanningData) => planRetention(data, filter, filter.asOf, actor, secret);
   const plan = reviewed(dataForRetention(store));
   if (!plan.selected.length || plan.preview.confirmation !== filter.confirmation) return conflict;
-  const verification = backups.verifyLatest();
+  const verification = backups.verifyForCleanup();
   if (!verification) return unavailable;
   const id = randomUUID();
   const status = {
@@ -119,10 +119,10 @@ function prepareRetention(
     selectedBytes: plan.preview.selectedBytes,
     startedAt: new Date().toISOString()
   };
-  return { ok: true as const, status, run };
+  return { ok: true as const, status, run: () => run().finally(verification.release) };
 
   async function run(): Promise<RetentionApplied | RetentionFailure> {
-    const refs = await verification?.catch(() => undefined);
+    const refs = await verification?.ready.catch(() => undefined);
     if (
       !refs ||
       !plan.selected.every((file) => {

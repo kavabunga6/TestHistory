@@ -49,8 +49,26 @@ For cron, use `backup.nextAt` for the next run. The legacy `backup.intervalMinut
 `POST /api/v1/operations/backups` creates a manual copy. Send an empty JSON object to
 `POST /api/v1/operations/backups/verify` to repeat the latest restore test. Both return
 HTTP 202 on acceptance. Poll `backup.status` and `backup.progress` in operations metrics
-for completion. The original check is in `backup.last.verifiedAt`. The most recent repeat
-check is in `backup.drill`. The API accepts no restore target, key or archive path from clients.
+for completion. The original check is in `backup.last.verifiedAt`. The repeat check of the
+latest copy is in `backup.drill`. The API accepts no restore target, key or archive path from clients.
+
+Use `GET /api/v1/operations/backups?offset=0&limit=25` for the
+[backup history](backup-recovery.md#manage-saved-backups). Pages cover up to 100 managed
+directories, newest first. `total` includes all directories in scope. Only completed copies
+appear in `items`. Unreadable or incomplete entries on this page count toward `unavailable`.
+Use the full `items[].id` in place of `{backupId}` below. The id changes when the
+archive is replaced. Refresh the list on HTTP 409 and after a change to `backup.historyRevision`.
+
+- `POST /api/v1/operations/backups/{backupId}/verify` with `{}` starts the selected test.
+  A 202 response includes `checkingId`. Follow progress in metrics and read `items[].drill`
+  on the matching history entry after completion.
+- `GET /api/v1/operations/backups/{backupId}/download` with the administrator session bearer
+  streams an encrypted TAR. For browser navigation, first POST `{}` to the same URL with the
+  session. The response sets an HttpOnly cookie for one GET within 60 seconds. Both requests
+  must reach the same API instance. Never put credentials in the URL.
+- `DELETE /api/v1/operations/backups/{backupId}` requires
+  `{"confirmed":true,"confirmation":"<full backup id>"}`. Success returns the removed id.
+  If the response is lost, inspect the history before deciding whether to retry.
 
 ## Entry Points
 
@@ -1145,7 +1163,12 @@ Regenerate it with `npm run api:docs:catalog` after changing paths, tags, or ope
 ### system
 
 - `GET /api/v1/capabilities` - `getCapabilities`
+- `GET /api/v1/operations/backups` - `listOperationsBackups`
 - `POST /api/v1/operations/backups` - `startOperationsBackup`
+- `DELETE /api/v1/operations/backups/{backupId}` - `deleteOperationsBackup`
+- `GET /api/v1/operations/backups/{backupId}/download` - `downloadOperationsBackup`
+- `POST /api/v1/operations/backups/{backupId}/download` - `prepareOperationsBackupDownload`
+- `POST /api/v1/operations/backups/{backupId}/verify` - `verifySelectedOperationsBackup`
 - `POST /api/v1/operations/backups/cron/preview` - `previewOperationsBackupCron`
 - `PUT /api/v1/operations/backups/schedule` - `updateOperationsBackupSchedule`
 - `POST /api/v1/operations/backups/verify` - `verifyOperationsBackup`

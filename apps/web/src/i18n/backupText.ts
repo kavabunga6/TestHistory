@@ -86,14 +86,59 @@ export const backupText = {
     "Could not save the schedule. Check write access to the backup directory."
   ),
   busy: text(
-    "Сервер занят копированием или проверкой. Дождитесь завершения.",
-    "A backup or check is in progress. Wait for it to finish."
+    "С копиями уже идёт работа. Дождитесь завершения операции.",
+    "Another backup operation is in progress. Wait for it to finish."
   ),
   saved: text("Расписание сохранено", "Schedule saved"),
   verify: text("Проверить восстановление", "Test restore"),
   isolated: text(
-    "Проверка восстанавливает последнюю копию во временном хранилище. Рабочие данные не меняются.",
-    "The latest backup is restored in temporary storage. Live data stays unchanged."
+    "Проверка восстанавливает копию во временном хранилище. Рабочие данные не меняются.",
+    "The backup is restored in temporary storage. Live data stays unchanged."
+  ),
+  history: text("История копий", "Backup history"),
+  created: text("Создана", "Created"),
+  scheduled: text("По расписанию", "Scheduled"),
+  onDemand: text("Вручную", "Manual"),
+  latestBadge: text("Последняя", "Latest"),
+  size: text("Объём данных", "Data size"),
+  fileCount: message("Файлов ({0})", "Files ({0})"),
+  restoreCheck: text("Проверка восстановления", "Restore test"),
+  checkAction: text("Проверить", "Test restore"),
+  initial: text("При создании", "At creation"),
+  passed: text("Пройдена", "Passed"),
+  notPassed: text("Не пройдена", "Failed"),
+  running: text("Проверяем…", "Checking…"),
+  downloadHint: text(
+    "Копии скачиваются в зашифрованном TAR-архиве. Для восстановления нужен отдельный ключ.",
+    "Downloads contain encrypted backup files in a TAR archive. Recovery requires the separate key."
+  ),
+  actionFor: message("{0} — копия от {1}", "{0} — backup from {1}"),
+  deleteTitle: text("Удалить резервную копию?", "Delete backup?"),
+  deleteBody: message(
+    "Копия от {0} ({1}) будет удалена с сервера без возможности отмены. Рабочие данные сохранятся.",
+    "The backup from {0} ({1}) will be permanently deleted from the server. Live data will be preserved."
+  ),
+  onlyCopy: text("Это единственная доступная копия.", "This is the only available backup."),
+  checkOther: text(
+    "Перед удалением убедитесь, что у вас есть другая проверенная копия.",
+    "Make sure you have another verified backup before deleting this one."
+  ),
+  deleted: message("Копия от {0} удалена.", "Deleted the backup from {0}."),
+  missing: text(
+    "Копия удалена или заменена. Обновите список.",
+    "This backup was removed or replaced. Refresh the list."
+  ),
+  unavailable: message(
+    "На этой странице есть незавершённые или недоступные копии ({0}). Если создание завершилось, проверьте хранилище и ключ.",
+    "Incomplete or unavailable backups on this page ({0}). If creation has finished, check storage and the key."
+  ),
+  cannotRead: text(
+    "Не удалось прочитать копию. Проверьте архив и права доступа.",
+    "Could not read the backup. Check the archive and access permissions."
+  ),
+  deleteFailed: text(
+    "Не удалось подтвердить удаление. Обновите список и проверьте каталог копий.",
+    "Could not confirm deletion. Refresh the list and check the backup directory."
   ),
   verified: message(
     "Восстановление проверено {0}. Длительность {1}.",
