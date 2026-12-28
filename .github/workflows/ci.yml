@@ -122,13 +122,15 @@ jobs:
           set -euo pipefail
           export MINIO_ROOT_USER="drill-$(openssl rand -hex 6)"
           export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
+          docker compose -f docker-compose.yml build minio minio-init
           image=$(docker compose -f docker-compose.yml config --images minio)
-          storage=$(docker run --rm -d -p 127.0.0.1::9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD "$image" server /data)
+          storage=$(docker run --pull=never --rm -d -p 127.0.0.1::9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD "$image" server /data)
           trap 'docker stop "$storage" >/dev/null' EXIT
           export TESTHISTORY_TEST_S3_ENDPOINT="http://$(docker port "$storage" 9000/tcp)"
           export TESTHISTORY_TEST_S3_ACCESS="$MINIO_ROOT_USER"
           export TESTHISTORY_TEST_S3_SECRET="$MINIO_ROOT_PASSWORD"
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 "$TESTHISTORY_TEST_S3_ENDPOINT/minio/health/ready"
+          docker exec "$storage" sh -ec 'mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc ls local'
           npm run test:recovery:s3
 
       - name: Verify streamed uploads and download checksums over HTTP

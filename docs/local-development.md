@@ -231,10 +231,14 @@ Start the web app in watch mode:
 npm run dev -w @testhistory/web
 ```
 
-Start infrastructure services only:
+Start infrastructure services only. The first build downloads the pinned
+[MinIO server](https://github.com/minio/minio/releases/tag/RELEASE.2025-04-22T22-12-26Z)
+and [mc client](https://github.com/minio/mc/releases/tag/RELEASE.2025-04-16T18-13-26Z)
+from GitHub Releases. The [Dockerfile](../infra/docker/minio.Dockerfile) verifies their
+SHA-256 checksums on Linux amd64, arm64 and ppc64le.
 
 ```bash
-docker compose up -d postgres redis rabbitmq minio minio-init clickhouse opensearch
+docker compose up -d --build postgres redis rabbitmq minio minio-init clickhouse opensearch
 ```
 
 Manual equivalent for the full Docker stack:
